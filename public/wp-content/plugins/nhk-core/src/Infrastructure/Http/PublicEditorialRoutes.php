@@ -12,6 +12,7 @@ final class PublicEditorialRoutes
     {
         add_filter('query_vars', function (array $vars): array { if (!in_array('nhk_editorial_route', $vars, true)) $vars[] = 'nhk_editorial_route'; return $vars; });
         add_action('init', [$this, 'rewrite']);
+        add_action('parse_query', [$this, 'markEditorialArchive']);
         add_action('template_redirect', [$this, 'legacySearchRedirect'], 1);
         add_action('template_redirect', [$this, 'canonicalCategoryRedirect'], 2);
         add_filter('redirect_canonical', [$this, 'suppressPresentationRedirect'], 10, 2);
@@ -36,6 +37,14 @@ final class PublicEditorialRoutes
             add_rewrite_rule('^' . $slug . '/page/([1-9][0-9]*)/?$', $query . '&paged=$matches[1]', 'top');
             add_rewrite_rule('^' . $slug . '/?$', $query, 'top');
         }
+    }
+
+    public function markEditorialArchive(\WP_Query $query): void
+    {
+        if (!$query->is_main_query() || !in_array($query->get('nhk_editorial_route'), [self::TRI_THUC_ROUTE, 'goc-chia-se'], true)) return;
+
+        $query->is_home = false;
+        $query->is_archive = true;
     }
 
     public function canonicalCategoryRedirect(): void

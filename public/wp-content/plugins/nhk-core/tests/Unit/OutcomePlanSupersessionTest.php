@@ -26,6 +26,38 @@ final class OutcomePlanSupersessionTest extends TestCase
         self::assertNotSame($plan['predecessor_fingerprint'], $plan['fingerprint']);
     }
 
+    public function test_detaches_unplanned_inferred_article_without_changing_the_canonical_authority_plan(): void
+    {
+        [$capture, $post] = $this->fixture();
+        $context = $capture->context;
+        $original = $context['outcome_obligations'];
+        $original['owner_types'] = ['media', 'specimen'];
+        unset($original['owner_bindings']['article']);
+        $original['recipe'] = array_intersect_key($original['obligations'], array_flip(['canonical', 'public', 'frontend', 'homepage']));
+        $context['outcome_obligations'] = $original;
+        $context['outcome_obligation_fingerprint'] = $original['fingerprint'];
+        $context['mixed_editorial_reconciliation'] = ['status' => 'RECONCILED'];
+        $persisted = new CaptureRecord($capture->captureId, $capture->idempotencyKey, $capture->requestFingerprint,
+            $capture->stage, $capture->status, $post->postId, context: $context,
+            diagnostics: ['outcome_obligations' => $original], revision: 7);
+
+        $planner = new OutcomePlanSupersession();
+        $packet = $planner->planWithdrawInferredArticle($persisted, 7, $post);
+        self::assertSame('UNPLANNED_INFERRED_ARTICLE_BINDING_WITHDRAWN', $packet['reason']);
+        $successor = $packet['successor'];
+        $successor['fingerprint'] = $original['fingerprint'];
+        ksort($original);
+        ksort($successor);
+        self::assertSame($original, $successor);
+
+        $context['outcome_obligation_fingerprint'] = str_repeat('f', 64);
+        $conflicted = new CaptureRecord($capture->captureId, $capture->idempotencyKey, $capture->requestFingerprint,
+            $capture->stage, $capture->status, $post->postId, context: $context,
+            diagnostics: ['outcome_obligations' => $original], revision: 7);
+        $this->expectExceptionMessage('OUTCOME_SUPERSESSION_ORIGINAL_PLAN_UNVERIFIED');
+        $planner->planWithdrawInferredArticle($conflicted, 7, $post);
+    }
+
     public function test_stale_revision_is_rejected(): void
     {
         [$capture, $post] = $this->fixture();

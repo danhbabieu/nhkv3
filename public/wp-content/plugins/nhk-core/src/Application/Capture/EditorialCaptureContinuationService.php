@@ -245,6 +245,7 @@ final class EditorialCaptureContinuationService
             'completion' => $diagnostics['completion'] ?? [], 'phase_receipts' => $capture->phaseReceipts];
         $context['outcome_supersession_history'] = $history;
         $context['outcome_obligations'] = $plan['successor'];
+        $context['outcome_obligation_fingerprint'] = $approval;
         $diagnostics['outcome_obligations'] = $plan['successor'];
         $diagnostics['completion'] = ['status' => 'PARTIAL', 'complete' => false, 'blockers' => ['REQUIRED_OWNER_READBACK_UNVERIFIED']];
         unset($context['content_intent'], $diagnostics['content_intent']);

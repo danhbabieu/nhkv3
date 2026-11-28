@@ -33,8 +33,19 @@ final class OutcomePlanSupersession
         if (($original['capture_id'] ?? '') !== $capture->captureId
             || ($original['request_fingerprint'] ?? '') !== $capture->requestFingerprint
             || !preg_match('/^[a-f0-9]{64}$/', (string) ($original['fingerprint'] ?? ''))
-            || !in_array('wp_post', $original['owner_types'] ?? [], true)) {
+            || !is_array($original['owner_types'] ?? null) || !is_array($original['obligations'] ?? null)) {
             throw new \InvalidArgumentException('OUTCOME_SUPERSESSION_ORIGINAL_PLAN_UNVERIFIED');
+        }
+
+        $includesArticle = in_array('wp_post', $original['owner_types'], true);
+        if (!$includesArticle) {
+            $diagnosticPlan = $capture->diagnostics['outcome_obligations'] ?? null;
+            if (!hash_equals($original['fingerprint'], (string) ($capture->context['outcome_obligation_fingerprint'] ?? ''))
+                || !is_array($diagnosticPlan)
+                || CommandCanonicalizer::canonicalize($diagnosticPlan) !== CommandCanonicalizer::canonicalize($original)
+                || !is_array($capture->context['mixed_editorial_reconciliation'] ?? null)) {
+                throw new \InvalidArgumentException('OUTCOME_SUPERSESSION_ORIGINAL_PLAN_UNVERIFIED');
+            }
         }
 
         $owners = array_values(array_diff($original['owner_types'], ['wp_post']));
@@ -45,6 +56,9 @@ final class OutcomePlanSupersession
         $removedBindings = array_keys(array_diff_key($original['owner_bindings'] ?? [], $bindings));
         if (in_array('wp_post', $dependencies, true)) {
             throw new \InvalidArgumentException('OUTCOME_SUPERSESSION_ARTICLE_DEPENDENCY_REMAINS');
+        }
+        if (!$includesArticle && $removedBindings !== []) {
+            throw new \InvalidArgumentException('OUTCOME_SUPERSESSION_ORIGINAL_PLAN_UNVERIFIED');
         }
         foreach ($bindings as $binding) {
             if (array_intersect($removedBindings, (array) ($binding['dependencies'] ?? [])) !== []
@@ -68,6 +82,7 @@ final class OutcomePlanSupersession
         ]);
         // Every dimension is inherited verbatim; only the withdrawn owner's
         // applicability changes. The new fingerprint binds this exact plan.
+        if (!$includesArticle) $successor = $original;
         $successor['obligations'] = $original['obligations'];
         foreach (['canonical', 'public', 'frontend', 'homepage'] as $dimension) {
             $successor['recipe'][$dimension] = $original['obligations'][$dimension];
@@ -79,7 +94,7 @@ final class OutcomePlanSupersession
             'capture_revision' => $expectedRevision,
             'request_fingerprint' => $capture->requestFingerprint,
             'predecessor_fingerprint' => $original['fingerprint'],
-            'reason' => 'INFERRED_ARTICLE_WITHDRAWN',
+            'reason' => $includesArticle ? 'INFERRED_ARTICLE_WITHDRAWN' : 'UNPLANNED_INFERRED_ARTICLE_BINDING_WITHDRAWN',
             'withdrawn_owner' => ['type' => 'wp_post', 'id' => $post->postId, 'state' => $post->status,
                 'state_token' => $post->token],
             'successor' => $successor,

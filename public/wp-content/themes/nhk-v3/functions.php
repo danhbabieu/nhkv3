@@ -638,10 +638,16 @@ function nhk_v3_native_seo_packet(string $fallbackTitle = ''): array
     $title = $fallbackTitle;
     $description = get_bloginfo('description');
     $canonical = '';
+    $editorialRoute = (string) get_query_var('nhk_editorial_route');
+    $editorialLabel = nhk_v3_public_editorial_label($editorialRoute);
     if (is_404()) {
         $title = 'Không tìm thấy trang — Đồng Hồ Nhà Kho';
         $description = 'Trang bạn tìm kiếm không tồn tại hoặc đã được chuyển sang địa chỉ khác trong kho NHK.';
         $canonical = home_url('/');
+    } elseif ($editorialLabel !== '') {
+        $title = $editorialLabel . ' — Đồng Hồ Nhà Kho';
+        $description = 'Các bài viết trong chuyên mục ' . $editorialLabel . ' của NHK.';
+        $canonical = home_url('/' . $editorialRoute . '/');
     } elseif (is_front_page() || is_home()) {
         $title = 'Đồng Hồ Nhà Kho — Kho tri thức và sưu tầm';
         $description = 'Khám phá bài viết, thương hiệu, mẫu đồng hồ và hiện vật trong kho tri thức NHK.';
@@ -672,14 +678,6 @@ function nhk_v3_native_seo_packet(string $fallbackTitle = ''): array
         $title = get_the_title() . ' — Đồng Hồ Nhà Kho';
         $description = nhk_v3_excerpt();
         $canonical = (string) get_permalink();
-    } else {
-        $editorialRoute = (string) get_query_var('nhk_editorial_route');
-        $editorialLabel = nhk_v3_public_editorial_label($editorialRoute);
-        if ($editorialLabel !== '') {
-            $title = $editorialLabel . ' — Đồng Hồ Nhà Kho';
-            $description = 'Các bài viết trong chuyên mục ' . $editorialLabel . ' của NHK.';
-            $canonical = home_url('/' . $editorialRoute . '/');
-        }
     }
     $packet = ['title' => $title, 'description' => $description, 'canonical_url' => $canonical, 'indexable' => !is_404() && !is_search()];
     if (is_singular('post')) {

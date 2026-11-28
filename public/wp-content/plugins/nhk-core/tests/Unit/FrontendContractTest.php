@@ -631,6 +631,11 @@ final class FrontendContractTest extends TestCase
         self::assertStringContainsString('function nhk_v3_public_archive_title', $functions);
         self::assertStringContainsString('function nhk_v3_public_editorial_label', $functions);
         self::assertStringContainsString('nhk_v3_public_editorial_label($editorialRoute)', (string) file_get_contents(dirname(__DIR__, 4) . '/themes/nhk-v3/index.php'));
+        $editorialSeo = strpos($functions, "elseif (\$editorialLabel !== '')");
+        $homeSeo = strpos($functions, 'elseif (is_front_page() || is_home())');
+        self::assertNotFalse($editorialSeo);
+        self::assertNotFalse($homeSeo);
+        self::assertLessThan($homeSeo, $editorialSeo);
         self::assertStringContainsString("\$canonical = home_url('/' . \$editorialRoute . '/')", $functions);
         self::assertStringContainsString("\$title = 'Không tìm thấy trang — Đồng Hồ Nhà Kho';", $functions);
         self::assertStringContainsString("if (is_404()) {", $functions);

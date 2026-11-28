@@ -163,3 +163,13 @@ editorial binding, completion state and phase receipts are retained in
 the audit history. Exact replays return that receipt without advancing
 the revision. Only the Capture's current obligation binding changes.
 The Article owner retains its native Post and lifecycle history.
+
+A legacy MIXED reconciliation can leave an inferred Article binding even
+when the persisted Authority outcome plan never included an Article owner.
+Recovery must corroborate the Capture-bound plan with the durable outcome
+fingerprint, the matching diagnostic plan and the recorded MIXED editorial
+reconciliation. A conflicting plan, dependency or Article owner binding
+fails closed. The successor retains the complete predecessor payload and
+all ownership and obligation dimensions. Only the active editorial binding
+is withdrawn through signed apply. Preview and apply use the same
+canonical native Post lifecycle and exact Capture revision checks.

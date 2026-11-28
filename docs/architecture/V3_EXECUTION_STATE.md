@@ -27460,3 +27460,16 @@ The Product dossier derives public images, Video and Knowledge through one
 unambiguous `lists_specimen` edge. The Dictionary link points to the approved
 lexical overlay at the Specimen owner. Source and Evidence stay attached to
 their public claims. Live Capture acceptance requires exact owner approval.
+
+### Phase 4 follow-up — recover the persisted outcome plan
+
+The first Capture's canonical predecessor exists. Its Capture and request
+bindings, stored fingerprint, and diagnostic copy agree. The active
+inferred Article came from historical MIXED editorial reconciliation and
+is absent from the Authority outcome's owners. Recovery verifies that
+distinction, retains all predecessor owner and obligation data, and
+previews removal of the stray editorial binding for exact approval.
+
+Editorial archive routes now mark the main query as an archive before
+templates and SEO run. Both editorial archive titles and canonical URLs
+are selected ahead of native homepage/category fallbacks.
