@@ -139,7 +139,8 @@ final class PublicEntityRoutes
                 $archive = $profile !== '' ? $this->query->archiveProfile($profile, $page, 24, $archiveQuery) : $this->query->archive($type, $page, 24, $query);
             }
             if ($profile !== '' && (string) ($archive['type'] ?? '') !== $type) { $this->set404(); return get_404_template(); }
-            $GLOBALS['nhk_core_entity_context'] = ['mode' => 'archive', 'type' => $type, 'profile' => $profile, 'archive' => $archive, 'archive_url' => home_url($path ?? '/'), 'seo_projection' => $this->seo($path, 'Khám phá ' . ($profile !== '' ? $profile : $type) . ' — Đồng Hồ Nhà Kho', 'Khám phá ' . ($profile !== '' ? $profile : $type) . ' trong kho tri thức NHK.')];
+            $archiveLabel = $type === 'specimen' && $profile === '' ? 'hiện vật' : ($profile !== '' ? $profile : $type);
+            $GLOBALS['nhk_core_entity_context'] = ['mode' => 'archive', 'type' => $type, 'profile' => $profile, 'archive' => $archive, 'archive_url' => home_url($path ?? '/'), 'seo_projection' => $this->seo($path, 'Khám phá ' . $archiveLabel . ' — Đồng Hồ Nhà Kho', 'Khám phá ' . $archiveLabel . ' trong kho tri thức NHK.')];
         }
         $themeTemplate = locate_template('entity.php');
         return $themeTemplate !== '' ? $themeTemplate : $template;
