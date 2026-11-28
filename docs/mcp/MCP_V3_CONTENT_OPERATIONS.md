@@ -1459,3 +1459,12 @@ their explicit provenance. Mixed packets are split without allowing a URL,
 instruction or metadata label to contaminate a neighboring factual candidate.
 The classifier does not grant a write capability or bypass the existing
 Proposal → Approval/Eligibility → Controlled Apply → read-back path.
+
+### Catalogue Capture and explicit Article intent
+
+A MIXED Capture with structured Specimen or Product requests or canonical
+catalogue candidates does not infer an Article from prose, photos, or
+`publish=true`. Specify `TEXT_ARTICLE` or `IMAGE_ARTICLE` to request an
+Article. Catalogue continuations use their persisted request and canonical
+owner identity and retain the existing Governance lifecycle. An offer
+without price, sale status, or transaction data keeps those fields omitted.

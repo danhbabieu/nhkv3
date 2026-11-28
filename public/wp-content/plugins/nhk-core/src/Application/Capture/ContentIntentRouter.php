@@ -13,7 +13,7 @@ use NHK\Core\Domain\Capture\ContentIntent;
 final class ContentIntentRouter
 {
     /** @return array<string,mixed> */
-    public function route(array $input, array $interpretation, array $assets): array
+    public function route(array $input, array $interpretation, array $assets, bool $catalogue = false): array
     {
         $explicit = strtoupper(trim((string) ($input['intent'] ?? '')));
         $repairPlan = is_array($input['repair_plan'] ?? null) ? $input['repair_plan'] : [];
@@ -31,6 +31,12 @@ final class ContentIntentRouter
         $signals = $this->signals($input, $interpretation, $assets);
         if ($signals['media_representative_command']) return $this->result(ContentIntent::MEDIA_ENRICHMENT, 'HEURISTIC', $signals);
         if ($signals['valid_video_url']) return $this->result(ContentIntent::VIDEO, 'HEURISTIC', $signals);
+        if ($catalogue && ($signals['has_assets'] || $this->hasExistingMediaOperation($input))) {
+            return $this->result(ContentIntent::MEDIA_ENRICHMENT, 'CATALOGUE', $signals);
+        }
+        if ($catalogue && $signals['has_text']) {
+            return $this->result(ContentIntent::KNOWLEDGE_DELTA, 'CATALOGUE', $signals);
+        }
         if ($signals['has_assets'] && $signals['has_text']) return $this->result(ContentIntent::IMAGE_ARTICLE, 'HEURISTIC', $signals);
         if ($signals['atomic_delta']) return $this->result(ContentIntent::KNOWLEDGE_DELTA, 'HEURISTIC', $signals);
         if ($signals['has_text']) return $this->result(ContentIntent::TEXT_ARTICLE, 'HEURISTIC', $signals);
@@ -43,6 +49,17 @@ final class ContentIntentRouter
             'diagnostics' => ['CONTENT_INTENT_AMBIGUOUS'],
             'signals' => $signals,
         ];
+    }
+
+    /** Whether the verified Authority plan contains a catalogue owner. */
+    public static function hasCatalogueOwner(array $plan, array $requests = []): bool
+    {
+        foreach ([$requests, $plan['reuse'] ?? [], $plan['create_candidates'] ?? [], $plan['update_candidates'] ?? []] as $candidates) {
+            foreach ((array) $candidates as $candidate) {
+                if (is_array($candidate) && in_array($candidate['entity_type'] ?? '', ['specimen', 'product'], true)) return true;
+            }
+        }
+        return false;
     }
 
     /** @param array<string,mixed> $persisted @param array<string,mixed> $input @param list<array<string,mixed>> $assets @return array<string,mixed> */

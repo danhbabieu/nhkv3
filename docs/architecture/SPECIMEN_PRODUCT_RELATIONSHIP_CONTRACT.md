@@ -86,3 +86,19 @@ proposal may be cancelled through this route without a configured staging
 signer and the required capabilities. A replay of the current approved
 packet refreshes Graph receipts through the canonical Graph owner after
 Controlled Apply, without replaying writes.
+
+## Catalogue intake and optional commercial data
+
+Specimen and Product creation accept an omitted commercial state, price,
+currency, and transaction information. An omitted state stays unspecified
+and does not produce an active-sale label or participate as an active offer
+in commercial conflict checks. An explicit historical state continues to
+preserve the governed listing edge and canonical URLs.
+
+For MIXED Capture, the structured Authority requests and resolved candidate
+types establish catalogue intake. Article creation requires an explicit
+`TEXT_ARTICLE` or `IMAGE_ARTICLE` intent in this workflow. Free text,
+catalogue photos and publication of the canonical entity do not imply an
+Article. Standalone text or image Article Capture keeps its own routing.
+Continue an existing catalogue Capture using its original owner identities
+and canonical receipt history.

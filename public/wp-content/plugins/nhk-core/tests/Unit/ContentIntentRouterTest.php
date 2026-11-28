@@ -89,6 +89,20 @@ final class ContentIntentRouterTest extends TestCase
         ];
     }
 
+    public function test_catalogue_prose_and_attachments_do_not_infer_an_article(): void
+    {
+        $router = new ContentIntentRouter();
+        $input = ['text' => 'Giới thiệu hiện vật này. Mặt số có chữ ký.'];
+        foreach ([[[], 'KNOWLEDGE_DELTA'], [[['kind' => 'image']], 'MEDIA_ENRICHMENT']] as [$assets, $expected]) {
+            $result = $router->route($input, [], $assets, catalogue: true);
+            self::assertSame($expected, $result['intent']);
+            self::assertFalse($result['article_required']);
+        }
+
+        $draft = $router->route($input + ['intent' => 'TEXT_ARTICLE'], [], [], catalogue: true);
+        self::assertTrue($draft['article_required']);
+    }
+
     public function test_explicit_knowledge_delta_does_not_require_an_article(): void
     {
         $route = (new ContentIntentRouter())->route(

@@ -483,7 +483,12 @@ final class EditorialCaptureCoordinator
                 $intentRouter = $this->contentIntentRouter ?? new ContentIntentRouter();
                 $intent = ($input['existing_capture_continuation'] ?? false) === true && trim((string) ($persistedIntent['intent'] ?? '')) !== ''
                     ? $intentRouter->reusePersisted($persistedIntent, $input, $assets)
-                    : $intentRouter->route($input, $interpretation, $assets);
+                    : $intentRouter->route($input, $interpretation, $assets,
+                        $record->articleId === null && ContentIntentRouter::hasCatalogueOwner(
+                            (array) ($record->context['authority_plan'] ?? []),
+                            (array) ($record->context['planning_input']['authority_intent']['requests'] ?? []),
+                        ),
+                    );
                 $diagnostics['content_intent'] = $intent;
                 $obligationPlan = is_array($diagnostics['outcome_obligations'] ?? null)
                     ? $diagnostics['outcome_obligations']

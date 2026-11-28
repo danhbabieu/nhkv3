@@ -153,7 +153,7 @@ final class SpecimenCatalogueRelationshipTest extends TestCase
             $repository->create($specimen);
             $keys[] = $specimen->canonicalId;
         }
-        $offer = $authority->create('product', 'listing', 'Listing', ['offer_state' => 'listed']);
+        $offer = $authority->create('product', 'listing', 'Listing', []);
         $graph = $this->graph([...$keys, $offer->canonicalId]);
         $graph->create(new NodeReference('product', $offer->canonicalId), 'lists_specimen', new NodeReference('specimen', $keys[0]));
         $reads = 0;
@@ -170,6 +170,8 @@ final class SpecimenCatalogueRelationshipTest extends TestCase
         self::assertSame('Object 1', $query->archive('specimen', 2, 50)['items'][0]['name']);
 
         $before = $query->detail('specimen', 'object-1');
+        self::assertNull($before['products'][0]['state']);
+        self::assertFalse($before['products'][0]['historical']);
         $repository->update(new \NHK\Core\Domain\Authority\AuthorityEntity(
             $offer->canonicalId, 'product', 'listing', 'Listing', 1, ['offer_state' => 'sold'],
         ), $offer->revision);
@@ -231,6 +233,7 @@ final class SpecimenCatalogueRelationshipTest extends TestCase
         $policy = new ProductSpecimenListingPolicy();
 
         self::assertSame('blocked', $policy->assess([['active' => true, 'offer_state' => 'listed']], 'listed')['status']);
+        self::assertSame('allowed', $policy->assess([['active' => true, 'offer_state' => 'listed']], null)['status']);
         self::assertSame('allowed', $policy->assess([['active' => true, 'offer_state' => 'listed']], 'sold')['status']);
         self::assertSame('allowed', $policy->assess([['active' => false, 'offer_state' => 'listed']], 'listed')['status']);
     }

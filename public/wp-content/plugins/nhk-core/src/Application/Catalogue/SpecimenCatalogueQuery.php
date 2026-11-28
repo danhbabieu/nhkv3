@@ -261,7 +261,7 @@ final class SpecimenCatalogueQuery
             if (!$product instanceof AuthorityEntity || $product->entityType !== 'product' || !$product->active()) continue;
             $url = $this->routes->path($product);
             if ($url === null) continue;
-            $state = strtolower(trim((string) ($product->payload['offer_state'] ?? $product->payload['availability'] ?? 'active')));
+            $state = strtolower(trim((string) ($product->payload['offer_state'] ?? $product->payload['availability'] ?? ''))) ?: null;
             if (!$includeHistorical && in_array($state, ['sold', 'archived', 'expired', 'retired'], true)) continue;
             $items[] = ['name' => $product->canonicalName, 'url' => $url, 'state' => $state, 'historical' => in_array($state, ['sold', 'archived', 'expired'], true)];
         }
@@ -336,7 +336,7 @@ final class SpecimenCatalogueQuery
     private function matchesFilters(array $item, array $filters, array $identity): bool
     {
         if (($item['type'] ?? '') === 'product' && ($filters['include_historical'] ?? false) !== true) {
-            $state = strtolower(trim((string) ($item['commercial']['offer_state'] ?? $item['commercial']['availability'] ?? 'active')));
+            $state = strtolower(trim((string) ($item['commercial']['offer_state'] ?? $item['commercial']['availability'] ?? '')));
             if (in_array($state, ['sold', 'archived', 'expired', 'retired'], true)) return false;
         }
         foreach (['brand', 'model', 'variant', 'clock_type'] as $facet) {

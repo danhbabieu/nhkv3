@@ -7,9 +7,10 @@ namespace NHK\Core\Application\Authority;
 final class ProductSpecimenListingPolicy
 {
     /** @param list<array<string,mixed>> $existingListings @return array{status:string,reason:string} */
-    public function assess(array $existingListings, string $incomingState): array
+    public function assess(array $existingListings, ?string $incomingState): array
     {
-        $state = strtolower(trim($incomingState));
+        $state = strtolower(trim($incomingState ?? ''));
+        if ($state === '') return ['status' => 'allowed', 'reason' => 'LISTING_STATE_UNSPECIFIED'];
         if (in_array($state, ['sold', 'archived', 'expired', 'retired'], true)) return ['status' => 'allowed', 'reason' => 'HISTORICAL_LISTING'];
         foreach ($existingListings as $listing) {
             if (!is_array($listing) || ($listing['active'] ?? true) !== true) continue;

@@ -139,6 +139,22 @@ final class ConversationalAuthorityCaptureTest extends TestCase
         self::assertSame(1, $posts);
     }
 
+    public function test_structured_catalogue_plan_creates_no_article_without_explicit_intent(): void
+    {
+        foreach (['specimen', 'product'] as $type) {
+            $service = new AuthorityCaptureService(
+                new AuthorityCaptureRepository(),
+                static fn (): array => ['create_candidates' => [['candidate_id' => $type,
+                    'entity_type' => $type, 'proposed_stable_key' => 'fixture-' . $type]], 'plan_fingerprint' => str_repeat('c', 64)],
+                static fn (): array => throw new \LogicException('An Article draft must not be created'),
+            );
+            $capture = $service->execute(['purpose' => 'MIXED', 'idempotency_key' => 'fixture-' . $type,
+                'text' => 'Giới thiệu hồ sơ. Chi tiết nguồn đang cập nhật.', 'authority_intent' => ['mode' => 'PLAN']]);
+            self::assertNull($capture->articleId);
+            self::assertContains($type, $capture->context['outcome_obligations']['owner_types']);
+        }
+    }
+
     public function test_mixed_catalogue_outcome_binds_planned_owners_and_requires_public_readback(): void
     {
         $candidates = [

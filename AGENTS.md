@@ -159,3 +159,14 @@ editorial truth while Authority, Knowledge, Graph, Media and Video are queried
 through application services. Public UI must not expose internal terms, fixtures,
 unavailable modules or invented metrics/content. Projection work must not create
 semantic types, relations or fields outside the runtime registry/contract.
+
+## General intake operations
+
+- Fix root causes through shared contracts and canonical workflows. Do not
+  hardcode IDs, names, posts, or one-case exceptions, and do not repair data
+  by direct database edits. Cover equivalent cases with regression tests.
+- Catalogue intake creates Specimen and Product with optional commercial
+  attributes. Preserve missing states as unspecified, and require explicit
+  Article intent before adding an Article to catalogue intake.
+- Reuse existing Capture and owner identities through Governance when
+  continuing an intake. Refer to the Specimen / Product Relationship Contract.

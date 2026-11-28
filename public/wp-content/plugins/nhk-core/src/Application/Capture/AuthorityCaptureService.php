@@ -67,7 +67,7 @@ final class AuthorityCaptureService
         }
         $plan = ($this->planner)($input, $record);
         $editorial = [];
-        if ($purpose === CapturePurpose::MIXED && !$hasRelationshipOperations && $this->requiresEditorialOwner($input)) {
+        if ($purpose === CapturePurpose::MIXED && !$hasRelationshipOperations && $this->requiresEditorialOwner($input, $plan)) {
             if (!is_callable($this->mixedEditorial)) throw new \RuntimeException('MIXED_EDITORIAL_OWNER_UNAVAILABLE');
             $editorial = ($this->mixedEditorial)($input, $record);
         }
@@ -278,7 +278,13 @@ final class AuthorityCaptureService
         $relationshipOnly = CapturePurposePolicy::isRelationshipOnly(
             is_array($record->context['planning_input'] ?? null) ? $record->context['planning_input'] : [],
         );
-        if ($purpose === CapturePurpose::MIXED && !$relationshipOnly && $status === 'APPLIED' && is_callable($this->mixedContinuation)) {
+        $authorityOnlyCatalogue = ContentIntentRouter::hasCatalogueOwner($plan, (array) ($planningInput['authority_intent']['requests'] ?? []))
+            && trim((string) ($planningInput['intent'] ?? '')) === ''
+            && array_intersect_key(array_filter($planningInput), array_flip([
+                'files', 'media_ids', 'existing_media_urls', 'media_bindings', 'media_operations', 'video', 'dictionary_owner_plan', 'provenance_packets',
+            ])) === [] && empty($planningInput['metadata']['provenance_packets']);
+        if ($purpose === CapturePurpose::MIXED && !$relationshipOnly && !$authorityOnlyCatalogue
+            && $status === 'APPLIED' && is_callable($this->mixedContinuation)) {
             $reconciliation = ($this->mixedContinuation)($record, $result);
             // The editorial coordinator may advance the same Capture while
             // reconciling the existing Post. Carry that canonical record
@@ -370,12 +376,13 @@ final class AuthorityCaptureService
      *
      * @param array<string,mixed> $input
      */
-    private function requiresEditorialOwner(array $input): bool
+    private function requiresEditorialOwner(array $input, array $plan): bool
     {
         $value = strtoupper(trim((string) ($input['intent'] ?? '')));
-        if ($value === '') return true;
+        if ($value === '') return !ContentIntentRouter::hasCatalogueOwner($plan, (array) ($input['authority_intent']['requests'] ?? []));
         $intent = ContentIntent::tryFrom($value);
-        return $intent === null || $intent->requiresArticle();
+        if ($intent === null) throw new \InvalidArgumentException('CONTENT_INTENT_INVALID');
+        return $intent->requiresArticle();
     }
 
     /** @param array<string,mixed> $plan @param list<string> $approvedIds */

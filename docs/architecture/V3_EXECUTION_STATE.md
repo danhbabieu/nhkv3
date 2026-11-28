@@ -27438,3 +27438,15 @@ theo projection cho từng owner trên TEST. Hai frontend receipts được lưu
 trong Outcome Completion cùng Capture. Revision 223 đọc lại hai lần
 `COMPLETE`, không có blocker, revision không đổi. Native attachment Easy
 MCP và YouTube nguồn thật vẫn PENDING. Fixture chỉ nằm trên TEST.
+### Phase 4 — quy tắc tiếp nhận dùng chung
+
+Đã tách yêu cầu Article khỏi mô tả/ảnh của Capture hiện vật. Planner và
+continuation nhận diện catalogue qua Authority requests hoặc canonical
+candidates. Product không có thông tin chào bán giữ trạng thái chưa xác
+định, không tạo nhãn đang bán. AGENTS, hợp đồng Specimen/Product và tài
+liệu MCP ghi rõ quy tắc và yêu cầu regression cho ca tương đương.
+
+Read-only MCP demo xác nhận hiện vật Odo 24 phiên bản 1954 10 côn 10 búa
+đã có Specimen và MediaUsage đại diện ACTIVE. Không tìm thấy lists_specimen
+cho UUID này; selector proposal theo entity không trả Capture gốc. Chưa
+ghi thêm hoặc tạo bản ghi thay thế trên demo.
