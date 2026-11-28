@@ -64,6 +64,7 @@ final class EntityDossierBootstrap
             $videos,
             null,
             new PublicMediaGalleryQuery($media, $assets),
+            graph: $graph,
         );
         $clockTypeDossier = new ClockTypeDossierProjection(
             new ClockTypeHierarchyProjection($authority, $graph),
@@ -95,6 +96,11 @@ final class EntityDossierBootstrap
                     }
                 }
                 $value['dossier'] = $musicProjection->forEntity($entity, $value['dossier'], is_array($packet) ? $packet : null);
+            }
+            if (($value['_nhk_dictionary_owner_projection'] ?? false) !== true && $entity->entityType === 'product' && ($value['dossier']['status'] ?? '') === 'AVAILABLE'
+                && ($specimen = $dossier->listedPublicSpecimen($entity)) !== null) {
+                $dictionaryLink = apply_filters('nhk_v3_public_specimen_dictionary_link', null, $specimen);
+                if (is_array($dictionaryLink)) $value['dossier']['linked_specimen_dictionary'] = $dictionaryLink;
             }
             return $value;
         }, 20, 2);

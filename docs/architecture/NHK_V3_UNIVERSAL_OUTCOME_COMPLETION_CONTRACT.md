@@ -141,3 +141,25 @@ publication is authorized by this document.
 - `docs/architecture/16_P4_GOVERNANCE_CORE_CONTRACT.md`
 - `docs/mcp/MCP_V3_CONTENT_OPERATIONS.md`
 - `docs/mcp/NHK_V3_CONTENT_OPERATIONS_CONTROL_PLANE.md`
+An authorized operator may request a read-only outcome supersession
+preview via `nhk.capture.recover` with an exact Capture revision and
+`outcome_supersession.mode=PLAN` and `post_id`. The plan is admitted only
+for a catalogue MIXED Capture with server-recorded inferred Article
+intent and no original explicit Article intent. The Article owner must
+read back that exact native Post in trash. An Article required as a
+dependency blocks the preview.
+
+The successor packet binds the predecessor fingerprint, original request,
+Capture revision, exact native Article state token, surviving owners and
+every unchanged obligation dimension. Preview performs no writes.
+
+On the same recovery boundary, APPLY requires explicit confirmation, the
+preview fingerprint, the original expected revision and a principal with
+approval and internal Capture capabilities. The server re-reads the Post,
+rebuilds the plan and issues an actor-bound staging signature. The
+Capture repository commits the successor with optimistic revision and
+reads it back before returning a receipt. The predecessor plan,
+editorial binding, completion state and phase receipts are retained in
+the audit history. Exact replays return that receipt without advancing
+the revision. Only the Capture's current obligation binding changes.
+The Article owner retains its native Post and lifecycle history.

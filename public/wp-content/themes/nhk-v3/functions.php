@@ -56,11 +56,12 @@ function nhk_v3_assets(): void
     elseif (is_array($videoContext)) { $family = 'video'; $mode = (string) ($videoContext['mode'] ?? ''); }
     elseif (is_array($mediaContext)) $family = 'media';
     elseif (is_array($knowledgeContext)) $family = 'knowledge';
-    elseif (is_array($entityContext) || (int) get_query_var('nhk_entity_page', 0) > 0) $family = 'entity';
+    elseif (is_array($entityContext) || (int) get_query_var('nhk_entity_page', 0) > 0) { $family = 'entity'; $mode = (string) ($entityContext['mode'] ?? ''); }
     elseif (is_singular('post')) $family = 'article';
     elseif (is_search()) $family = 'search';
     elseif (is_front_page()) $family = 'homepage';
-    $assetContext = ['family' => $family, 'mode' => $mode, 'album' => nhk_v3_article_has_album_feature(), 'entity_type' => $entityType];
+    $assetContext = ['family' => $family, 'mode' => $mode, 'album' => nhk_v3_article_has_album_feature() || ($family === 'entity'
+        && ($entityContext['mode'] ?? '') === 'detail' && in_array($entityType, ['specimen', 'product'], true)), 'entity_type' => $entityType];
     $manifest = class_exists('NHK\\Core\\Application\\Presentation\\PublicTemplateFamilyAssetManifest')
         ? \NHK\Core\Application\Presentation\PublicTemplateFamilyAssetManifest::forContext($assetContext)
         : ['styles' => ['nhk-v3-style'], 'scripts' => ['nhk-v3-navigation']];

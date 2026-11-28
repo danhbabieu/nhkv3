@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace NHK\Core\Application\Entity;
 
-use NHK\Core\Application\Graph\RelatedSemanticQuery;
+use NHK\Core\Application\Graph\{GraphService, RelatedSemanticQuery};
 use NHK\Core\Application\Knowledge\EntityKnowledgeProjection;
 use NHK\Core\Application\Media\PublicMediaGalleryQuery;
 use NHK\Core\Application\Seo\PublicSeoProjection;
@@ -56,6 +56,7 @@ final class SemanticDossierQuery implements EntityDossierReader
         private ?\Closure $postProjector = null,
         private ?PublicMediaGalleryQuery $mediaGallery = null,
         private ?SemanticProfileComposer $profileComposer = null,
+        private ?GraphService $graph = null,
     ) {}
 
     /** @return array<string,mixed> */
@@ -85,6 +86,47 @@ final class SemanticDossierQuery implements EntityDossierReader
         ], ['type' => 'Entity']);
 
         [$primary, $gallery] = $this->mediaPacket($media);
+        $linkedSpecimen = $this->listedPublicSpecimen($entity);
+        $physicalSubject = $entity->entityType === 'specimen' ? $entity : $linkedSpecimen;
+        if ($physicalSubject !== null && isset($sections['videos'])) {
+            $prefix = $entity->entityType === 'product' ? ['lists_specimen'] : [];
+            foreach ($sections['videos'] as &$videoItem) {
+                $videoPath = $videoItem['origin']['predicates'] ?? [];
+                $sameSubject = ($videoItem['_about_subject'] ?? '') === $physicalSubject->canonicalId;
+                if (!$sameSubject || $videoPath !== [...$prefix, 'about']) unset($videoItem['embed_url']);
+                unset($videoItem['_about_subject']);
+            }
+            unset($videoItem);
+        } elseif (isset($sections['videos'])) {
+            foreach ($sections['videos'] as &$videoItem) unset($videoItem['embed_url'], $videoItem['_about_subject']);
+            unset($videoItem);
+        }
+        $linkedKnowledge = null;
+        if ($linkedSpecimen !== null) {
+            $specimenMedia = $this->mediaProjection->forEntity('specimen', $linkedSpecimen->canonicalId);
+            $origin = ['kind' => 'DERIVED', 'predicate' => 'lists_specimen',
+                'label' => $linkedSpecimen->canonicalName, 'url' => $this->routes->path($linkedSpecimen)];
+            $specimenKnowledge = $this->knowledge->forSubject($linkedSpecimen->canonicalId);
+            if (($specimenKnowledge['claim_count'] ?? 0) > 0) {
+                $linkedKnowledge = ['origin' => $origin, 'projection' => $specimenKnowledge];
+            }
+            $inheritedPrimary = $this->safeMedia($specimenMedia['representative'] ?? null);
+            if ($primary === null && $inheritedPrimary !== null) $primary = $inheritedPrimary + ['origin' => $origin];
+            $gallery = [];
+            $direct = $media['gallery'] ?? [];
+            $derived = array_filter([$specimenMedia['representative'] ?? null, ...(array) ($specimenMedia['gallery'] ?? [])]);
+            $seen = [];
+            foreach ([[$direct, null], [$derived, $origin]] as [$items, $itemOrigin]) {
+                foreach ((array) $items as $item) {
+                    $image = $this->safeMedia(is_array($item) ? $item : null);
+                    if ($image === null) continue;
+                    $key = (string) ($item['media_id'] ?? '') ?: $image['url'];
+                    if (isset($seen[$key])) continue;
+                    $seen[$key] = true;
+                    $gallery[] = $itemOrigin === null ? $image : $image + ['origin' => $itemOrigin];
+                }
+            }
+        }
         $dossier = [
             'status' => 'AVAILABLE',
             'identity' => [
@@ -105,10 +147,23 @@ final class SemanticDossierQuery implements EntityDossierReader
                 'knowledge' => (string) ($knowledge['status'] ?? 'UNAVAILABLE'),
             ],
         ];
+        if ($linkedKnowledge !== null) $dossier['linked_specimen_knowledge'] = $linkedKnowledge;
         $dossier['profile'] = ($this->profileComposer ?? new SemanticProfileComposer())->compose($entity->entityType, $dossier);
         $dossier['relation_sections'] = $this->withoutOrderingMetadata($sections);
         $dossier['presentation'] = EntityPresentationViewModel::fromDossier($entity->entityType, $dossier);
         return $dossier;
+    }
+
+    public function listedPublicSpecimen(AuthorityEntity $product): ?AuthorityEntity
+    {
+        if ($product->entityType !== 'product' || $this->graph === null) return null;
+        $targets = $this->graph->outgoingTargetsForKeys('product', [$product->canonicalId], 'lists_specimen');
+        $matches = $targets[$product->canonicalId] ?? [];
+        if (count($matches) !== 1 || $matches[0]->endpoint_type !== 'specimen') return null;
+        $specimen = $this->authority->findByCanonicalId($matches[0]->endpoint_key);
+        return $specimen !== null && $specimen->entityType === 'specimen' && $specimen->active()
+            && $this->eligibility->evaluate($specimen)->eligible && $this->routes->path($specimen) !== null
+            ? $specimen : null;
     }
 
     /** @return array<string,mixed> */
@@ -299,7 +354,16 @@ final class SemanticDossierQuery implements EntityDossierReader
             $url = (new PublicSeoProjection())->project((new VideoUrlPolicy())->project($video, new VideoPublicContextSelector()), ['type' => 'VideoObject'])['internal_link'] ?? null;
             if (!is_string($url) || $url === '') return null;
             $thumbnail = (new VideoThumbnailSelector())->fromSource($source);
-            return ['type' => 'video', 'title' => $title, 'url' => $url, 'thumbnail_url' => $thumbnail['url'] ?? null, 'thumbnail' => $thumbnail, 'deferred_embed' => true, 'origin' => $origin, '_published_at' => $source['published_at'] ?? null, '_created_at' => $video->createdAt, '_updated_at' => $video->updatedAt, '_stable_key' => $video->canonicalId];
+            $lastHop = array_slice((array) ($candidate['best_path'] ?? []), -1)[0] ?? [];
+            $aboutSubject = ($lastHop['predicate'] ?? '') === 'about'
+                && ($lastHop['persisted_source'] ?? '') === 'video:' . $id
+                && str_starts_with((string) ($lastHop['persisted_target'] ?? ''), 'specimen:')
+                ? substr($lastHop['persisted_target'], strlen('specimen:')) : '';
+            $embed = $aboutSubject !== '' && $video->platform === 'youtube'
+                && preg_match('/^[A-Za-z0-9_-]{11}$/', $video->externalVideoId) === 1
+                && ($source['embeddable'] ?? false) === true && ($source['availability'] ?? '') === 'available'
+                ? 'https://www.youtube-nocookie.com/embed/' . $video->externalVideoId : null;
+            return ['embed_url' => $embed, '_about_subject' => $aboutSubject, 'type' => 'video', 'title' => $title, 'url' => $url, 'thumbnail_url' => $thumbnail['url'] ?? null, 'thumbnail' => $thumbnail, 'deferred_embed' => true, 'origin' => $origin, '_published_at' => $source['published_at'] ?? null, '_created_at' => $video->createdAt, '_updated_at' => $video->updatedAt, '_stable_key' => $video->canonicalId];
         }
 
         if ($type === 'wp_post' && preg_match('/^[1-9][0-9]*:([1-9][0-9]*)$/', $id, $match) === 1) {
@@ -348,7 +412,7 @@ final class SemanticDossierQuery implements EntityDossierReader
     private function withoutOrderingMetadata(array $sections): array
     {
         foreach ($sections as &$items) {
-            foreach ($items as &$item) unset($item['_published_at'], $item['_created_at'], $item['_updated_at'], $item['_stable_key']);
+            foreach ($items as &$item) unset($item['_published_at'], $item['_created_at'], $item['_updated_at'], $item['_stable_key'], $item['_about_subject']);
             unset($item);
         }
         unset($items);
@@ -376,6 +440,9 @@ final class SemanticDossierQuery implements EntityDossierReader
             'title' => (string) ($item['title'] ?? ''),
             'alt' => (string) ($item['alt'] ?? ''),
             'caption' => (string) ($item['caption'] ?? ''),
+            'thumbnail_url' => (string) ($item['thumbnail_url'] ?? ''),
+            'srcset' => (string) ($item['srcset'] ?? ''),
+            'sizes' => (string) ($item['sizes'] ?? ''),
             'width' => isset($item['width']) ? (int) $item['width'] : null,
             'height' => isset($item['height']) ? (int) $item['height'] : null,
             'role' => (string) ($item['role'] ?? ''),

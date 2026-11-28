@@ -24,6 +24,51 @@ use PHPUnit\Framework\TestCase;
 
 final class EditorialCaptureContinuationTest extends TestCase
 {
+    public function test_outcome_supersession_requires_exact_approval_and_replays_the_receipt(): void
+    {
+        $captures = new ContinuationCaptureRepository();
+        $events = [];
+        $id = UuidCodec::newV7();
+        $request = str_repeat('a', 64);
+        $post = new \NHK\Core\Domain\Article\EditorialPostState(52, '1:52', 'post', 'trash', 'Draft', '', '', '', '', 0, 0);
+        $dimensions = array_fill_keys(['canonical', 'public', 'frontend', 'homepage', 'relations', 'governance', 'publication'],
+            ['class' => 'REQUIRED', 'reason' => 'FIXTURE']);
+        $predecessor = ['capture_id' => $id, 'request_fingerprint' => $request, 'fingerprint' => str_repeat('b', 64),
+            'owner_types' => ['wp_post', 'specimen'], 'owner_bindings' => [], 'obligations' => $dimensions];
+        $capture = new CaptureRecord($id, 'fixture-capture', $request, 'SEMANTICS_RECONCILED', 'PARTIAL', 52,
+            assets: [['kind' => 'image', 'media_id' => UuidCodec::newV7()]], context: [
+                'purpose' => 'MIXED', 'owner_principal_id' => '17',
+                'content_intent' => ['intent' => 'IMAGE_ARTICLE', 'source' => 'HEURISTIC'],
+                'authority_plan' => ['create_candidates' => [['entity_type' => 'specimen']]],
+                'outcome_obligations' => $predecessor,
+            ], revision: 4);
+        $captures->create($capture);
+        $verifier = new \NHK\Core\Application\Governance\StagingAcceptanceScopeVerifier(
+            static fn (): string => 'staging', 'test-only-signer', can: static fn (string $capability): bool => true,
+        );
+        $service = new EditorialCaptureContinuationService($captures, new ContinuationAddendumRepository(),
+            $this->coordinator($captures, $events), outcomeArticleReadback: static fn () => $post,
+            approveOutcomeSupersession: $verifier->approveOutcomeSupersession(...));
+        $base = ['capture_id' => $id, 'expected_revision' => 4, '_internal_authorized' => true, '_actor_id' => '17'];
+        $preview = $service->recover($base + ['outcome_supersession' => ['mode' => 'PLAN', 'post_id' => 52]]);
+        self::assertSame(4, $captures->findById($id)->revision);
+        $apply = $base + ['outcome_supersession' => ['mode' => 'APPLY', 'post_id' => 52, 'confirmed' => true,
+            'approved_plan_fingerprint' => $preview['supersession_plan']['fingerprint']]];
+        self::assertSame('OUTCOME_SUPERSESSION_APPROVAL_REQUIRED', $service->recover($apply)['recovery']['code']);
+
+        $approved = $apply + ['_outcome_approval_authorized' => true];
+        $result = $service->recover($approved);
+        self::assertSame('APPLIED', $result['status']);
+        $saved = $captures->findById($id);
+        self::assertSame(5, $saved->revision);
+        self::assertNull($saved->articleId);
+        self::assertSame($capture->assets, $saved->assets);
+        self::assertSame($predecessor, $saved->context['outcome_supersession_history'][0]['predecessor']);
+        self::assertSame($dimensions, $saved->context['outcome_obligations']['obligations']);
+        self::assertSame(['status' => 'REPLAYED', 'receipt' => $result['receipt']], $service->recover($approved));
+        self::assertSame(5, $captures->findById($id)->revision);
+    }
+
     public function test_capture_recovery_ability_resumes_by_capture_id_without_exposing_original_key_and_replays_safely(): void
     {
         $captures = new ContinuationCaptureRepository();

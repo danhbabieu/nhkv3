@@ -88,7 +88,7 @@ final class AuthorityCaptureService
         ));
     }
 
-    /** Persist a Graph-only delta without changing the original Capture plan. */
+    /** Persist exact Authority and Graph requests beside the original Capture plan. */
     public function planSupplement(string $captureId, array $input): array
     {
         $record = $this->captures->findById($captureId);
@@ -96,10 +96,21 @@ final class AuthorityCaptureService
         $expectedRevision = (int) ($input['authority_intent']['expected_capture_revision'] ?? 0);
         $previous = $record->context['authority_supplemental_plan'] ?? null;
         $operations = $input['relationship_operations'] ?? [];
+        $requests = $input['authority_intent']['requests'] ?? [];
+        $authorityTypes = array_column(CanonicalEntityTypeCatalog::definitions(), 'type');
+        foreach ($requests as $request) {
+            if (!is_array($request) || !in_array($request['entity_type'] ?? '', $authorityTypes, true)) {
+                throw new \InvalidArgumentException('AUTHORITY_SUPPLEMENTAL_TYPE_UNREGISTERED');
+            }
+            if (!empty($request['payload_delta']) && !($request['allow_create'] ?? false)
+                && !UuidCodec::isValid((string) ($request['canonical_uuid'] ?? ''))) {
+                throw new \InvalidArgumentException('AUTHORITY_SUPPLEMENTAL_EXACT_UPDATE_REQUIRED');
+            }
+        }
         $key = trim((string) ($input['idempotency_key'] ?? ''));
         if (($record->context['purpose'] ?? '') !== CapturePurpose::MIXED->value
             || empty($record->context['authority_result']['approved_candidate_ids'])
-            || $key === '' || $operations === []) {
+            || $key === '' || ($operations === [] && $requests === [])) {
             throw new \InvalidArgumentException('AUTHORITY_SUPPLEMENTAL_PLAN_INVALID');
         }
         foreach ($operations as $operation) {
@@ -112,7 +123,7 @@ final class AuthorityCaptureService
 
         $planningInput = [
             'purpose' => CapturePurpose::MIXED->value,
-            'authority_intent' => ['mode' => 'PLAN'],
+            'authority_intent' => ['mode' => 'PLAN'] + ($requests !== [] ? ['requests' => $requests] : []),
             'relationship_operations' => $operations,
             'documentation_checkpoint' => $input['documentation_checkpoint'] ?? [],
         ];
@@ -123,7 +134,17 @@ final class AuthorityCaptureService
         if ($expectedRevision !== $record->revision) throw new \InvalidArgumentException('AUTHORITY_SUPPLEMENTAL_REVISION_STALE');
 
         $plan = $this->buildSupplement($record, $planningInput, $record->revision + 1);
-        if (($plan['blockers'] ?? []) !== [] || count($plan['relation_candidates'] ?? []) + count($plan['relation_reuse'] ?? []) !== count($operations)) {
+        $resolvedAuthority = count($plan['reuse'] ?? []) + count($plan['create_candidates'] ?? []) + count($plan['update_candidates'] ?? []);
+        foreach ((array) ($plan['update_candidates'] ?? []) as $candidate) {
+            $target = (string) ($candidate['canonical_uuid'] ?? '');
+            if (!UuidCodec::isValid($target) || (int) ($candidate['expected_revision'] ?? 0) < 1
+                || !in_array($target, array_column($requests, 'canonical_uuid'), true)) {
+                throw new \InvalidArgumentException('AUTHORITY_SUPPLEMENTAL_EXACT_UPDATE_REQUIRED');
+            }
+        }
+        if (($plan['blockers'] ?? []) !== [] || ($plan['ambiguities'] ?? []) !== []
+            || $resolvedAuthority < count($requests)
+            || count($plan['relation_candidates'] ?? []) + count($plan['relation_reuse'] ?? []) < count($operations)) {
             return ['status' => 'BLOCKED', 'supplemental_plan' => $this->reapprovalPacket($record, $plan)];
         }
         if (isset($previous['result'])) {

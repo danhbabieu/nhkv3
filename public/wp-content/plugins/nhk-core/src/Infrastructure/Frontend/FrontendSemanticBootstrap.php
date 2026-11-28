@@ -101,6 +101,7 @@ final class FrontendSemanticBootstrap
             $videos,
             $postProjector,
             $gallery,
+            graph: $graph,
         );
         $collectorProfile = new CollectorProfileQuery(
             $authority,

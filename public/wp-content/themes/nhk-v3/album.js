@@ -12,6 +12,7 @@
     var dialogClose = album.querySelector('[data-album-close]');
     var dialogPrevious = album.querySelector('[data-album-dialog-prev]');
     var dialogNext = album.querySelector('[data-album-dialog-next]');
+    var thumbnails = Array.prototype.slice.call(album.querySelectorAll('[data-album-select]'));
     var current = 0;
     var invoker = null;
     if (!slides.length) return;
@@ -21,6 +22,9 @@
         var active = position === current;
         slide.classList.toggle('is-active', active);
         slide.setAttribute('aria-hidden', active ? 'false' : 'true');
+      });
+      thumbnails.forEach(function (thumbnail, position) {
+        thumbnail.setAttribute('aria-pressed', position === current ? 'true' : 'false');
       });
       if (status) status.textContent = 'Ảnh ' + (current + 1) + ' / ' + slides.length;
       if (previous) previous.disabled = slides.length < 2;
@@ -47,6 +51,23 @@
       dialog.close();
       if (invoker && typeof invoker.focus === 'function') invoker.focus();
       invoker = null;
+    }
+    thumbnails.forEach(function (thumbnail, position) {
+      thumbnail.addEventListener('click', function () { show(position); });
+    });
+    var stage = album.querySelector('.album-stage');
+    if (stage && thumbnails.length) {
+      var startX = 0; var startY = 0;
+      stage.addEventListener('touchstart', function (event) {
+        if (event.touches.length !== 1) return;
+        startX = event.touches[0].clientX; startY = event.touches[0].clientY;
+      }, { passive: true });
+      stage.addEventListener('touchend', function (event) {
+        if (event.changedTouches.length !== 1) return;
+        var dx = event.changedTouches[0].clientX - startX;
+        var dy = event.changedTouches[0].clientY - startY;
+        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) show(current + (dx < 0 ? 1 : -1));
+      }, { passive: true });
     }
     if (previous) previous.addEventListener('click', function () { show(current - 1); });
     if (next) next.addEventListener('click', function () { show(current + 1); });

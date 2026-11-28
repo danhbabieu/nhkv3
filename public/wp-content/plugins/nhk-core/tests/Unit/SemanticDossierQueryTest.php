@@ -31,6 +31,10 @@ final class SemanticDossierQueryTest extends TestCase
         $variant = $authority->create('variant', 'family-a-long', 'Family A Long', ['model_uuid' => $model->canonicalId]);
         $movement = $authority->create('movement', 'movement-39', 'Machine 39', ['description' => 'Movement dossier subject.']);
         $music = $authority->create('music', 'music-a', 'Music A');
+        $specimen = $authority->create('specimen', 'object-a', 'Hiện vật A');
+        $product = $authority->create('product', 'offer-a', 'Hồ sơ A');
+        $unlinkedProduct = $authority->create('product', 'offer-b', 'Hồ sơ B');
+
 
         $media = new Media($mediaId = UuidCodec::newV7(), 'movement-front', 'Ảnh mặt máy', 'ready', ['subject_id' => $movement->canonicalId]);
         $asset = new MediaAsset(UuidCodec::newV7(), $mediaId, 'derivative', 'movement-front.jpg', hash('sha256', 'img'), 'image/jpeg', 3, 1200, 900, 'PUBLIC', ['canonical_filename' => 'movement-front.jpg']);
@@ -52,12 +56,22 @@ final class SemanticDossierQueryTest extends TestCase
             'semantic_attachments' => [['target_type' => 'movement', 'target_uuid' => $movement->canonicalId, 'predicate' => 'about', 'evidence_refs' => [['evidence_id' => UuidCodec::newV7()]]]],
         ], null, true, 1, '2026-09-12T00:00:00Z');
 
+        $physicalVideo = new Video($physicalVideoId = UuidCodec::newV7(), 'youtube', 'abcdefghijk',
+            'https://www.youtube.com/watch?v=abcdefghijk', 'Video hiện vật', array_replace($video->metadata, [
+                'public_identity' => ['current_slug' => 'video-hien-vat'],
+                'semantic_attachments' => [['target_type' => 'specimen', 'target_uuid' => $specimen->canonicalId,
+                    'predicate' => 'about', 'evidence_refs' => [['evidence_id' => UuidCodec::newV7()]]]],
+            ]));
+
         $endpoints = new EndpointTypeRegistry();
-        foreach (['brand' => $brand, 'model' => $model, 'variant' => $variant, 'movement' => $movement, 'music' => $music] as $type => $entity) $endpoints->register($type, new FakeEndpointResolver($type, [$entity->canonicalId]));
+        foreach (['brand' => $brand, 'model' => $model, 'variant' => $variant, 'movement' => $movement, 'music' => $music, 'specimen' => $specimen] as $type => $entity) $endpoints->register($type, new FakeEndpointResolver($type, [$entity->canonicalId]));
         $endpoints->register('media', new FakeEndpointResolver('media', [$mediaId]));
-        $endpoints->register('video', new FakeEndpointResolver('video', [$videoId, $newVideoId]));
+        $endpoints->register('video', new FakeEndpointResolver('video', [$videoId, $newVideoId, $physicalVideoId]));
+        $endpoints->register('product', new FakeEndpointResolver('product', [$product->canonicalId, $unlinkedProduct->canonicalId]));
         $predicates = new PredicateRegistry();
         $graph = new GraphService(new InMemoryGraphRepository(), $endpoints, $predicates, new InMemoryAuditSink());
+        $graph->create(new NodeReference('product', $product->canonicalId), 'lists_specimen', new NodeReference('specimen', $specimen->canonicalId));
+        $graph->create(new NodeReference('video', $physicalVideoId), 'about', new NodeReference('specimen', $specimen->canonicalId));
         $graph->create(new NodeReference('model', $model->canonicalId), 'model_of', new NodeReference('brand', $brand->canonicalId));
         $graph->create(new NodeReference('variant', $variant->canonicalId), 'variant_of', new NodeReference('model', $model->canonicalId));
         $graph->create(new NodeReference('variant', $variant->canonicalId), 'uses_movement', new NodeReference('movement', $movement->canonicalId));
@@ -69,12 +83,14 @@ final class SemanticDossierQueryTest extends TestCase
         $source = new Source(UuidCodec::newV7(), 'source-a', 'Tư liệu kỹ thuật', 'archive', 'box-1', ['visibility' => 'PUBLIC']);
         $claim1 = new KnowledgeClaim($claim1Id = UuidCodec::newV7(), 'movement-construction', 'Khác biệt nằm ở bộ thoát.', 'technical', ['metadata' => ['subject_id' => $movement->canonicalId, 'facet' => 'movement', 'scope' => 'movement']]);
         $claim2 = new KnowledgeClaim(UuidCodec::newV7(), 'movement-recognition', 'Có một dấu nhận diện đã ghi nhận.', 'fact', ['metadata' => ['subject_id' => $movement->canonicalId, 'facet' => 'recognition', 'scope' => 'movement']]);
+        $specimenClaim = new KnowledgeClaim(UuidCodec::newV7(), 'specimen-recognition', 'Mặt số có chữ ký.', 'fact',
+            ['metadata' => ['subject_id' => $specimen->canonicalId, 'facet' => 'recognition', 'scope' => 'specimen_observation']]);
         $evidence = new Evidence(UuidCodec::newV7(), $claim1Id, $source->canonicalId, 'supports', 'Trích đoạn hỗ trợ.', 'p.1', true, 1, ['visibility' => 'PUBLIC']);
 
         $mediaRepo = $this->mediaRepository([$media]);
         $assetRepo = $this->assetRepository([$asset]);
-        $usageRepo = $this->usageRepository([$usage]);
-        $videoRepo = $this->videoRepository([$video, $newVideo]);
+        $usageRepo = $this->usageRepository([$usage, new MediaUsage(UuidCodec::newV7(), $mediaId, 'specimen', $specimen->canonicalId, 'representative', 0)]);
+        $videoRepo = $this->videoRepository([$video, $newVideo, $physicalVideo]);
         $routes = new PublicRouteResolver($authorityRepo, $types);
         $eligibility = new PublicEntityEligibilityPolicy($authorityRepo, $types, $routes);
         $dossier = new SemanticDossierQuery(
@@ -84,10 +100,11 @@ final class SemanticDossierQueryTest extends TestCase
             $eligibility,
             $routes,
             new RelatedSemanticQuery($graph, new PredicateTraversalPolicy($predicates)),
-            new EntityKnowledgeProjection($this->knowledgeRepository([$claim1, $claim2]), $this->evidenceRepository([$evidence]), $this->sourceRepository([$source])),
+            new EntityKnowledgeProjection($this->knowledgeRepository([$claim1, $claim2, $specimenClaim]), $this->evidenceRepository([$evidence]), $this->sourceRepository([$source])),
             new EntityMediaProjection($mediaRepo, $assetRepo, $usageRepo),
             $mediaRepo,
             $videoRepo,
+            graph: $graph,
         );
 
         $result = $dossier->forEntity($movement);
@@ -113,6 +130,22 @@ final class SemanticDossierQueryTest extends TestCase
         self::assertArrayNotHasKey('canonical_id', $result['identity']);
         self::assertStringNotContainsString($movement->canonicalId, json_encode($result, JSON_THROW_ON_ERROR));
         self::assertArrayNotHasKey('brands', $result['relation_sections'], 'A three-hop Brand must not leak into a two-hop Movement dossier.');
+        $listing = $dossier->forEntity($product);
+        self::assertSame('DERIVED', $listing['primary_media']['origin']['kind'] ?? null);
+        self::assertSame('lists_specimen', $listing['primary_media']['origin']['predicate'] ?? null);
+        self::assertCount(1, $listing['media_gallery']);
+        $player = 'https://www.youtube-nocookie.com/embed/abcdefghijk';
+        self::assertSame($player, $dossier->forEntity($specimen)['relation_sections']['videos'][0]['embed_url'] ?? null);
+        self::assertSame($player, $listing['relation_sections']['videos'][0]['embed_url'] ?? null);
+        self::assertArrayNotHasKey('embed_url', $result['relation_sections']['videos'][0]);
+        self::assertStringNotContainsString($specimen->canonicalId, json_encode($listing, JSON_THROW_ON_ERROR));
+
+        self::assertSame(0, $listing['knowledge']['claim_count']);
+        self::assertSame('Mặt số có chữ ký.', $listing['linked_specimen_knowledge']['projection']['facets']['recognition'][0]['text']);
+        $otherListing = $dossier->forEntity($unlinkedProduct);
+        self::assertNull($otherListing['primary_media']);
+        self::assertArrayNotHasKey('linked_specimen_knowledge', $otherListing);
+
     }
 
     private function mediaRepository(array $items): MediaRepository

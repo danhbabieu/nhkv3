@@ -9,3 +9,9 @@
 .nhk-album dialog [data-album-close]{position:absolute;top:12px;right:12px}
 .nhk-album dialog [data-album-dialog-prev],.nhk-album dialog [data-album-dialog-next]{position:absolute;top:50%;transform:translateY(-50%);font-size:1.4rem}
 .nhk-album dialog [data-album-dialog-prev]{left:12px}.nhk-album dialog [data-album-dialog-next]{right:12px}
+.specimen-gallery .album-stage img{display:block;max-width:100%;max-height:65vh;width:auto;height:auto;object-fit:contain;margin-inline:auto}
+.specimen-gallery-thumbnails{display:flex;gap:.5rem;overflow-x:auto;padding:.25rem}
+.specimen-gallery-thumbnails button{flex:0 0 4rem;border:2px solid transparent;background:transparent;padding:.15rem}
+.specimen-gallery-thumbnails button[aria-pressed=true]{border-color:var(--nhk-accent)}
+.specimen-gallery-thumbnails img{display:block;width:100%;height:3rem;object-fit:contain}
+html:not(.nhk-album-ready) .specimen-gallery .album-controls,html:not(.nhk-album-ready) .specimen-gallery-thumbnails{display:none}

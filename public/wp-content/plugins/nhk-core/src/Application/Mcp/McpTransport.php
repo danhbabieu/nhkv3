@@ -621,7 +621,7 @@ final class McpTransport
             $this->assertAuthoritySemanticWriteAllowed();
             if ($this->authorityCapture === null) throw new \RuntimeException('AUTHORITY_CAPTURE_UNAVAILABLE');
             if (isset($arguments['capture_id']) && ($arguments['authority_intent']['mode'] ?? '') === 'PLAN'
-                && $relationshipOnly) {
+                && ($relationshipOnly || !empty($arguments['authority_intent']['requests']))) {
                 return $this->authorityCapture->planSupplement((string) $arguments['capture_id'], $arguments);
             }
             if (isset($arguments['capture_id'])) return $this->authorityCapture->continueWithApproval((string) $arguments['capture_id'], $arguments)->toArray();
@@ -640,8 +640,13 @@ final class McpTransport
     private function captureRecovery(array $arguments): array
     {
         if ($this->captureContinuation === null) throw new \RuntimeException('EDITORIAL_CAPTURE_CONTINUATION_UNAVAILABLE');
+        if (isset($arguments['outcome_supersession'])) {
+            ($this->documentation ?? new McpDocumentationRegistry())
+                ->assertCheckpoint((array) ($arguments['documentation_checkpoint'] ?? []));
+        }
         $arguments = $this->normalizeRecoverySubjectCandidate($arguments);
         $arguments['_internal_authorized'] = true;
+        $arguments['_outcome_approval_authorized'] = is_callable($this->can) && (bool) ($this->can)('nhk_approve_proposals');
         $arguments['_actor_id'] = function_exists('get_current_user_id') ? (string) get_current_user_id() : '0';
         return $this->captureContinuation->recover($arguments);
     }

@@ -384,6 +384,16 @@ final class McpToolCatalog
             self::tool('nhk.capture.recover', 'Resume one existing Capture by canonical UUID and optimistic revision using the server-owned persisted request identity; never accepts or returns the original idempotency key.', [
                 'capture_id' => self::uuidField(),
                 'expected_revision' => ['type' => 'integer', 'minimum' => 1],
+                'outcome_supersession' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'mode' => ['type' => 'string', 'enum' => ['PLAN', 'APPLY']],
+                        'post_id' => ['type' => 'integer', 'minimum' => 1],
+                        'confirmed' => ['type' => 'boolean'],
+                        'approved_plan_fingerprint' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$'],
+                    ],
+                    'required' => ['mode', 'post_id'], 'additionalProperties' => false,
+                ],
                 'resume_children' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 1, 'items' => ['type' => 'string', 'enum' => ['video']]],
                 'subject_reconciliation' => [
                     'type' => 'object',

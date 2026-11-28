@@ -486,6 +486,36 @@ final class ConversationalAuthorityCaptureTest extends TestCase
         self::assertSame('COMPLETE', $applied->context['authority_result']['result']['completion']['canonical_state']);
     }
 
+    public function test_supplemental_authority_plan_preserves_existing_capture_and_commercial_omissions(): void
+    {
+        $service = new AuthorityCaptureService(
+            new AuthorityCaptureRepository(),
+            static function (array $input): array {
+                $request = $input['authority_intent']['requests'][0] ?? null;
+                return ['plan_fingerprint' => str_repeat('a', 64), 'create_candidates' => $request === null ? [] : [[
+                    'candidate_id' => 'new-offer', 'entity_type' => $request['entity_type'],
+                    'entity_payload' => $request['payload_delta'] ?? [],
+                ]]];
+            },
+            static fn (): array => ['post_id' => 55],
+            static fn (): array => ['status' => 'APPLIED'],
+        );
+        $initial = $service->execute(['idempotency_key' => 'mixed-base', 'purpose' => 'MIXED', 'authority_intent' => ['mode' => 'PLAN']]);
+        $existing = $service->continueWithApproval($initial->captureId, ['authority_intent' => [
+            'mode' => 'APPLY_APPROVED_PLAN', 'approved_plan_fingerprint' => str_repeat('a', 64),
+            'approved_candidate_ids' => ['original-candidate'],
+        ]]);
+        $input = ['idempotency_key' => 'mixed-offer', 'authority_intent' => [
+            'mode' => 'PLAN', 'expected_capture_revision' => $existing->revision,
+            'requests' => [['entity_type' => 'product', 'name' => 'Hồ sơ chào bán thử nghiệm', 'allow_create' => true]],
+        ]];
+        $plan = $service->planSupplement($existing->captureId, $input);
+        self::assertSame($plan, $service->planSupplement($existing->captureId, $input));
+        self::assertSame($existing->captureId, $plan['supplemental_plan']['capture_id']);
+        self::assertSame([], $plan['supplemental_plan']['candidates'][0]['entity_payload']);
+        self::assertNotSame(str_repeat('a', 64), $plan['supplemental_plan']['plan_fingerprint']);
+    }
+
     public function test_supplemental_graph_plan_preserves_original_authority_approval_and_replays_once(): void
     {
         $captures = new AuthorityCaptureRepository();

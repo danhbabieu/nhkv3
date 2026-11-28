@@ -14,7 +14,7 @@ final class EditorialCaptureContinuationService
     private CaptureSubjectBindingRecovery $subjectBinding;
 
     /** @param callable(array<string,mixed>):array|null $assetIngest */
-    public function __construct(private CaptureRepository $captures, private CaptureAddendumRepository $addenda, private EditorialCaptureCoordinator $coordinator, private $assetIngest = null, ?CaptureSubjectBindingRecovery $subjectBinding = null)
+    public function __construct(private CaptureRepository $captures, private CaptureAddendumRepository $addenda, private EditorialCaptureCoordinator $coordinator, private $assetIngest = null, ?CaptureSubjectBindingRecovery $subjectBinding = null, private $outcomeArticleReadback = null, private $approveOutcomeSupersession = null)
     {
         $this->subjectBinding = $subjectBinding ?? new CaptureSubjectBindingRecovery($captures);
     }
@@ -124,6 +124,11 @@ final class EditorialCaptureContinuationService
         $actor = trim((string) ($input['_actor_id'] ?? ''));
         if ($owner !== '' && ($actor === '' || !hash_equals($owner, $actor))) return $this->recoveryFailure($captureId, 'CAPTURE_RECOVERY_OWNERSHIP_REQUIRED', $capture);
 
+        if (isset($input['outcome_supersession'])) {
+            return $this->supersedeOutcome($capture, $expectedRevision, $input['outcome_supersession'], $actor,
+                ($input['_outcome_approval_authorized'] ?? false) === true);
+        }
+
         $children = array_values(array_unique(array_map('strtolower', array_map('strval', (array) ($input['resume_children'] ?? ['video'])))));
         if ($children === []) $children = ['video'];
         if (array_diff($children, ['video']) !== []) return $this->recoveryFailure($captureId, 'CAPTURE_RECOVERY_CHILD_NOT_SUPPORTED', $capture);
@@ -197,6 +202,63 @@ final class EditorialCaptureContinuationService
         } catch (Throwable $error) {
             return $this->recoveryFailure($captureId, $this->code($error), $this->captures->findById($captureId), $auditId, $operationFingerprint);
         }
+    }
+
+    private function supersedeOutcome(CaptureRecord $capture, int $revision, array $request, string $actor, bool $mayApprove): array
+    {
+        $mode = $request['mode'] ?? '';
+        $exactPost = (int) ($request['post_id'] ?? 0);
+        $approval = (string) ($request['approved_plan_fingerprint'] ?? '');
+        if ($mode === 'APPLY' && (!$mayApprove || ($request['confirmed'] ?? false) !== true || !is_callable($this->approveOutcomeSupersession))) {
+            return $this->recoveryFailure($capture->captureId, 'OUTCOME_SUPERSESSION_APPROVAL_REQUIRED', $capture);
+        }
+        $history = (array) ($capture->context['outcome_supersession_history'] ?? []);
+        foreach ($history as $entry) {
+            if ($mode === 'APPLY' && ($entry['plan_fingerprint'] ?? '') === $approval
+                && ($entry['revision'] ?? 0) === $revision && ($entry['post_id'] ?? 0) === $exactPost
+                && ($entry['actor'] ?? '') === $actor) {
+                return ['status' => 'REPLAYED', 'receipt' => $entry['receipt']];
+            }
+        }
+        if ($capture->revision !== $revision) return $this->recoveryFailure($capture->captureId, 'OUTCOME_SUPERSESSION_STALE_REVISION', $capture);
+        if ($capture->articleId !== $exactPost || $exactPost < 1 || !is_callable($this->outcomeArticleReadback)) {
+            return $this->recoveryFailure($capture->captureId, 'OUTCOME_SUPERSESSION_ARTICLE_READBACK_REQUIRED', $capture);
+        }
+        $post = ($this->outcomeArticleReadback)($exactPost);
+        if (!$post instanceof \NHK\Core\Domain\Article\EditorialPostState) {
+            return $this->recoveryFailure($capture->captureId, 'OUTCOME_SUPERSESSION_ARTICLE_READBACK_REQUIRED', $capture);
+        }
+        $plan = (new \NHK\Core\Application\Completion\OutcomePlanSupersession())->planWithdrawInferredArticle($capture, $revision, $post);
+        if ($mode === 'PLAN') return ['supersession_plan' => $plan];
+        if ($mode !== 'APPLY' || !hash_equals($plan['fingerprint'], $approval)) {
+            return $this->recoveryFailure($capture->captureId, 'OUTCOME_SUPERSESSION_APPROVAL_REQUIRED', $capture);
+        }
+        $scopeFingerprint = ($this->approveOutcomeSupersession)($capture, $plan, $actor);
+        $receipt = ['capture_id' => $capture->captureId, 'post_id' => $exactPost, 'before_revision' => $revision,
+            'revision' => $revision + 1, 'predecessor_fingerprint' => $plan['predecessor_fingerprint'],
+            'plan_fingerprint' => $approval, 'scope_fingerprint' => $scopeFingerprint, 'reason' => $plan['reason']];
+        $context = $capture->context;
+        $diagnostics = $capture->diagnostics;
+        $history[] = ['plan_fingerprint' => $approval, 'revision' => $revision, 'post_id' => $exactPost, 'actor' => $actor,
+            'recorded_at' => gmdate('c'), 'receipt' => $receipt, 'predecessor' => $context['outcome_obligations'],
+            'article' => $plan['withdrawn_owner'], 'intent' => $context['content_intent'],
+            'completion' => $diagnostics['completion'] ?? [], 'phase_receipts' => $capture->phaseReceipts];
+        $context['outcome_supersession_history'] = $history;
+        $context['outcome_obligations'] = $plan['successor'];
+        $diagnostics['outcome_obligations'] = $plan['successor'];
+        $diagnostics['completion'] = ['status' => 'PARTIAL', 'complete' => false, 'blockers' => ['REQUIRED_OWNER_READBACK_UNVERIFIED']];
+        unset($context['content_intent'], $diagnostics['content_intent']);
+        $saved = $this->captures->save(new CaptureRecord(
+            $capture->captureId, $capture->idempotencyKey, $capture->requestFingerprint, CaptureStage::SEMANTICS_RECONCILED->value,
+            'PARTIAL', null, null, $capture->assets, $context, $diagnostics, $capture->phaseReceipts, $revision + 1,
+            $capture->createdAt, gmdate('Y-m-d H:i:s.u'),
+        ));
+        if ($saved->articleId !== null || $saved->revision !== $revision + 1
+            || ($saved->context['outcome_obligations']['fingerprint'] ?? '') !== $approval
+            || ($saved->context['outcome_supersession_history'][array_key_last($history)]['receipt'] ?? []) !== $receipt) {
+            throw new \RuntimeException('OUTCOME_SUPERSESSION_READBACK_MISMATCH');
+        }
+        return ['status' => 'APPLIED', 'receipt' => $receipt];
     }
 
     /** @return array{capture:array<string,mixed>,addendum:array<string,mixed>} */

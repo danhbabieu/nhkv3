@@ -24,6 +24,7 @@ final class DictionaryWordPressBridge
             add_filter('nhk_v3_search_semantic_results', [$this, 'extendSearch'], 20, 3);
             add_filter('nhk_v3_home_semantic_modules', [$this, 'extendHome'], 30, 1);
             add_filter('nhk_v3_public_dictionary_terms_for_text', [$this, 'termsForText'], 10, 2);
+            add_filter('nhk_v3_public_specimen_dictionary_link', [$this, 'publicSpecimenDictionaryLink'], 10, 2);
             add_filter('the_content', [$this, 'linkContent'], 20);
             add_filter('nhk_v3_entity_detail_projection', [$this, 'attachDictionaryDetail'], 30, 2);
         }
@@ -43,6 +44,18 @@ final class DictionaryWordPressBridge
         $projection = $this->ownerProjectionCache[$key] ??= $this->runtime->publicQuery()->detailForOwner($entity->entityType, $entity->canonicalId);
         if (($projection['status'] ?? '') === 'READY' && is_array($projection['presentation'] ?? null)) $item['dictionary_detail'] = $projection['presentation'];
         return $item;
+    }
+
+    public function publicSpecimenDictionaryLink(?array $link, AuthorityEntity $specimen): ?array
+    {
+        if ($specimen->entityType !== 'specimen') return $link;
+
+        $id = $specimen->canonicalId;
+        $projection = $this->ownerProjectionCache['specimen:' . $id] ??=
+            $this->runtime->publicQuery()->detailForOwner('specimen', $id);
+        if (($projection['status'] ?? '') !== 'READY' || empty($projection['canonical_url'])) return $link;
+
+        return ['url' => $projection['canonical_url'], 'label' => $specimen->canonicalName];
     }
 
     public function preview(string $text, array $context = []): array

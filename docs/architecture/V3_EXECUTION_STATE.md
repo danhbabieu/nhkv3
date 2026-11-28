@@ -27450,3 +27450,13 @@ Read-only MCP demo xác nhận hiện vật Odo 24 phiên bản 1954 10 côn 10 
 đã có Specimen và MediaUsage đại diện ACTIVE. Không tìm thấy lists_specimen
 cho UUID này; selector proposal theo entity không trả Capture gốc. Chưa
 ghi thêm hoặc tạo bản ghi thay thế trên demo.
+
+### Phase 4 candidate — governed Outcome Plan Supersession and Shared Public Dossier
+
+Capture recovery previews the exact successor for a withdrawn inferred Article.
+Signed apply binds confirmation to the current Capture revision and preview
+fingerprint, preserves prior plan and receipts, and returns canonical read-back.
+The Product dossier derives public images, Video and Knowledge through one
+unambiguous `lists_specimen` edge. The Dictionary link points to the approved
+lexical overlay at the Specimen owner. Source and Evidence stay attached to
+their public claims. Live Capture acceptance requires exact owner approval.

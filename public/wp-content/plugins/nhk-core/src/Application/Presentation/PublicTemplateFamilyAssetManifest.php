@@ -25,9 +25,14 @@ final class PublicTemplateFamilyAssetManifest
         };
         $scripts = ['nhk-v3-navigation'];
         if ($family === 'entity' && strtolower(trim((string) ($context['entity_type'] ?? ''))) === 'music') $scripts[] = 'nhk-v3-music-dossier';
-        if ($family === 'article' && ($context['album'] ?? false) === true) $scripts[] = 'nhk-v3-album';
-        if ($family === 'article' && ($context['album'] ?? false) === true) $styles[] = 'nhk-v3-album-style';
-        if ($family === 'video' && $mode === 'detail') $scripts[] = 'nhk-v3-video-player';
+        if (($context['album'] ?? false) === true && in_array($family, ['article', 'entity'], true)) {
+            $scripts[] = 'nhk-v3-album';
+            $styles[] = 'nhk-v3-album-style';
+        }
+        $catalogueDetail = $family === 'entity' && $mode === 'detail'
+            && in_array($context['entity_type'] ?? '', ['specimen', 'product'], true);
+        if ($catalogueDetail) $styles[] = 'nhk-v3-media-video';
+        if (($family === 'video' && $mode === 'detail') || $catalogueDetail) $scripts[] = 'nhk-v3-video-player';
         return ['styles' => array_values(array_unique($styles)), 'scripts' => array_values(array_unique($scripts))];
     }
 

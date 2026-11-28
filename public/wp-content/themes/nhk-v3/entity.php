@@ -205,7 +205,38 @@ get_header();
       </section>
       <?php endif; ?>
 
-      <?php if ($gallery !== [] && !$isMusicDossier): ?>
+      <?php $linkedNotes = $dossier['linked_specimen_knowledge'] ?? []; ?>
+      <?php if ($type === 'product' && !empty($linkedNotes['projection']['facets'])): ?>
+        <section class="dossier-section" id="tri-thuc-hien-vat">
+          <h2>Tri thức về hiện vật liên kết</h2>
+          <?php $linkedUrl = nhk_v3_public_url($linkedNotes['origin']['url'] ?? null); ?>
+          <?php if ($linkedUrl !== ''): ?>
+            <p><a href="<?php echo esc_url($linkedUrl); ?>"><?php echo esc_html($linkedNotes['origin']['label']); ?></a></p>
+          <?php endif; ?>
+          <?php foreach ($linkedNotes['projection']['facets'] as $facetClaims): ?>
+            <?php foreach ($facetClaims as $linkedClaim): ?>
+              <article class="knowledge-claim">
+                <p><?php echo esc_html($linkedClaim['text']); ?></p>
+                <?php foreach ($linkedClaim['evidence'] ?? [] as $citation): ?>
+                  <?php if (!empty($citation['excerpt'])): ?><blockquote><?php echo esc_html($citation['excerpt']); ?></blockquote><?php endif; ?>
+                <?php endforeach; ?>
+              </article>
+            <?php endforeach; ?>
+          <?php endforeach; ?>
+        </section>
+      <?php endif; ?>
+
+      <?php $linkedDictionary = $dossier['linked_specimen_dictionary'] ?? []; ?>
+      <?php if ($type === 'product' && !empty($linkedDictionary['url'])): ?>
+        <section class="dossier-section" aria-labelledby="tu-dien-hien-vat">
+          <h2 id="tu-dien-hien-vat">Từ điển về hiện vật liên kết</h2>
+          <p><a href="<?php echo esc_url(nhk_v3_public_url($linkedDictionary['url'])); ?>"><?php echo esc_html($linkedDictionary['label']); ?></a></p>
+        </section>
+      <?php endif; ?>
+
+      <?php if (in_array($type, ['specimen', 'product'], true) && ($primary !== null || $gallery !== [])): ?>
+        <?php get_template_part('template-parts/presentation/specimen-gallery', null, ['primary' => $primary, 'gallery' => $gallery, 'name' => $identity['name'] ?? '']); ?>
+      <?php elseif ($gallery !== [] && !$isMusicDossier): ?>
       <section id="hinh-anh" class="dossier-section"><div class="section-head"><div><p class="eyebrow">Hiện vật</p><h2>Hình ảnh liên quan trực tiếp</h2></div><a class="text-link" href="<?php echo esc_url(home_url('/thu-vien/')); ?>">Mở thư viện →</a></div><div class="media-mosaic entity-gallery"><?php foreach ($gallery as $item): $visual = nhk_v3_media_presentation(is_array($item) ? $item : []); if ($visual['url'] === '') continue; $mediaDestination = nhk_v3_media_content_url(is_array($item) ? $item : []); ?><figure class="media-figure"><?php if ($mediaDestination !== ''): ?><a href="<?php echo esc_url($mediaDestination); ?>"><?php endif; ?><img src="<?php echo esc_url($visual['url']); ?>" alt="<?php echo esc_attr((string) ($item['alt'] ?? $identity['name'] ?? '')); ?>" loading="lazy" decoding="async"<?php if ($visual['srcset'] !== ''): ?> srcset="<?php echo esc_attr($visual['srcset']); ?>"<?php endif; ?><?php if ($visual['sizes'] !== ''): ?> sizes="<?php echo esc_attr($visual['sizes']); ?>"<?php endif; ?><?php if ($visual['width'] > 0): ?> width="<?php echo esc_attr((string) $visual['width']); ?>"<?php endif; ?><?php if ($visual['height'] > 0): ?> height="<?php echo esc_attr((string) $visual['height']); ?>"<?php endif; ?>><?php if ($mediaDestination !== ''): ?></a><?php endif; ?></figure><?php endforeach; ?></div></section>
       <?php endif; ?>
 
@@ -217,7 +248,15 @@ get_header();
 
       <?php if (!$isMusicDossier): ?><?php $profileOrder = is_array($view['profile']['relation_order'] ?? null) ? $view['profile']['relation_order'] : (is_array($profile['relation_order'] ?? null) ? $profile['relation_order'] : (is_array($view['profile']['section_order'] ?? null) ? $view['profile']['section_order'] : [])); $order = array_values(array_filter($profileOrder, static fn(string $group): bool => isset($relationLabels[$group]))); if ($order === []) $order = array_keys($relationLabels); foreach ($order as $group): $items = is_array($relationSections[$group] ?? null) ? $relationSections[$group] : []; $renderableItems = array_values(array_filter($items, static function ($item) use ($group): bool { if (!is_array($item)) return false; if ($group === 'media') return nhk_v3_media_presentation($item)['url'] !== ''; return nhk_v3_public_url($item['url'] ?? null) !== '' && trim((string) ($item['title'] ?? '')) !== ''; })); if ($renderableItems === []) continue; $items = $renderableItems; $heading = $relationLabels[$group] ?? 'Liên quan'; ?>
       <section class="dossier-section relation-section relation-group-<?php echo esc_attr($group); ?>"><div class="section-head"><div><p class="eyebrow">Liên quan</p><h2><?php echo esc_html($heading); ?></h2></div></div>
-        <?php if ($group === 'videos'): ?><div class="video-card-grid"><?php foreach ($items as $item): get_template_part('template-parts/presentation/video-card', null, ['item' => $item]); endforeach; ?></div>
+        <?php if ($group === 'videos'): ?><div class="video-card-grid"><?php foreach ($items as $item): ?>
+          <?php if (in_array($type, ['specimen', 'product'], true) && !empty($item['embed_url'])): ?>
+            <div class="video-frame" data-video-player>
+              <button type="button" class="video-load" data-video-load data-video-embed="<?php echo esc_url($item['embed_url']); ?>"
+                aria-label="<?php echo esc_attr('Phát video ' . $item['title']); ?>">Phát video</button>
+            </div>
+          <?php endif; ?>
+          <?php get_template_part('template-parts/presentation/video-card', null, ['item' => $item]); ?>
+        <?php endforeach; ?></div>
         <?php elseif ($group === 'media'): ?><div class="media-mosaic related-media-grid"><?php foreach ($items as $item): $visual = nhk_v3_media_presentation(is_array($item) ? $item : []); if ($visual['url'] === '') continue; $mediaDestination = nhk_v3_media_content_url(is_array($item) ? $item : []); ?><figure class="media-figure"><?php if ($mediaDestination !== ''): ?><a href="<?php echo esc_url($mediaDestination); ?>"><?php endif; ?><img src="<?php echo esc_url($visual['url']); ?>" alt="<?php echo esc_attr((string) ($item['alt'] ?? $item['title'] ?? '')); ?>" loading="lazy" decoding="async"<?php if ($visual['srcset'] !== ''): ?> srcset="<?php echo esc_attr($visual['srcset']); ?>"<?php endif; ?><?php if ($visual['sizes'] !== ''): ?> sizes="<?php echo esc_attr($visual['sizes']); ?>"<?php endif; ?><?php if ($visual['width'] > 0): ?> width="<?php echo esc_attr((string) $visual['width']); ?>"<?php endif; ?><?php if ($visual['height'] > 0): ?> height="<?php echo esc_attr((string) $visual['height']); ?>"<?php endif; ?>><?php if ($mediaDestination !== ''): ?></a><?php endif; ?><figcaption><?php echo esc_html((string) ($item['title'] ?? 'Hình ảnh')); ?> · <?php echo esc_html(($item['origin']['kind'] ?? '') === 'DIRECT' ? 'liên quan trực tiếp' : 'liên quan mở rộng'); ?></figcaption></figure><?php endforeach; ?></div>
         <?php else: ?><div class="related-grid"><?php foreach ($items as $item): $url = nhk_v3_public_url($item['url'] ?? null); if ($url === '') continue; ?><a class="related-card" href="<?php echo esc_url($url); ?>"><span class="related-type"><?php echo esc_html(($item['origin']['kind'] ?? '') === 'DIRECT' ? 'Liên quan trực tiếp' : 'Mở rộng từ quan hệ nền'); ?></span><strong><?php echo esc_html(nhk_v3_public_brand_text((string) ($item['title'] ?? ''))); ?></strong><?php $via = is_array($item['origin']['via_types'] ?? null) ? $item['origin']['via_types'] : []; if ($via !== []): ?><small>Qua <?php echo esc_html(implode(' → ', array_map('nhk_v3_public_type', $via))); ?></small><?php endif; ?></a><?php endforeach; ?></div><?php endif; ?>
       </section>

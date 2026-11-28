@@ -2255,7 +2255,7 @@ final class Plugin {
                 $mediaIds = is_array($input['media_ids'] ?? null) ? array_values($input['media_ids']) : [];
                 if ($mediaIds !== []) return ['status' => 'verified', 'items' => $existingMediaResolver->resolve($mediaIds), 'reused' => true];
                 return $imageIngest->ingest((string) ($input['idempotency_key'] ?? '') . ':assets', is_array($input['metadata'] ?? null) ? $input['metadata'] : [], $input['files'] ?? [], is_array($input['items'] ?? null) ? $input['items'] : [], (bool) ($input['_nhk_native_multipart'] ?? false));
-            }, $captureSubjectBinding);
+            }, $captureSubjectBinding, outcomeArticleReadback: $articleEditorial->read(...), approveOutcomeSupersession: $stagingScopeVerifier->approveOutcomeSupersession(...));
             $origin = static function (string $value): string { $parts = wp_parse_url($value); if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) return ''; return strtolower((string) $parts['scheme']) . '://' . strtolower((string) $parts['host']) . (isset($parts['port']) ? ':' . (int) $parts['port'] : ''); };
             $allowedOrigins = array_values(array_filter(array_unique([$origin((string) site_url()), $origin((string) home_url())])));
             $videoFrontendReconciliation = new \NHK\Core\Application\Video\VideoFrontendReconciliationService(

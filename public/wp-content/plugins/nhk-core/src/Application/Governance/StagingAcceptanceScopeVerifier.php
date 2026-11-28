@@ -766,6 +766,28 @@ final class StagingAcceptanceScopeVerifier
         return ($scope['operation_family'] ?? '') === 'capture_child_relation' && !$this->verifyPacket($scope);
     }
 
+    /** Issue and verify an exact, actor-bound Capture recovery approval. */
+    public function approveOutcomeSupersession(CaptureRecord $capture, array $plan, string $actor): string
+    {
+        $this->requireCapability();
+        if ($this->environmentName() !== 'staging' || $this->secret() === '' || !is_callable($this->can) || !(bool) ($this->can)('nhk_approve_proposals') || $actor === '' || $actor === '0'
+            || $plan['capture_id'] !== $capture->captureId || $plan['capture_revision'] !== $capture->revision
+            || $plan['request_fingerprint'] !== $capture->requestFingerprint) {
+            throw new \RuntimeException('OUTCOME_SUPERSESSION_SCOPE_NOT_APPROVED');
+        }
+        $scope = [
+            'approved' => true, 'environment' => 'staging', 'capture_id' => $capture->captureId,
+            'capture_fingerprint' => $capture->requestFingerprint, 'capture_revision' => $capture->revision,
+            'operation_family' => 'capture_outcome_supersession', 'actor' => $actor,
+            'plan_fingerprint' => $plan['fingerprint'], 'required_capabilities' => ['nhk_approve_proposals', 'nhk_internal_content_operations'],
+            'expires_at' => gmdate('c', time() + max(1, $this->ttlSeconds)),
+        ];
+        $scope['fingerprint'] = hash('sha256', CommandCanonicalizer::canonicalize($scope));
+        $scope['signature'] = hash_hmac('sha256', $scope['fingerprint'], $this->secret());
+        if (!$this->verifyPacket($scope)) throw new \RuntimeException('OUTCOME_SUPERSESSION_SCOPE_NOT_APPROVED');
+        return $scope['fingerprint'];
+    }
+
     private function verifyPacket(array $scope): bool
     {
         if ($this->environmentName() !== 'staging' || $this->secret() === '' || ($scope['approved'] ?? false) !== true) return false;
