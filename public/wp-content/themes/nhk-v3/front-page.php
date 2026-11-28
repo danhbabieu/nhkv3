@@ -6,10 +6,10 @@ $heroMedia = is_array($semantic['hero_media'] ?? null) ? array_slice($semantic['
 $latestFeed = is_array($home['latest_feed'] ?? null) ? $home['latest_feed'] : [];
 $primaryNavigation = (array) (nhk_v3_navigation_groups()['primary'] ?? []);
 $heroGateways = [
-    'Sản phẩm' => 'Xem các hồ sơ sản phẩm đang có trong kho.',
-    'Thương hiệu' => 'Tra cứu nhà sản xuất và thương hiệu.',
-    'Loại đồng hồ' => 'Duyệt các nhóm đồng hồ đã được biên tập.',
-    'Từ điển' => 'Tra thuật ngữ và cách gọi của người chơi.',
+    'Sản phẩm' => 'Xem thông tin từng sản phẩm.',
+    'Thương hiệu' => 'Tìm hiểu tên hãng trên đồng hồ.',
+    'Loại đồng hồ' => 'Xem đồng hồ cổ được phân loại thế nào.',
+    'Từ điển' => 'Tra những từ người chơi thường dùng.',
 ];
 $heroEntryPoints = array_values(array_filter($primaryNavigation, static fn (mixed $item): bool => is_array($item) && isset($heroGateways[(string) ($item['label'] ?? '')])));
 $fallback = get_theme_file_uri('/assets/default-archive.svg');
@@ -18,11 +18,11 @@ get_header();
 <main id="main-content" class="site-main home-page-v2">
   <section class="hero home-hero-v2">
     <div class="hero-copy-block">
-      <p class="eyebrow">Kho tri thức · hiện vật thật · nghiên cứu thật</p>
+      <p class="eyebrow">Đồng hồ cổ</p>
       <h1>Chia sẻ kinh nghiệm sưu tầm.</h1>
-      <p class="hero-copy">Tra cứu và khám phá đồng hồ cổ qua hồ sơ, hình ảnh, tri thức và những mối liên hệ trong kho NHK.</p>
+      <p class="hero-copy">Cùng xem từng chiếc đồng hồ cổ và chia sẻ kinh nghiệm nhận biết, đối chiếu và gìn giữ chúng.</p>
       <?php get_search_form(); ?>
-      <?php if ($heroEntryPoints !== []): ?><nav class="hero-gateways hero-entry-points" aria-label="Bốn cửa tra cứu chính"><?php foreach ($heroEntryPoints as $item): $label = (string) $item['label']; ?><a class="hero-entry-card" href="<?php echo esc_url(home_url((string) $item['path'])); ?>"><strong><?php echo esc_html($label); ?></strong><span><?php echo esc_html($heroGateways[$label]); ?></span><b aria-hidden="true">→</b></a><?php endforeach; ?></nav><?php endif; ?>
+      <?php if ($heroEntryPoints !== []): ?><nav class="hero-gateways hero-entry-points" aria-label="Tra cứu về đồng hồ cổ"><?php foreach ($heroEntryPoints as $item): $label = (string) $item['label']; ?><a class="hero-entry-card" href="<?php echo esc_url(home_url((string) $item['path'])); ?>"><strong><?php echo esc_html($label); ?></strong><span><?php echo esc_html($heroGateways[$label]); ?></span><b aria-hidden="true">→</b></a><?php endforeach; ?></nav><?php endif; ?>
     </div>
     <div class="hero-media-column">
     <div class="hero-visual" aria-label="Ảnh nổi bật từ kho NHK">
@@ -35,7 +35,7 @@ get_header();
 
   <?php if ($latestFeed !== []): ?>
   <section class="home-latest-feed" aria-labelledby="home-latest-title">
-    <div class="section-head"><div><p class="eyebrow">Mới cập nhật</p><h2 id="home-latest-title">Mới nhất trong kho</h2><p class="section-deck">Những cập nhật mới nhất từ toàn bộ kho dữ liệu.</p></div></div>
+    <div class="section-head"><div><p class="eyebrow">Theo dõi Nhà Kho</p><h2 id="home-latest-title">Mới cập nhật</h2><p class="section-deck">Xem những bài viết và tư liệu vừa được bổ sung.</p></div></div>
     <div class="latest-feed-list">
       <?php foreach (array_slice($latestFeed, 0, 4) as $item): $url = nhk_v3_public_url($item['url'] ?? null); if ($url === '') continue; $attachmentId = (int) ($item['attachment_id'] ?? 0); $imageUrl = trim((string) ($item['image_url'] ?? '')); $imageSrcset = trim((string) ($item['image_srcset'] ?? $item['srcset'] ?? '')); $imageSizes = trim((string) ($item['image_sizes'] ?? $item['sizes'] ?? '')); $imageWidth = max(1, (int) ($item['width'] ?? 0)); $imageHeight = max(1, (int) ($item['height'] ?? 0)); ?>
         <article class="latest-feed-card latest-feed-row">
@@ -57,7 +57,7 @@ get_header();
 
   <?php if (!empty($home['featured'])): $featured = $home['featured']; global $post; $post = $featured[0]; setup_postdata($post); ?>
   <section class="featured-section" aria-labelledby="featured-title">
-    <div class="section-head"><div><p class="eyebrow">Đáng đọc</p><h2 id="featured-title">Tuyển chọn từ ban biên tập</h2><p class="section-deck">Những bài viết được chọn để đọc sâu hơn sau khi bạn đã lướt qua dòng mới.</p></div></div>
+    <div class="section-head"><div><p class="eyebrow">Đáng đọc</p><h2 id="featured-title">Bài đọc cho người sưu tầm</h2><p class="section-deck">Ban biên tập chọn bài để bạn đọc kỹ hơn về đồng hồ cổ.</p></div></div>
     <div class="featured-layout">
       <article class="featured-lead">
         <a class="featured-image" href="<?php the_permalink(); ?>">
@@ -78,7 +78,7 @@ get_header();
 
   <?php $hubs = is_array($semantic['hubs'] ?? null) ? $semantic['hubs'] : []; if ($hubs !== []): ?>
   <section class="home-semantic-section home-hubs">
-    <div class="section-head"><div><p class="eyebrow">Duyệt theo cấu trúc</p><h2>Đi sâu vào kho dữ liệu</h2></div></div>
+    <div class="section-head"><div><p class="eyebrow">Tra cứu</p><h2>Bạn muốn tìm hiểu phần nào của chiếc đồng hồ?</h2></div></div>
     <div class="home-hub-grid">
       <?php foreach ($hubs as $hub): $url = nhk_v3_public_url($hub['url'] ?? null); if ($url === '') continue; $hubLabel = trim((string) ($hub['label'] ?? '')) ?: nhk_v3_public_type((string) ($hub['type'] ?? '')); ?>
       <a class="hub-card" href="<?php echo esc_url($url); ?>">
@@ -111,7 +111,7 @@ get_header();
 
   <?php $entities = is_array($semantic['entities'] ?? null) ? $semantic['entities'] : []; if ($entities !== []): ?>
   <section class="home-semantic-section">
-    <div class="section-head"><div><p class="eyebrow">Hồ sơ nổi bật</p><h2>Đi từ hiện vật sang cấu trúc</h2></div></div>
+    <div class="section-head"><div><p class="eyebrow">Hồ sơ nổi bật</p><h2>Hồ sơ để tham khảo và đối chiếu</h2></div></div>
     <div class="visual-card-grid">
       <?php foreach ($entities as $item): $url = nhk_v3_public_url($item['url'] ?? null); if ($url === '') continue; $image = trim((string) ($item['image_url'] ?? '')) ?: $fallback; ?>
       <a class="visual-card" href="<?php echo esc_url($url); ?>"><span class="visual-frame"><img src="<?php echo esc_url($image); ?>" alt="<?php echo esc_attr((string) ($item['image_alt'] ?? '')); ?>" loading="lazy"></span><span class="visual-card-body"><small><?php echo esc_html(nhk_v3_public_type((string) $item['type'])); ?></small><strong><?php echo esc_html(nhk_v3_public_brand_text((string) ($item['title'] ?? ''))); ?></strong></span></a>
@@ -122,7 +122,7 @@ get_header();
 
   <?php $mediaItems = is_array($semantic['media'] ?? null) ? $semantic['media'] : []; if ($mediaItems !== []): ?>
   <section class="home-semantic-section visual-archive-section">
-    <div class="section-head"><div><p class="eyebrow">Kho hình ảnh</p><h2>Hình ảnh từ dữ liệu đã lưu</h2></div><?php if ((int) ($semantic['media_total'] ?? count($mediaItems)) > count($mediaItems)): ?><a class="text-link" href="<?php echo esc_url(home_url('/thu-vien/')); ?>">Mở thư viện →</a><?php endif; ?></div>
+    <div class="section-head"><div><p class="eyebrow">Ảnh tư liệu</p><h2>Xem kỹ từng chi tiết qua ảnh</h2></div><?php if ((int) ($semantic['media_total'] ?? count($mediaItems)) > count($mediaItems)): ?><a class="text-link" href="<?php echo esc_url(home_url('/thu-vien/')); ?>">Mở thư viện →</a><?php endif; ?></div>
     <div class="media-mosaic"><?php foreach ($mediaItems as $item): get_template_part('template-parts/presentation/media-card', null, ['item' => $item]); endforeach; ?></div>
   </section>
   <?php endif; ?>
@@ -136,7 +136,7 @@ get_header();
 
   <?php $knowledge = is_array($semantic['knowledge'] ?? null) ? $semantic['knowledge'] : []; if ($knowledge !== []): ?>
   <section class="home-semantic-section knowledge-home">
-    <div class="section-head"><div><p class="eyebrow">Tri thức đã lưu</p><h2>Những điều có thể tra cứu tiếp</h2></div><a class="text-link" href="<?php echo esc_url(home_url('/tri-thuc/')); ?>">Mở kho tri thức →</a></div>
+    <div class="section-head"><div><p class="eyebrow">Góc tra cứu</p><h2>Tìm hiểu thêm về đồng hồ cổ</h2></div><a class="text-link" href="<?php echo esc_url(home_url('/tri-thuc/')); ?>">Mở kho tri thức →</a></div>
     <div class="knowledge-strip"><?php foreach ($knowledge as $item): ?><article><span><?php echo esc_html(nhk_v3_public_label((string) ($item['type'] ?? 'fact'))); ?></span><p><?php echo esc_html((string) ($item['text'] ?? '')); ?></p></article><?php endforeach; ?></div>
   </section>
   <?php endif; ?>
@@ -149,9 +149,9 @@ get_header();
   <?php endif; ?>
 
   <?php if (!empty($home['topics'])): ?>
-  <section class="home-semantic-section topics-section"><div class="section-head"><div><p class="eyebrow">Được quan tâm</p><h2>Chủ đề trong kho</h2></div></div><div class="topic-cloud"><?php foreach ($home['topics'] as $topic): $topicUrl = nhk_v3_public_url(get_category_link($topic)); if ($topicUrl === '') continue; ?><a href="<?php echo esc_url($topicUrl); ?>"><?php echo esc_html(nhk_v3_public_category_name((string) $topic->name)); ?><span><?php echo esc_html((string) $topic->count); ?></span></a><?php endforeach; ?></div></section>
+  <section class="home-semantic-section topics-section"><div class="section-head"><div><p class="eyebrow">Chuyên mục</p><h2>Tìm bài theo chủ đề</h2></div></div><div class="topic-cloud"><?php foreach ($home['topics'] as $topic): $topicUrl = nhk_v3_public_url(get_category_link($topic)); if ($topicUrl === '') continue; ?><a href="<?php echo esc_url($topicUrl); ?>"><?php echo esc_html(nhk_v3_public_category_name((string) $topic->name)); ?><span><?php echo esc_html((string) $topic->count); ?></span></a><?php endforeach; ?></div></section>
   <?php endif; ?>
 
-  <?php $homeDiscoveryExcluded = []; if ($mediaItems !== []) $homeDiscoveryExcluded[] = 'media'; if ($videos !== []) $homeDiscoveryExcluded[] = 'videos'; $homeDiscovery = array_values(array_filter(nhk_v3_contextual_discovery_items('homepage'), static fn(array $item): bool => !in_array($item['label'], array_map(static fn(string $key): string => ['media' => 'Hình ảnh', 'videos' => 'Video'][$key] ?? '', $homeDiscoveryExcluded), true))); if ($homeDiscovery !== []): ?><section class="home-semantic-section contextual-discovery" aria-labelledby="home-discovery-title"><div class="section-head"><div><p class="eyebrow">Khám phá thêm</p><h2 id="home-discovery-title">Tiếp tục từ những nhánh khác</h2></div></div><nav class="topic-cloud" aria-label="Khám phá thêm trên trang chủ"><?php foreach ($homeDiscovery as $item): ?><a href="<?php echo esc_url(home_url($item['path'])); ?>"><?php echo esc_html($item['label']); ?><span aria-hidden="true">→</span></a><?php endforeach; ?></nav></section><?php endif; ?>
+  <?php $homeDiscoveryExcluded = []; if ($mediaItems !== []) $homeDiscoveryExcluded[] = 'media'; if ($videos !== []) $homeDiscoveryExcluded[] = 'videos'; $homeDiscovery = array_values(array_filter(nhk_v3_contextual_discovery_items('homepage'), static fn(array $item): bool => !in_array($item['label'], array_map(static fn(string $key): string => ['media' => 'Hình ảnh', 'videos' => 'Video'][$key] ?? '', $homeDiscoveryExcluded), true))); if ($homeDiscovery !== []): ?><section class="home-semantic-section contextual-discovery" aria-labelledby="home-discovery-title"><div class="section-head"><div><p class="eyebrow">Khám phá thêm</p><h2 id="home-discovery-title">Tư liệu cho người sưu tầm</h2></div></div><nav class="topic-cloud" aria-label="Khám phá thêm trên trang chủ"><?php foreach ($homeDiscovery as $item): ?><a href="<?php echo esc_url(home_url($item['path'])); ?>"><?php echo esc_html($item['label']); ?><span aria-hidden="true">→</span></a><?php endforeach; ?></nav></section><?php endif; ?>
 </main>
 <?php get_footer(); ?>

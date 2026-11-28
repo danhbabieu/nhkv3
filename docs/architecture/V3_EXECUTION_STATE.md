@@ -1,5 +1,9 @@
 # NHK V3 Execution State
 
+## 2026-11-28 — Homepage collecting copy
+
+Reworded homepage introductions, headings and lookup hints for collectors. The existing sections, queries and links retain their behavior.
+
 ## 2026-11-28 — Homepage heading
 
 The homepage H1 now reads “Chia sẻ kinh nghiệm sưu tầm.” The frontend contract test checks this wording.

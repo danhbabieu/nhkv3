@@ -434,7 +434,7 @@ final class FrontendContractTest extends TestCase
         }
         self::assertStringContainsString('template-parts/presentation/media-card', $home);
         self::assertStringContainsString('template-parts/presentation/video-card', $home);
-        self::assertStringContainsString('>Hình ảnh từ dữ liệu đã lưu<', $home);
+        self::assertStringContainsString('>Xem kỹ từng chi tiết qua ảnh<', $home);
         self::assertStringNotContainsString('Hình ảnh<br> <em>Xem tất cả', $home);
     }
 
