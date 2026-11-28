@@ -39,15 +39,15 @@ final class MaintenanceMigrationIntegrationTest extends TestCase
         update_option('nhk_core_migration_target', $this->previousTarget, false);
     }
 
-    public function test_pending_runner_moves_15_to_24_with_the_projection_capture_visual_support_usage_binding_and_entry_sense_schema_contract(): void
+    public function test_pending_runner_moves_15_to_26_with_the_projection_capture_visual_support_usage_binding_and_entry_sense_schema_contract(): void
     {
         global $wpdb;
         $before = $this->canonicalCounts();
 
         Plugin::runPendingMigrations();
 
-        self::assertSame(24, (int) get_option('nhk_core_migration_current', 0));
-        self::assertSame(24, (int) get_option('nhk_core_migration_target', 0));
+        self::assertSame(26, (int) get_option('nhk_core_migration_current', 0));
+        self::assertSame(26, (int) get_option('nhk_core_migration_target', 0));
         self::assertTrue(ClaimProjectionMigration016::schemaReady($wpdb));
         self::assertTrue(\NHK\Core\Infrastructure\Migration\EditorialCaptureMigration017::schemaReady($wpdb));
         self::assertTrue(EditorialCaptureAddendumMigration018::schemaReady($wpdb));
@@ -80,9 +80,9 @@ final class MaintenanceMigrationIntegrationTest extends TestCase
 
         Plugin::runPendingMigrations();
 
-        self::assertSame(24, (int) get_option('nhk_core_migration_current', 0));
+        self::assertSame(26, (int) get_option('nhk_core_migration_current', 0));
         self::assertTrue(GovernanceSubjectBindingMigration020::schemaReady($wpdb));
-        self::assertSame(24, (int) get_option('nhk_core_migration_target', 0));
+        self::assertSame(26, (int) get_option('nhk_core_migration_target', 0));
         self::assertSame($firstSchema, $this->createStatements());
         self::assertSame($firstCounts, $this->canonicalCounts());
     }

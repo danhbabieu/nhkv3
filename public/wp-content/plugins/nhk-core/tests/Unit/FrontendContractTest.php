@@ -142,7 +142,7 @@ final class FrontendContractTest extends TestCase
         self::assertStringContainsString("profile_badge", $index);
         self::assertStringContainsString("archiveProfile", $routes);
         self::assertStringContainsString("nhk_entity_profile", $routes);
-        self::assertStringContainsString("private const REWRITE_VERSION = '11';", $plugin);
+        self::assertStringContainsString("private const REWRITE_VERSION = '12';", $plugin);
         self::assertStringNotContainsString('Đồng hồ công cộng', $entity);
         self::assertStringNotContainsString('01a09872-6af8-7890-90b7-f913fab7bee4', $entity);
     }

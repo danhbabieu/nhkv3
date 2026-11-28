@@ -22,6 +22,9 @@ final class McpTransportIntegrationTest extends TestCase
         TestDatabaseGuard::requireTestDatabase();
         wp_set_current_user(0);
         require_once dirname(__DIR__, 2) . '/nhk-core.php';
+        $migration = new \NHK\Core\Shared\Migration\MigrationStatus();
+        if (!$migration->runtimeSchemaReady()) \NHK\Core\Plugin::runPendingMigrations();
+        self::assertTrue($migration->runtimeSchemaReady(), 'MCP integration requires the complete canonical schema.');
         do_action('rest_api_init');
     }
 
@@ -266,7 +269,13 @@ final class McpTransportIntegrationTest extends TestCase
             'items' => ['type' => 'string', 'enum' => ['video']],
         ], $capture['inputSchema']['properties']['resume_children']);
         self::assertNotContains('capture_id', $capture['inputSchema']['required']);
-        self::assertSame(['files'], $capture['_meta']['openai/fileParams']);
+        $request = new \WP_REST_Request('POST', '/easy-mcp-ai/v1/mcp');
+        $request->set_header('Content-Type', 'application/json');
+        $request->set_body((string) wp_json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']));
+        $wire = \NHK\Core\Infrastructure\Mcp\EasyMcpNativeFileCompatibilityAdapter::projectFinalToolsListDescriptor(
+            ['result' => ['tools' => [$capture]]], rest_get_server(), $request,
+        );
+        self::assertSame(['files'], $wire['result']['tools'][0]['_meta']['openai/fileParams']);
     }
 
     public function test_easy_mcp_tools_list_serializes_explicit_proposal_lifecycle_abilities(): void
@@ -388,7 +397,11 @@ final class McpTransportIntegrationTest extends TestCase
         $uppercase = $this->request('tools/call', ['id' => 24, 'params' => ['name' => 'nhk.entity.get', 'arguments' => ['type' => 'brand', 'id' => '550E8400-E29B-41D4-A716-446655440000']]], ['Mcp-Name' => 'nhk.entity.get']);
         self::assertSame(200, $uppercase->get_status());
         self::assertFalse($uppercase->get_data()['result']['isError']);
-        self::assertNull($uppercase->get_data()['result']['structuredContent']);
+        $readBack = $uppercase->get_data()['result']['structuredContent'];
+        self::assertSame('NOT_FOUND', $readBack['status']);
+        self::assertSame('CANONICAL_RECORD_NOT_FOUND', $readBack['reason']);
+        self::assertFalse($readBack['found']);
+        self::assertFalse($readBack['mutated']);
     }
 
     public function test_standard_modern_initialize_accepts_protocol_version_in_params_without_custom_headers(): void
@@ -507,7 +520,7 @@ final class McpTransportIntegrationTest extends TestCase
         self::assertSame('DIRECT_WRITE_BLOCKED', $response->get_data()['result']['structuredContent']['error']['code']);
     }
 
-    public function test_authenticated_media_ingest_runs_through_governed_lifecycle_and_keeps_asset_private(): void
+    public function test_legacy_media_apply_fails_closed_and_signed_capture_binds_canonical_media(): void
     {
         $users = get_users(['role' => 'administrator', 'number' => 1]);
         if ($users === []) {
@@ -563,17 +576,60 @@ final class McpTransportIntegrationTest extends TestCase
             $apply = $this->request('tools/call', ['id' => 8, 'params' => ['name' => 'nhk.proposal.apply', 'arguments' => ['id' => $proposalId]]], ['Mcp-Name' => 'nhk.proposal.apply']);
             self::assertSame(200, $apply->get_status());
             $applied = $apply->get_data()['result']['structuredContent'];
-            self::assertFalse($apply->get_data()['result']['isError'], (string) wp_json_encode($apply->get_data()));
-            self::assertNotEmpty($applied['result_entity_uuid']);
+            self::assertTrue($apply->get_data()['result']['isError']);
+            self::assertSame('STAGING_OPERATION_UNREGISTERED', $applied['error']['code'] ?? null);
+            $media = new WpdbMediaRepository($wpdb);
+            self::assertNull($media->findByStableKey($stableKey));
 
-            $media = (new WpdbMediaRepository($wpdb))->findByCanonicalId((string) $applied['result_entity_uuid']);
-            self::assertNotNull($media);
-            self::assertSame('draft', $media->readiness);
-            $assets = (new WpdbMediaAssetRepository($wpdb))->listByMediaId($media->canonicalId);
-            self::assertCount(1, $assets);
-            self::assertSame('PRIVATE', $assets[0]->visibility);
-            $read = rest_do_request(new \WP_REST_Request('GET', '/nhk/v1/media/' . $media->canonicalId));
-            self::assertSame(404, $read->get_status());
+            $assets = new WpdbMediaAssetRepository($wpdb);
+            $usage = new \NHK\Core\Infrastructure\Media\WpdbMediaUsageRepository($wpdb);
+            $service = new \NHK\Core\Application\Media\MediaService($media, $assets, $usage);
+            $bridge = new \NHK\Core\Infrastructure\Media\WordPressMediaAttachmentBridge($wpdb, $service, $media, $assets);
+            $sourceFile = tempnam(sys_get_temp_dir(), 'nhk-media-test-');
+            self::assertIsString($sourceFile);
+            try {
+                self::assertTrue(copy(ABSPATH . 'wp-admin/images/post-formats-vs.png', $sourceFile));
+                $attachment = (new \NHK\Core\Infrastructure\Media\WordPressMediaAttachmentIngestor($bridge))->ingest(
+                    ['error' => UPLOAD_ERR_OK, 'tmp_name' => $sourceFile], $stableKey . '.png', 'Ảnh kiểm thử MCP', 1200, 1200, 82,
+                );
+            } finally {
+                if (is_file($sourceFile)) unlink($sourceFile);
+            }
+            $mediaId = $attachment['media_id'];
+            self::assertSame('ready', $media->findByCanonicalId($mediaId)?->readiness);
+            $ownerAssets = $assets->listByMediaId($mediaId);
+            self::assertCount(2, $ownerAssets);
+            self::assertSame(['derivative' => 'PUBLIC', 'original' => 'PRIVATE'], array_replace(
+                ['derivative' => null, 'original' => null], array_column($ownerAssets, 'visibility', 'kind'),
+            ));
+
+            $authority = new \NHK\Core\Infrastructure\Authority\WpdbAuthorityRepository($wpdb);
+            $types = new \NHK\Core\Domain\Authority\EntityTypeRegistry();
+            \NHK\Core\Domain\Authority\CanonicalEntityTypeCatalog::registerInto($types);
+            $service = new \NHK\Core\Application\Authority\AuthorityService($authority, $types);
+            $target = $service->create('specimen', $stableKey . '-fixture', 'Hiện vật kiểm thử gắn ảnh ' . $stableKey);
+            try {
+                $checkpoint = (new McpDocumentationRegistry())->bootstrap();
+                $bound = $this->request('tools/call', ['id' => 53, 'params' => ['name' => 'nhk.capture.ingest', 'arguments' => [
+                    'intent' => 'MEDIA_ENRICHMENT',
+                    'idempotency_key' => $stableKey . '-capture',
+                    'documentation_checkpoint' => array_intersect_key($checkpoint, array_flip(['manifest_hash', 'documentation_version'])),
+                    'media_bindings' => [[
+                        'media_ref' => ['media_id' => $mediaId],
+                        'target' => ['type' => 'specimen', 'id' => $target->canonicalId],
+                        'role' => 'representative',
+                        'selection_source' => 'USER_EXPLICIT',
+                        'selection_policy' => 'PINNED',
+                        'seo' => ['alt_text' => 'Ảnh đại diện của hiện vật kiểm thử'],
+                    ]],
+                ]]], ['Mcp-Name' => 'nhk.capture.ingest']);
+                $body = $bound->get_data()['result'];
+                self::assertFalse($body['isError'], (string) wp_json_encode($body));
+                self::assertSame('COMPLETE', $body['structuredContent']['status'] ?? null, (string) wp_json_encode($body['structuredContent']['diagnostics']['failure'] ?? []));
+                self::assertSame([$mediaId], array_column($usage->listByEndpoint('specimen', $target->canonicalId), 'mediaId'));
+            } finally {
+                $service->retire($target->canonicalId, $target->revision);
+            }
         } finally {
             wp_set_current_user($previousUser);
         }
@@ -621,7 +677,9 @@ final class McpTransportIntegrationTest extends TestCase
             $create = $this->request('tools/call', ['id' => 9, 'params' => ['name' => 'nhk.video.ingest', 'arguments' => [
                 'url' => 'https://youtu.be/' . $videoId,
                 'title' => 'MCP video ' . $videoId,
-                'metadata' => ['source' => 'mcp-integration-test', 'visibility' => 'PUBLIC'],
+                'metadata' => ['source' => 'mcp-integration-test', 'visibility' => 'PUBLIC',
+                    'outcome_obligations' => ['obligations' => ['relations' => ['class' => 'REQUIRED']]],
+                ],
             ]]], ['Mcp-Name' => 'nhk.video.ingest']);
             self::assertSame(200, $create->get_status(), (string) wp_json_encode($create->get_data()));
             $created = $create->get_data()['result']['structuredContent'];
@@ -641,11 +699,12 @@ final class McpTransportIntegrationTest extends TestCase
             self::assertSame(200, $eligibility->get_status());
             self::assertFalse($eligibility->get_data()['result']['structuredContent']['ready']);
             self::assertContains('NO_SEMANTIC_ATTACHMENT', $eligibility->get_data()['result']['structuredContent']['reasons']);
+            self::assertContains('SOURCE_UNAVAILABLE', $eligibility->get_data()['result']['structuredContent']['reasons']);
             $apply = $this->request('tools/call', ['id' => 13, 'params' => ['name' => 'nhk.proposal.apply', 'arguments' => ['id' => $proposalId]]], ['Mcp-Name' => 'nhk.proposal.apply']);
             self::assertSame(200, $apply->get_status());
             $applied = $apply->get_data()['result']['structuredContent'];
             self::assertTrue($apply->get_data()['result']['isError'], (string) wp_json_encode($apply->get_data()));
-            self::assertSame('Proposal is not eligible for apply.', (string) ($apply->get_data()['result']['content'][0]['text'] ?? ''));
+            self::assertSame('STAGING_SCOPE_REQUIRED', $applied['error']['code'] ?? null);
         } finally {
             wp_set_current_user($previousUser);
         }
@@ -661,29 +720,49 @@ final class McpTransportIntegrationTest extends TestCase
         global $wpdb;
         $suffix = bin2hex(random_bytes(4));
         try {
-            $source = $this->governedIngest('nhk.source.ingest', [
-                'stable_key' => 'mcp-source-' . $suffix,
-                'title' => 'MCP source ' . $suffix,
-                'source_type' => 'catalog',
-                'locator' => 'https://example.test/mcp/' . $suffix,
-                'visibility' => 'PUBLIC',
-                'metadata' => ['source' => 'mcp-integration-test'],
-            ], 30);
-            $claim = $this->governedIngest('nhk.knowledge.ingest', [
-                'stable_key' => 'mcp-claim-' . $suffix,
-                'text' => 'The object has a spring-driven movement.',
-                'claim_type' => 'technical',
-                'provenance' => ['source' => 'mcp-integration-test'],
-            ], 40);
-            $evidence = $this->governedIngest('nhk.evidence.ingest', [
-                'claim_id' => (string) $claim['result_entity_uuid'],
-                'source_id' => (string) $source['result_entity_uuid'],
-                'excerpt' => 'Spring-driven movement',
-                'relation' => 'supports',
-                'locator' => 'https://example.test/mcp/' . $suffix . '#movement',
-                'visibility' => 'PUBLIC',
-                'metadata' => ['source' => 'mcp-integration-test'],
-            ], 50);
+            $sourceKey = 'mcp-source-' . $suffix;
+            $locator = 'https://example.test/mcp/' . $suffix;
+            $sourceInput = ['stable_key' => $sourceKey, 'title' => 'MCP source ' . $suffix,
+                'source_type' => 'catalog', 'locator' => $locator, 'visibility' => 'PUBLIC'];
+            $this->assertDirectIngestBlocked('nhk.source.ingest', $sourceInput, 30);
+            $sources = new WpdbSourceRepository($wpdb);
+            self::assertNull($sources->findByStableKey($sourceKey));
+
+            $types = new \NHK\Core\Domain\Authority\EntityTypeRegistry();
+            \NHK\Core\Domain\Authority\CanonicalEntityTypeCatalog::registerInto($types);
+            $authority = new \NHK\Core\Application\Authority\AuthorityService(new \NHK\Core\Infrastructure\Authority\WpdbAuthorityRepository($wpdb), $types);
+            $subject = $authority->create('specimen', 'mcp-knowledge-subject-' . $suffix, 'Hiện vật kiểm thử tri thức ' . $suffix);
+            $checkpoint = (new McpDocumentationRegistry())->bootstrap();
+            $input = [
+                'intent' => 'KNOWLEDGE_DELTA',
+                'text' => 'Đây là phiếu kiểm tra nguồn gốc dành riêng cho hiện vật kiểm thử ' . $suffix . '.',
+                'subject_hints' => [$subject->canonicalId],
+                'documentation_checkpoint' => array_intersect_key($checkpoint, array_flip(['manifest_hash', 'documentation_version'])),
+            ];
+            try {
+                $first = $this->applyCaptureDependencies($input + [
+                    'idempotency_key' => 'mcp-source-claim-capture-' . $suffix,
+                    'metadata' => ['provenance_packets' => ['sources' => [[
+                        'stable_key' => $sourceKey, 'title' => $sourceInput['title'], 'source_type' => 'catalog',
+                        'locator' => $locator, 'metadata' => ['visibility' => 'PUBLIC'],
+                    ]]]],
+                ]);
+                $source = $first['source'];
+                $claim = $first['knowledge'];
+                $second = $this->applyCaptureDependencies($input + [
+                    'idempotency_key' => 'mcp-evidence-capture-' . $suffix,
+                    'metadata' => ['provenance_packets' => ['evidence' => [[
+                        'claim_id' => (string) $claim['result_entity_uuid'],
+                        'source_id' => (string) $source['result_entity_uuid'],
+                        'excerpt' => 'Phiếu ghi nhận nguồn gốc dành riêng cho hiện vật kiểm thử.',
+                        'relation' => 'supports', 'locator' => $locator . '#origin',
+                        'metadata' => ['visibility' => 'PUBLIC', 'subject_id' => $subject->canonicalId],
+                    ]]]],
+                ]);
+                $evidence = $second['evidence'];
+            } finally {
+                $authority->retire($subject->canonicalId, $subject->revision);
+            }
 
             self::assertNotEmpty($evidence['result_entity_uuid']);
             $claimRecord = (new WpdbKnowledgeRepository($wpdb))->findByCanonicalId((string) $claim['result_entity_uuid']);
@@ -692,7 +771,7 @@ final class McpTransportIntegrationTest extends TestCase
             self::assertNotNull($claimRecord);
             self::assertNotNull($sourceRecord);
             self::assertNotNull($evidenceRecord);
-            self::assertSame('technical', $claimRecord->claimType);
+            self::assertSame($subject->canonicalId, $claimRecord->provenance['metadata']['subject_id'] ?? null);
             self::assertSame('catalog', $sourceRecord->sourceType);
             self::assertTrue($sourceRecord->isPublic());
             self::assertSame($claimRecord->canonicalId, $evidenceRecord->claimId);
@@ -731,7 +810,7 @@ final class McpTransportIntegrationTest extends TestCase
         }
     }
 
-    private function governedIngest(string $tool, array $arguments, int $id): array
+    private function assertDirectIngestBlocked(string $tool, array $arguments, int $id): void
     {
         global $wpdb;
         $create = $this->request('tools/call', ['id' => $id, 'params' => ['name' => $tool, 'arguments' => $arguments]], ['Mcp-Name' => $tool]);
@@ -748,8 +827,38 @@ final class McpTransportIntegrationTest extends TestCase
         self::assertSame(200, $approve->get_status(), (string) wp_json_encode($approve->get_data()));
         $apply = $this->request('tools/call', ['id' => $id + 3, 'params' => ['name' => 'nhk.proposal.apply', 'arguments' => ['id' => $proposalId]]], ['Mcp-Name' => 'nhk.proposal.apply']);
         self::assertSame(200, $apply->get_status(), (string) wp_json_encode($apply->get_data()));
-        self::assertFalse($apply->get_data()['result']['isError'], (string) wp_json_encode($apply->get_data()));
-        return $apply->get_data()['result']['structuredContent'];
+        self::assertTrue($apply->get_data()['result']['isError']);
+        self::assertSame('STAGING_CAPTURE_REQUIRED', $apply->get_data()['result']['structuredContent']['error']['code'] ?? null);
+    }
+
+    private function applyCaptureDependencies(array $input): array
+    {
+        $capture = $this->callCaptureTool('nhk.capture.ingest', $input);
+        self::assertSame('REVIEW_REQUIRED', $capture['status'] ?? null, (string) wp_json_encode($capture['diagnostics']['failure'] ?? []));
+        $result = [];
+        foreach ($capture['diagnostics']['semantic_write_back']['writes'] ?? [] as $write) {
+            if (!isset($write['proposal_id'])) continue;
+            $id = $write['proposal_id'];
+            $review = $this->callCaptureTool('nhk.proposal.review', ['id' => $id]);
+            if ($review['state'] === 'submitted') {
+                $this->callCaptureTool('nhk.proposal.approve', ['id' => $id, 'content_fingerprint' => $review['content_fingerprint'], 'dependency_fingerprint' => $review['dependency_fingerprint']]);
+            }
+            $eligibility = $this->callCaptureTool('nhk.proposal.eligibility', ['id' => $id]);
+            self::assertTrue($eligibility['ready'], (string) wp_json_encode($eligibility['reasons']));
+            $applied = $this->callCaptureTool('nhk.proposal.apply', ['id' => $id]);
+            self::assertNotEmpty($applied['result_entity_uuid']);
+            $result[$write['entity_type']] = $applied;
+        }
+        return $result;
+    }
+
+    private function callCaptureTool(string $tool, array $arguments): array
+    {
+        $response = $this->request('tools/call', ['id' => 73, 'params' => ['name' => $tool, 'arguments' => $arguments]], ['Mcp-Name' => $tool]);
+        $data = $response->get_data();
+        self::assertSame(200, $response->get_status(), (string) wp_json_encode($data));
+        self::assertFalse($data['result']['isError'], (string) wp_json_encode($data));
+        return $data['result']['structuredContent'];
     }
 
     private function request(string $method, array $body, array $extraHeaders = []): \WP_REST_Response

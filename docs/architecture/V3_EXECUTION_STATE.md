@@ -1,5 +1,254 @@
 # NHK V3 Execution State
 
+# Checkpoint — 2026-11-27 — Phase 3 final acceptance
+
+Separated migration and acceptance TEST databases by data directory and
+Unix socket. New mixed Capture preserved both canonical owners through
+migration regression on the separate instance. Specimen and Product Public
+Identity read-back and loopback frontend HTTP 200 verified. A signed Source
+addendum verified on the same Capture; aggregate remains REVIEW_REQUIRED.
+
+Synthetic published Post 55 equivalents exercised both previously skipped
+behaviors. Corrected clock-prefix root rewrite to preserve native Post
+resolution. Integration on the migration instance: 147 tests, 1,611
+assertions, one Knowledge Writer failure, zero skips/risky. Unit/Contract
+3,796 tests, 25,203 assertions, no failures; preflight 11/11.
+
+NO_GO: Missing owner/attachment aggregate receipts and the Knowledge Writer
+quality-fixture gate remain open. Actual YouTube source remains PENDING.
+No push, deployment, Phase 4 intake or real data changes.
+Evidence: outputs/NHK_V3_SPECIMEN_PHASE_3_FINAL/.
+
+# Checkpoint — 2026-11-27 — Specimen Phase 3.9
+
+TEST: Original Phase 3.8 Capture retained, but both Specimen and Product
+owners were absent at canonical lookup after the preceding Integration run.
+GraphMigrationIdempotencyTest resets the entire Authority table. No
+pre-reset TEST snapshot found. Same-Capture read-back and native attachment
+remain blocked. No replacement Capture or direct semantic writes.
+
+Connector Integration 147 tests / 1,586 assertions, one Knowledge Writer
+fixture failure, two Post 55 skips and zero risky tests after excluding the
+optional third-party crash reporter from the isolated PHPUnit process.
+Unit and Contract 3,796 tests / 25,203 assertions; preflight 11/11.
+
+NO_GO: Original owner recovery and the remaining connector/outcome gates
+are open. Actual YouTube source verification remains PENDING. No commit,
+push or deployment. Evidence: outputs/NHK_V3_SPECIMEN_PHASE_3_9/.
+
+# Checkpoint — 2026-11-27 — Specimen Phase 3.8
+
+TEST: Mixed Authority Capture now binds canonical plan owner types, candidate
+identity and dependencies across approval. Publish PLAN registers Media,
+Product and Specimen and retains required public/frontend obligations. Both
+Authority proposals reached controlled apply and owner read-back on the same
+Capture; the aggregate remains blocked on owner and surface verification.
+
+Easy MCP AI 1.7.18 tested in the isolated TEST only. Eleven of twelve former
+connector skips pass. Integration 147 tests / 1,586 assertions, one failed
+Knowledge Writer connector fixture, two Post 55 skips and one risky test.
+Unit and Contract 3,796 tests / 25,203 assertions and preflight 11/11.
+
+NO_GO: Complete mixed owner/attachment/public read-back is unverified.
+Actual YouTube source verification is PENDING by owner direction. No commit,
+push or deployment. Evidence: outputs/NHK_V3_SPECIMEN_PHASE_3_8/.
+
+# Checkpoint — 2026-11-27 — Specimen Phase 3.7
+
+TEST: Integration 147 tests / 1,458 assertions with 14 skips, zero errors or
+failures. Twelve skips require the absent Easy MCP bridge and two require the
+absent historical Post 55. Unit/Contract 3,795 tests / 25,196 assertions and
+preflight 11/11. TEST schema 26/26.
+
+NO_GO: No configured YouTube API key in the TEST runtime or accessible
+configuration. Mixed MCP plan recognizes Specimen and Product candidates but
+compiles an empty outcome owner list. Explicit publication fails closed with
+OUTCOME_OBLIGATION_APPLICABILITY_AMBIGUOUS. No semantic apply, commit, push or
+deployment. Evidence: outputs/NHK_V3_SPECIMEN_PHASE_3_7/.
+
+# Checkpoint — 2026-11-27 — Specimen Phase 3.6
+
+TEST: Integration 147 tests / 1,458 assertions, zero errors or failures,
+14 skips. Corrected stale Knowledge, Video, migration and publication
+fixtures. Legacy direct applies fail closed. Signed Capture verified
+Media and Source / Knowledge / Evidence. Fixed Dictionary Sense definition
+persistence and verified approved lexical resolution to the exact synthetic
+Specimen URL through anonymous MCP.
+
+NO_GO: TEST lacks YouTube source credentials. Aggregate single-Capture
+Outcome Completion remains unverified. Unit/Contract 3,795 tests / 25,196
+assertions and preflight 11/11. No commit, push or deployment.
+Evidence: outputs/NHK_V3_SPECIMEN_PHASE_3_6/.
+
+# Checkpoint — 2026-11-27 — Specimen Phase 3.5
+
+TEST: Verified isolated guarded runtime and preflight 11/11. Added Graph
+context scope and Evidence binding to specimen_of and lists_specimen preview
+and Capture. Verified controlled apply, active Graph read-back, replay no-op
+and sold Product while the persisted Specimen and Product public URLs stayed
+the same. Media representative binding now verifies the exact UUID against
+the server-bound stable key and current revision. Canonical image binding and
+Capture-bound Source, Knowledge and Evidence read-back passed on TEST.
+
+Catalogue at 12 and 50 distinct representative images each used 66 SQL
+queries, including three Media and 36 Public Identity queries. Combined Brand
+and Clock Type matched the expected one fixture. Three archive pages exposed
+50 unique URLs. Browser verified the populated homepage, archive and detail.
+
+NO_GO: Full Integration 147 tests, 12 errors, 11 failures and 14 skips.
+Three scoped MCP failures remain. Video source configuration and complete
+Video and Dictionary outcomes remain open. No commit, push or deployment.
+Evidence: outputs/NHK_V3_SPECIMEN_PHASE_3_5/.
+
+# Checkpoint — 2026-11-27 — Specimen Phase 3.4
+
+TEST: Restored guarded isolated MySQL fixtures. Batched Public Identity and
+representative Media reads. At 51 fixtures, home 12/50 queries fell from
+170/208 to 9/9 with no attached media. Governed classified_as now passes
+eligibility and matches a public Clock Type facet. HTTP and Chrome verified
+home, filtered archive, and detail on isolated TEST.
+
+NO_GO: Unit/Contract 3,792 tests / 25,173 assertions without errors/failures;
+preflight 11/11. Integration subset has 3 remaining Media/Video/Knowledge
+failures. Evidence and scope binding for physical catalogue relations,
+combined matched facets, full linked lifecycle and media coverage remain open.
+No commit, push or deployment. Evidence: outputs/NHK_V3_SPECIMEN_PHASE_3_4/.
+
+# Checkpoint — 2026-11-27 — Specimen Phase 3.3 isolated TEST
+
+TEST_VERIFIED: Private MySQL socket with networking disabled, clean WordPress,
+exact TEST identity, TestDatabaseGuard, migration 26/26 and preflight 11/11.
+Fixed missing DictionaryMigration015 import exposed by clean activation.
+Canonical Specimen and Product CREATE through Capture/Proposal/Approval/
+Eligibility/Controlled Apply reached read-back. Same-key PLAN replay reused
+Capture. Synthetic Specimens were measured at 1, 12, 50 and 51 rows.
+
+NO_GO: Populated SQL confirmed linear Public Identity and Media reads.
+Integration subset had 1 error and 5 failures. Chrome verified archive
+pagination on loopback, and HTTP home/archive/detail returned 200, but linked
+facet and full Specimen lifecycle acceptance remain open. No release commit,
+push, deployment or real-data writes. Evidence:
+outputs/NHK_V3_SPECIMEN_PHASE_3_3/NHK_V3_SPECIMEN_PHASE_3_3_TEST_ACCEPTANCE_REPORT.md.
+
+# Checkpoint — 2026-11-27 — Specimen Phase 3.2 final acceptance
+
+LOCAL_VERIFIED: Scoped catalogue route read memo reduced empty-catalogue
+Brand SQL 41→20 and combined SQL 38→16. Unfiltered remained 2. Selected
+main-based candidate Unit/Contract passed 3,791 tests / 25,156 assertions
+with existing warnings/deprecations. Candidate development preflight 11/11.
+The seven excluded Phase 2 tests are Dictionary Capture coverage only.
+
+STATUS: NO_GO. Actual development runtime fails the isolated TEST identity
+policy. Populated SQL/N+1 acceptance, Capture/Governance end-to-end and
+TEST browser remain blocked. No commit, push, deploy, migration, or semantic
+write. Evidence: outputs/NHK_V3_SPECIMEN_PHASE_3_2/
+NHK_V3_SPECIMEN_PHASE_3_2_FINAL_ACCEPTANCE_REPORT.md.
+
+# Checkpoint — 2026-11-27 — Specimen Phase 3.1 deployment resolution
+
+LOCAL_VERIFIED: Selective main-based candidate excludes both unrelated commits.
+Loopback access restored WordPress bootstrap. Canonical guarded development UP
+advanced nhk_v3 from 23 to 26 with schema ready. Candidate preflight passed
+11/11. Isolated source candidate Unit/Contract passed 3,790 tests / 25,150
+assertions with warnings/deprecations.
+
+SQL TRACE: Actual empty development catalogue measured two SQL reads on
+unfiltered home and archive; Brand alone measured 41. Populated TEST trace,
+N+1 acceptance and Capture/Governance E2E are blocked without an authorized
+isolated fixture runtime. Existing staging was not migrated or deployed.
+
+STATUS: NO_GO. Remote main remains 37a0ad9e. No release commit, push, real
+Specimen intake or Classification mutation. Evidence:
+outputs/NHK_V3_SPECIMEN_PHASE_3_1/NHK_V3_SPECIMEN_PHASE_3_1_DEPLOYMENT_RESOLUTION_REPORT.md.
+
+# Checkpoint — 2026-11-27 — Specimen Phase 3 release gate
+
+LOCAL_VERIFIED: Unit and Contract suites reran with 3,797 tests / 25,178
+assertions and no errors or failures. PHP lint and diff check passed. Official
+deployment preflight returned six passes and five failures starting at
+WordPress bootstrap.
+
+READ-BACK: GitHub main and @v59 staging are on 37a0ad9ef8e908e73aa12e13a016de15bc2527da.
+Documentation and relationship registry verified read-only. Specimen/Product
+inventories were empty. Chrome displayed the existing canonical empty archive.
+Existing staging health passed the release identity policy with migration
+26/26 and schema ready. Isolated TEST, SQL trace and Capture E2E are unverified.
+
+STATUS: NO_GO. No main integration, commit, push, deployment, migration or
+semantic write. Report: outputs/NHK_V3_SPECIMEN_PHASE_3/
+NHK_V3_SPECIMEN_PHASE_3_STAGING_ACCEPTANCE_REPORT.md.
+
+# Checkpoint — 2026-11-27 — Specimen Phase 2 foundation hardening (LOCAL)
+
+IMPLEMENTATION: Added distinct Clock Type and Brand counts before pagination
+with selections from the other dimensions preserved. Fixed exact-facet
+Knowledge preview to keep derived context out of explicit exact-facet answers.
+Corrected an Article test double to enforce the WordPress associative row mode.
+
+EVIDENCE: Unit/Contract 3,797 tests / 25,178 assertions without errors or
+failures, with existing warnings/deprecations. Final focused suite 180 tests /
+1,302 assertions. Classification remediation dry-run covers 199 records and
+259 unique Graph dependencies. It proposes no family changes and applied none.
+Runtime documentation and relationship registry were verified read-only.
+
+STATUS: LOCAL_VERIFIED / NO_GO for first-three acceptance. SQL/HTTP browser
+and Specimen Capture completion remain blocked or unverified. No staging or
+production mutation, deployment, push or merge. See
+outputs/NHK_V3_SPECIMEN_PHASE_2/NHK_V3_SPECIMEN_PHASE_2_HARDENING_REPORT.md.
+
+# Checkpoint — 2026-11-27 — Specimen Collection Phase 1 (LOCAL)
+
+AUDIT: @v59 exact Authority read-back resolved all 199 inventory UUIDs. 180
+canonical payloads omit family, 15 have clock_type and four have other families.
+No family was inferred or repaired. Four classified_as edges are Variant
+membership. Five of the six subtype_of edges are Clock Type hierarchy.
+
+LOCAL_IMPLEMENTATION: Specimen catalogue uses canonical UUID facet membership,
+bounded Graph/Authority batches for lineage and classification, UUID dedupe,
+LatestFirstOrder before pagination and representative Media reads after slicing.
+Homepage and archive consume the shared query. Public detail uses the existing
+dossier composition with Product history. Registry and schema are unchanged.
+
+LOCAL_VERIFICATION: Focused suite 141 tests / 1,059 assertions, including an
+isolated 51-Specimen pagination and sold-listing fixture. Unit/contract suite
+still reports an Article repository error and Knowledge preview assertion
+failure. Public HTTP/browser, complete SQL budget and Specimen Capture lifecycle
+remain unverified. See outputs/NHK_V3_SPECIMEN_PHASE_1 for report and matrix.
+
+STATUS: LOCAL_IMPLEMENTED / FOCUSED_LOCAL_VERIFIED / RUNTIME_UNVERIFIED /
+PUBLIC_UNVERIFIED. No deployment, live mutation, migration, push or merge.
+
+# Checkpoint — 2026-10-15 — Dictionary Capture CREATE routing (LOCAL)
+
+ROOT_CAUSE: `ContentIntentRouter` selected article/knowledge heuristics before
+considering a typed `dictionary_owner_plan`, and
+`EditorialCaptureCoordinator` discarded the server-replanned typed Dictionary
+plan before the pre-create packet boundary. Consequently standalone Dictionary
+CREATE could route as `TEXT_ARTICLE` or enter Knowledge subject resolution and
+stop at `PRIMARY_SUBJECT_AMBIGUOUS`.
+
+IMPLEMENTATION: Typed Dictionary owner operations `CREATE`, `ADD_FORM`,
+`ADD_SENSE` and `ENRICH` now route through the existing `KNOWLEDGE_DELTA`
+intent with a bounded lexical-only marker and `semantic_delta=NONE`. The
+coordinator preserves the re-planned server-owned packet, skips subject,
+claim, semantic write-back, article and video work for this lexical route, and
+finalizes only after the existing Dictionary owner apply/read-back boundary.
+The existing Governance/CAS/idempotency path remains authoritative; no
+Article, Knowledge Fact or Graph Relation is created, and Dictionary entries
+remain private by default. Natural-language Dictionary planning remains on its
+existing subject-review path.
+
+LOCAL_VERIFICATION: Focused routing/coordinator/precondition and related
+Dictionary/MCP suite passes 164 tests / 1,336 assertions. PHP lint and
+`git diff --check` pass. The full suite completed with 3,973 tests, 25,171
+assertions, 33 environment/type errors, 25 failures, 29 warnings and 125
+skips; the errors are existing WordPress/test-runtime setup failures and the
+one ordinary unit failure is outside the changed Capture/Dictionary scope.
+No migration, staging/production mutation, deployment or push was performed.
+
+STATUS: `LOCAL_SOURCE_GREEN / FULL_SUITE_ENVIRONMENT_BLOCKED /
+DEPLOYMENT_PENDING / LIVE_ACCEPTANCE_NOT_RUN`
+
 # Checkpoint — 2026-10-10 — Guarded Dictionary curator Entry CRUD (LOCAL)
 
 IMPLEMENTATION: Added the bounded `nhk.dictionary.entry.get` read model and
@@ -27033,3 +27282,151 @@ checksum evidence is not canonical Music read-back evidence.
 
 STATUS: `RELEASE_GATE_REMOTE_DEPLOYMENT_FAILED / PUBLIC_SCORE_ABSENT /
 RIGHTS_REVIEW_REQUIRED / NO_GOVERNED_MUTATION / PUBLIC_COMPLETE_FALSE`
+
+### Phase 3 — nghiệm thu lại trên TEST tách vật lý
+
+Capture MIXED `01a21d12-cc67-7a6e-8926-2b24934c8f3a` có canonical
+Specimen, Product và Source đã đọc lại. Addendum Knowledge phân giải đúng
+Specimen nhưng trả `KNOWLEDGE_SEMANTIC_HANDOFF_REQUIRED`. Native attachment còn
+thiếu file reference do host cấp. Receipt Graph, Dictionary, Media và
+public/frontend cấp Capture chưa xác nhận. YouTube nguồn thật PENDING theo
+quyết định owner.
+
+Preflight 11/11. Unit + Contract 3.796 bài không có failure. Integration trên
+instance migration riêng 147 bài, một failure Knowledge Writer
+(`SUBJECT_NOT_FOUND`), không có skips hoặc risky. NO-GO cho triển khai, Phase 4
+và nhập dữ liệu thật. Bằng chứng tại
+[biên bản nghiệm thu](../../outputs/NHK_V3_SPECIMEN_PHASE_3_FINAL/ACCEPTANCE_REPORT.md).
+
+### Phase 3 — Knowledge và kiểm thử connector
+
+Capture MIXED `01a21d12-cc67-7a6e-8926-2b24934c8f3a` dùng kết quả diễn giải
+mới của addendum để lập Knowledge proposal. Approval, Eligibility, Controlled
+Apply và MCP read-back xác nhận claim `01a21d20-3bb8-7e4e-8727-1150725c692c`
+trên đúng Specimen. Evidence và cạnh `knowledge → about → specimen` đều
+ACTIVE, xác minh qua canonical relationship read API. Kiểm tra Graph chưa
+thấy `specimen_of` hoặc `lists_specimen`. Dictionary có mention từ đúng
+Capture nhưng chưa có Entry/Sense đã xác minh cho subject hiện tại.
+
+Knowledge Writer qua Easy MCP xác nhận UUID và trả claim có Evidence trên
+instance migration. Integration 147 bài, 1.616 assertions, không có failure,
+skip hoặc risky. Unit + Contract 3.797 bài, 25.206 assertions, không có failure.
+Preflight ứng viên trên TEST nghiệm thu 11/11.
+
+Native attachment cần file ảnh thử được đính kèm trong ChatGPT với Easy MCP
+trỏ TEST nghiệm thu và gửi vào `nhk.capture.ingest` ở chế độ
+`ATTACH_ASSETS` trên đúng Capture. Media và public/frontend cấp Capture
+còn mở. YouTube thật vẫn PENDING. NO-GO cho push, deploy, Phase 4 và nhập
+hiện vật thật.
+
+### Phase 3 — Dictionary và cổng triển khai
+
+Trên Capture MIXED `01a21d12-cc67-7a6e-8926-2b24934c8f3a`, sửa ưu tiên
+chuyển giao lệnh Dictionary typed để observation không che lệnh. Entry
+`01a21fa6-7550-7f49-9a4c-8f56507fc12d` và Sense
+`01a21fa6-7550-7d91-9a4c-8f5650194997` đã phê duyệt. Public lexical
+resolution đọc lại đích Specimen `01a21d12-ce6e-7242-acbd-fd83a7a662d6`
+và canonical URL qua Entry/Sense resolver.
+
+Graph còn mở. Capture hiện có trả `AUTHORITY_APPROVAL_PACKET_REQUIRED` khi
+yêu cầu lập Authority plan bổ sung. Instance nghiệm thu chưa có Model phù hợp
+và hai cạnh vẫn cần Evidence đúng quan hệ. Capture có 0 assets, MediaUsage
+đích Specimen trống, Outcome Completion chưa đạt. Native attachment Easy
+MCP và YouTube thật PENDING để nghiệm thu sau trên demo khi có bản triển khai
+đủ điều kiện. Integration 147/147, Unit + Contract 3.797/3.797, preflight
+11/11. NO-GO cho push, deploy và Phase 4.
+
+### Phase 3 — replay Authority và Media fixture
+
+Capture MIXED `01a21d12-cc67-7a6e-8926-2b24934c8f3a` ở revision 105
+trả `PLAN_REAPPROVAL_REQUIRED` cho approval gốc. Server phát packet mới
+cho đúng hai candidate REUSE, cả hai endpoint revision 1. Packet mới cũng
+bị trả về cùng fingerprint. Luồng reapproval lập lại planning input gốc,
+nên không có hai Graph candidate hoặc Evidence quan hệ để phê duyệt.
+
+Đã tách schema JSON provided-file khỏi multipart REST và giữ dấu hiệu
+multipart nội bộ khi chuyển qua ATTACH_ASSETS. PNG TEST tạo Media
+`01a21fd6-464d-77ac-b19d-03f11595fbeb`, attachment 488 trên cùng Capture.
+Representative binding bị từ chối theo `STAGING_SCOPE_REPLAY_MISMATCH`
+vì không khớp scope đã lưu. MediaUsage, Outcome Completion và public/frontend
+cấp Capture còn mở. Easy MCP native attachment và YouTube thật PENDING.
+NO-GO cho triển khai và Phase 4.
+
+Regression sau sửa multipart: Integration 147/147, Unit + Contract
+3.797/3.797, preflight 11/11. Các bộ kiểm thử có cảnh báo/deprecation.
+
+### Phase 3 — scope Media và Graph
+
+Capture MIXED `01a21d12-cc67-7a6e-8926-2b24934c8f3a` cấp scope Media
+riêng có chữ ký theo revision hiện hành, operation và exact subject, giữ
+scope Authority trong record. Attachment 488 được tái sử dụng. MCP trả
+MediaUsage representative ACTIVE `01a21fe6-97b2-7dea-a6cf-12bdd918f157`
+và frontend TEST hiển thị ảnh tại canonical URL của Specimen.
+
+Graph chưa có contract cho plan bổ sung trên Capture đã apply. Approval
+chỉ tái lập planning input gốc, còn Outcome Plan bị khóa bằng fingerprint
+gốc, dẫn tới vòng PLAN_REAPPROVAL_REQUIRED. Hai cạnh và Evidence của chúng
+chưa được ghi. Outcome Completion PARTIAL. Easy MCP native attachment
+và YouTube nguồn thật PENDING. NO-GO cho triển khai và Phase 4.
+
+### Phase 3 — supplemental Authority/Graph plan
+
+Triển khai PLAN Graph bổ sung vào cùng Capture MIXED, với dữ liệu riêng,
+optimistic revision và dấu vân tay bao phủ dependency/Evidence. Plan gốc
+giữ nguyên. Unit xác minh approval bổ sung được replay idempotent và
+không ghi đè Authority approval gốc. Probe TEST tại Capture revision 121
+trả EVIDENCE_INVALID trước khi lưu plan. Instance nghiệm thu có 0 Model
+và 0 Variant. Hai cạnh và canonical Graph receipts chưa đạt, aggregate
+vẫn PARTIAL. Native attachment và YouTube nguồn thật PENDING. NO-GO
+cho push, triển khai và Phase 4.
+
+### Phase 3 — hai cạnh Graph và frontend TEST
+
+Model TEST `01a220e0-fcff-7bfc-a072-53c4e6de6b55` được tạo qua Authority,
+Approval, Eligibility và Controlled Apply. Hai Evidence theo đúng fixture
+và chủ thể là `01a220e1-66c4-7415-abcc-0c7beebd95a8` (Specimen) và
+`01a220e1-6a5c-797a-9ed2-912a8dd5040c` (Product). Scope proposal còn lại
+hết khả năng xác minh sau khi tiến trình TEST dùng khóa tạm kết thúc.
+Đã hủy proposal cũ qua Governance, giữ audit và cấp plan mới cho cạnh chưa
+apply; cạnh đã apply được reuse.
+
+Capture MIXED revision 174 có Graph receipts active cho
+`specimen_of` (`01a220e3-57c2-7168-8ae8-86f9253134fb`) và
+`lists_specimen` (`01a220e1-db31-7acc-86a5-ca51976e4755`). HTTP loopback
+TEST trả các URL canonical đúng, Product liên kết về Specimen, Specimen
+hiển thị ảnh đại diện và Evidence, response ảnh là WebP.
+
+Aggregate vẫn PARTIAL: Governance state lịch sử, required-owner read-back
+và public/frontend cấp Capture chưa được reconciler xác minh. Native
+attachment Easy MCP và YouTube thật PENDING. NO-GO, chưa push, chưa triển
+khai, chưa chuyển Phase 4. Fixture chỉ nằm trên TEST cô lập.
+
+### Phase 3 — đối soát current Outcome qua MCP
+
+`nhk.capture.get` đọc lại owner theo binding của Outcome Plan trên Capture
+MIXED. Graph, MediaUsage và asset, Knowledge/Evidence và Dictionary được
+đối chiếu qua owner tương ứng. MCP trả 10 owner đã đọc lại, không còn
+`missing_required_owners`, public READY. Cổng frontend cấp Capture vẫn
+BLOCKED. HTTP thử nghiệm trước đó chỉ là bằng chứng độc lập.
+
+Governance owner xác nhận hai Authority proposal và Graph proposal mới đã
+apply. Proposal semantic `01a220e1-6a16-7a6a-a79c-a47b565f145e` còn
+chờ Controlled Apply. Provenance của claim và Graph target đều chỉ
+đúng Specimen, nhưng lần replay Evidence để cấp lại scope vẫn trả
+`STAGING_SCOPE_NOT_APPROVED`. Hai blocker còn lại theo MCP là
+GOVERNANCE_APPROVAL_REQUIRED và FRONTEND_READBACK_NOT_VERIFIED.
+Native attachment và YouTube thật PENDING. NO-GO, chưa push hay triển khai.
+
+### Phase 3 — Governance about và frontend receipt
+
+Scope cũ của proposal about bị thay bằng proposal mới có đúng Capture
+revision, endpoint revisions và khóa idempotency ngắn xác định. Approval,
+Eligibility và Controlled Apply tạo cạnh
+`01a220f2-ba9b-7024-8b8c-ca8b0a54ebd7`. Replay Evidence đối chiếu đúng
+citation đã apply qua canonical Evidence owner.
+
+Frontend verifier kiểm tra HTTP 200, canonical URL, heading và ảnh đại diện
+theo projection cho từng owner trên TEST. Hai frontend receipts được lưu
+trong Outcome Completion cùng Capture. Revision 223 đọc lại hai lần
+`COMPLETE`, không có blocker, revision không đổi. Native attachment Easy
+MCP và YouTube nguồn thật vẫn PENDING. Fixture chỉ nằm trên TEST.

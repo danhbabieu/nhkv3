@@ -2183,6 +2183,28 @@ final class GovernedCaptureContinuationServiceTest extends TestCase
         self::assertSame([], $planned);
     }
 
+    public function test_continuation_uses_only_interpreted_delta_claims_for_the_exact_specimen(): void
+    {
+        $service = new GovernedCaptureContinuationService($this->createMock(GovernedLifecycle::class), static fn (): array => [], $this->policies(), static fn (): bool => true);
+        $plans = new \ReflectionMethod($service, 'plans');
+        $subject = UuidCodec::newV7();
+        $interpreter = new \NHK\Core\Application\Semantic\TextInputInterpreter();
+        $delta = 'Mẫu thử này có vỏ bằng gỗ, mặt số tráng men và kim màu đen.';
+
+        $planned = $plans->invoke($service, 'capture-specimen-delta', 'semantic', [
+            'content_intent' => ['intent' => 'KNOWLEDGE_DELTA'],
+            'subject_resolution' => ['resolved' => [['id' => $subject, 'type' => 'specimen']]],
+            'continuation_delta_text' => $delta,
+            'continuation_delta_interpretation' => $interpreter->interpret($delta),
+            'interpretation' => $interpreter->interpret('Mẫu thử này có mặt số màu đỏ. ' . $delta),
+        ]);
+
+        $planned = array_values(array_filter($planned, static fn (array $plan): bool => $plan['entity_type'] === 'knowledge'));
+        self::assertCount(1, $planned, (string) json_encode($planned, JSON_UNESCAPED_UNICODE));
+        self::assertSame($subject, $planned[0]['subject_id']);
+        self::assertSame($delta, $planned[0]['payload']['text']);
+    }
+
     public function test_explicit_no_new_fact_continuation_text_cannot_bypass_semantic_admission(): void
     {
         $service = new GovernedCaptureContinuationService($this->createMock(GovernedLifecycle::class), static fn (): array => [], $this->policies(), static fn (): bool => true);

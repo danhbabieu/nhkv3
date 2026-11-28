@@ -54,7 +54,10 @@ final class PublicEntityRoutes
         add_rewrite_rule('^(?!' . $reserved . ')([a-z0-9-]+)/([a-z0-9-]+)/([a-z0-9-]+)/?$', 'index.php?nhk_public_entity_type=variant&nhk_public_entity_a=$matches[1]&nhk_public_entity_b=$matches[2]&nhk_public_entity_c=$matches[3]', 'top');
         add_rewrite_rule('^(?!' . $reserved . ')([a-z0-9-]+)/([a-z0-9-]+)/?$', 'index.php?nhk_public_entity_type=model&nhk_public_entity_a=$matches[1]&nhk_public_entity_b=$matches[2]', 'top');
         $clockTypePrefix = PublicRouteResolver::routePrefixForProfile('clock_type');
-        if ($clockTypePrefix !== null) add_rewrite_rule('^' . preg_quote($clockTypePrefix, '#') . '([a-z0-9-]+)/?$', 'index.php?nhk_public_entity_type=classification&nhk_public_entity_a=' . self::profileDetailRouteKey('clock_type', '$matches[1]'), 'top');
+        if ($clockTypePrefix !== null) {
+            $slug = self::profileDetailRouteKey('clock_type', '$matches[1]');
+            add_rewrite_rule('^' . preg_quote($clockTypePrefix, '#') . '([a-z0-9-]+)/?$', 'index.php?name=' . $slug . '&nhk_public_entity_type=classification&nhk_public_entity_a=' . $slug, 'top');
+        }
         // Keep the native slug query attached to the root request. WP_Query
         // can therefore resolve a Post before NHK decides whether a Brand
         // route is actually claimable.
@@ -130,7 +133,11 @@ final class PublicEntityRoutes
             $page = max(1, (int) get_query_var('nhk_entity_page', 1)); $query = trim((string) get_query_var('nhk_entity_q')); $profile = trim((string) get_query_var('nhk_entity_profile'));
             $path = $profile !== '' ? $this->query->archivePathForProfile($profile) : $this->query->archivePath($type);
             $archiveQuery = self::archiveQueryForPresentation($profile, $query);
-            $archive = $profile !== '' ? $this->query->archiveProfile($profile, $page, 24, $archiveQuery) : $this->query->archive($type, $page, 24, $query);
+            if ($type === 'specimen' && $profile === '' && has_filter('nhk_v3_specimen_catalogue')) {
+                $archive = apply_filters('nhk_v3_specimen_catalogue', ['status' => 'unavailable', 'page' => $page], $page, 24, $_GET);
+            } else {
+                $archive = $profile !== '' ? $this->query->archiveProfile($profile, $page, 24, $archiveQuery) : $this->query->archive($type, $page, 24, $query);
+            }
             if ($profile !== '' && (string) ($archive['type'] ?? '') !== $type) { $this->set404(); return get_404_template(); }
             $GLOBALS['nhk_core_entity_context'] = ['mode' => 'archive', 'type' => $type, 'profile' => $profile, 'archive' => $archive, 'archive_url' => home_url($path ?? '/'), 'seo_projection' => $this->seo($path, 'Khám phá ' . ($profile !== '' ? $profile : $type) . ' — Đồng Hồ Nhà Kho', 'Khám phá ' . ($profile !== '' ? $profile : $type) . ' trong kho tri thức NHK.')];
         }

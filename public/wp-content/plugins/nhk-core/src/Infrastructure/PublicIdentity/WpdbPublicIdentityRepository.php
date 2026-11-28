@@ -62,6 +62,30 @@ final class WpdbPublicIdentityRepository implements PublicIdentityRepository, Ro
         return is_array($row) ? $this->hydrate($row) : null;
     }
 
+    /** @return array<string,array<string,mixed>> */
+    public function findCurrentByOwnerIds(string $ownerKind, string $routeType, array $ids): array
+    {
+        if ($ids === [] || !PublicIdentityMigration014::schemaReady($this->wpdb)) return [];
+        $result = [];
+        foreach (array_chunk(array_values(array_unique($ids)), 100) as $batch) {
+            $slots = implode(',', array_fill(0, count($batch), '%s'));
+            $rows = $this->wpdb->get_results($this->wpdb->prepare(
+                'SELECT * FROM ' . $this->currentTable() . " WHERE owner_kind=%s AND route_type=%s AND owner_uuid IN ($slots)",
+                $ownerKind, $routeType, ...array_map(UuidCodec::toBinary(...), $batch)
+            ), ARRAY_A);
+            if (!is_array($rows) || !empty($this->wpdb->last_error)) throw new \RuntimeException('PUBLIC_IDENTITY_BATCH_UNAVAILABLE');
+            foreach ($rows as $row) {
+                try { $record = $this->hydrate($row); }
+                catch (\RuntimeException $e) {
+                    if ($e->getMessage() !== 'PUBLIC_IDENTITY_PATH_UNRESOLVED') throw $e;
+                    continue;
+                }
+                $result[$record['owner_id']] = $record;
+            }
+        }
+        return $result;
+    }
+
     /** @return list<array<string,mixed>> */
     public function findCurrentByRootSlug(string $slug): array
     {

@@ -245,6 +245,15 @@ final class CaptureCurrentOutcomeReducer
     /** @param array<string,mixed> $diagnostics @param array<string,mixed> $phaseReceipts @return array<string,mixed> */
     public static function reconcileDiagnostics(array $diagnostics, array $phaseReceipts, ?CaptureRecord $capture = null, array $input = []): array
     {
+        $final = CapturePhaseReceiptReducer::latest((array) ($phaseReceipts['FINAL_READBACK'] ?? []));
+        if ($capture !== null && $capture->status === 'COMPLETE' && $capture->articleId === null
+            && ($capture->context['purpose'] ?? '') === 'MIXED'
+            && ($diagnostics['completion']['complete'] ?? false) === true
+            && ($diagnostics['completion']['blockers'] ?? null) === []
+            && ($final['result'] ?? '') === 'VERIFIED'
+            && ($final['revision'] ?? null) === $capture->revision - 1) {
+            return $diagnostics;
+        }
         $current = self::currentBlockers($diagnostics, $phaseReceipts, $capture, $input);
         $superseded = CapturePhaseReceiptReducer::supersededFailureCodes($phaseReceipts);
         $history = is_array($diagnostics['failure_history'] ?? null) ? array_values(array_filter($diagnostics['failure_history'], 'is_array')) : [];

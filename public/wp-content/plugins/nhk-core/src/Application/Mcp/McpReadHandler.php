@@ -54,6 +54,9 @@ final class McpReadHandler
         private ?RelationshipReadService $relationships = null,
         private ?ProposalDiscoveryService $proposalDiscovery = null,
         private ?PublicResearchSourceDisplayPolicy $sourceDisplayPolicy = null,
+        private $mixedPublicEntityReadback = null,
+        private $mixedDictionaryReadback = null,
+        private $mixedFrontendReadback = null,
     ) { $this->delivery ??= PublicMediaAssetDelivery::fromEnvironment($assets, $media); $this->sourceDisplayPolicy ??= new PublicResearchSourceDisplayPolicy(); }
 
     public function proposalDiscover(array $input): array
@@ -94,7 +97,11 @@ final class McpReadHandler
         $completion = is_array($diagnostics['completion'] ?? null) ? $diagnostics['completion'] : [];
         $completion = $this->reconcileCurrentCaptureCompletion($capture, $completion);
         $currentDecision = CaptureCurrentOutcomeReducer::currentDecision($capture);
-        $completion['blockers'] = $currentDecision['blockers'];
+        if (($context['purpose'] ?? '') === 'MIXED' && $capture->articleId === null) {
+            $completion = $this->reconcileMixedOwners($capture, $completion, $currentDecision['blockers']);
+        } else {
+            $completion['blockers'] = $currentDecision['blockers'];
+        }
         $preparation = is_array($diagnostics['content_preparation'] ?? null) ? $diagnostics['content_preparation'] : [];
         $review = null;
         if (strtoupper(trim((string) ($preparation['status'] ?? ''))) === 'REVIEW_REQUIRED') {
@@ -176,6 +183,10 @@ final class McpReadHandler
             'canonical_usage_readback' => $canonicalUsageReadback,
             'projection_state' => ['publication' => $diagnostics['publication'] ?? null, 'final_read_back' => $diagnostics['final_read_back'] ?? null],
             'frontend_public_state' => ['public' => $completion['public_state'] ?? null, 'frontend' => $completion['frontend_state'] ?? null],
+            'frontend_receipts' => array_values(array_filter(array_map(
+                static fn (array $child): ?array => $child['canonical_readback']['frontend_receipt'] ?? null,
+                $children,
+            ))),
             'video' => array_values(array_unique($videos, SORT_REGULAR)), 'media' => array_values($media),
             'media_bindings' => is_array($context['media_bindings'] ?? null) ? array_values(array_map(static fn (mixed $binding): array => is_array($binding) ? [
                 'target' => $binding['target'] ?? null, 'role' => $binding['role'] ?? null, 'selection_source' => $binding['selection_source'] ?? null, 'selection_policy' => $binding['selection_policy'] ?? null,
@@ -190,6 +201,136 @@ final class McpReadHandler
             'result_packet' => $this->resultPacket($capture, $completion, $diagnostics),
             'retry' => ['eligible' => $currentDecision['retry']['eligible'], 'reason' => $currentDecision['retry']['reason'], 'capture_id' => $capture->captureId],
         ];
+    }
+
+    public function mixedCompletionReadback(CaptureRecord $capture): array
+    {
+        if (($capture->context['purpose'] ?? '') !== 'MIXED' || $capture->articleId !== null) return [];
+        return $this->reconcileMixedOwners($capture, (array) ($capture->diagnostics['completion'] ?? []),
+            CaptureCurrentOutcomeReducer::currentDecision($capture)['blockers']);
+    }
+
+    /**
+     * Project exact current owners from a non-Article MIXED Capture. Receipt
+     * history provides locators; only canonical owner reads verify them.
+     */
+    private function reconcileMixedOwners(CaptureRecord $capture, array $completion, array $blockers): array
+    {
+        $plan = $capture->context['outcome_obligations'] ?? [];
+        if (($plan['capture_id'] ?? '') !== $capture->captureId
+            || ($plan['request_fingerprint'] ?? '') !== $capture->requestFingerprint) return $completion;
+
+        $children = (array) ($completion['children'] ?? []);
+        $required = (array) ($completion['required_owners'] ?? []);
+        foreach ((array) ($plan['owner_bindings'] ?? []) as $binding) {
+            $type = (string) ($binding['type'] ?? '');
+            $key = (string) ($binding['stable_key'] ?? '');
+            if (!$this->types->has($type) || $key === '') continue;
+            $owner = $this->authority->findByStableKey($type, $key);
+            $verified = $owner !== null && $owner->active()
+                && (!isset($binding['id']) || $binding['id'] === $owner->canonicalId);
+            $ownerId = $verified ? $owner->canonicalId : (string) ($binding['id'] ?? '');
+            $required[] = ['owner_type' => $type, 'owner_id' => $ownerId];
+            if (!$verified) continue;
+            $public = is_callable($this->mixedPublicEntityReadback) ? ($this->mixedPublicEntityReadback)($owner) : null;
+            $frontend = $public !== null && is_callable($this->mixedFrontendReadback)
+                ? ($this->mixedFrontendReadback)($owner, $public) : null;
+            $children[] = [
+                'owner_type' => $type, 'owner_id' => $ownerId, 'current_outcome' => true,
+                'public_eligible' => $public !== null,
+                'frontend_verified' => is_array($frontend),
+                'outcome_obligations' => $plan,
+                'canonical_readback' => ['canonical_id' => $ownerId, 'revision' => $owner->revision,
+                    'frontend_receipt' => is_array($frontend) ? $frontend + ['capture_id' => $capture->captureId, 'capture_revision' => $capture->revision] : null],
+            ];
+        }
+        foreach ((array) ($capture->context['authority_supplemental_plan']['graph_readback'] ?? []) as $receipt) {
+            $edge = $receipt['canonical_readback'] ?? [];
+            $id = (string) ($edge['edge_uuid'] ?? '');
+            if (!UuidCodec::isValid($id)) continue;
+            $required[] = ['owner_type' => 'relation', 'owner_id' => $id];
+            $current = $this->relationships?->get($id, 'graph')['relationship'] ?? [];
+            if ($current !== $edge || ($current['state'] ?? '') !== 'ACTIVE') continue;
+            $children[] = [
+                'owner_type' => 'relation', 'owner_id' => $id, 'current_outcome' => true,
+                'canonical_readback' => ['canonical_id' => $id, 'revision' => $current['revision']],
+                'relation_or_usage_state' => 'COMPLETE', 'owner_role' => 'semantic_dependency',
+            ];
+        }
+        // The signed binding holds the original target; the owner still has
+        // to confirm the active usage and its deliverable asset.
+        $assetIds = array_column($capture->assets, 'media_id');
+        foreach ((array) ($capture->context['media_binding_staging_acceptance']['bindings'] ?? []) as $binding) {
+            $mediaId = (string) ($binding['media_id'] ?? '');
+            if (!in_array($mediaId, $assetIds, true)) continue;
+            $required[] = ['owner_type' => 'media', 'owner_id' => $mediaId];
+            $target = $binding['target'] ?? [];
+            $media = $this->mediaGet($mediaId);
+            if (($media['assets'] ?? []) === []) continue;
+            foreach ($this->usages->listByEndpoint((string) ($target['type'] ?? ''), (string) ($target['id'] ?? '')) as $usage) {
+                if ($usage->mediaId !== $mediaId || $usage->activeSlot !== 'representative') continue;
+                $children[] = [
+                    'owner_type' => 'media', 'owner_id' => $mediaId, 'current_outcome' => true,
+                    'canonical_readback' => ['canonical_id' => $mediaId, 'usage_id' => $usage->usageId],
+                    'relation_or_usage_state' => 'COMPLETE', 'owner_role' => 'semantic_dependency',
+                ];
+                break;
+            }
+        }
+        $supplement = $capture->context['authority_supplemental_plan']['plan'] ?? [];
+        foreach (array_merge($supplement['relation_candidates'] ?? [], $supplement['relation_reuse'] ?? []) as $candidate) {
+            foreach ((array) ($candidate['evidence_revisions'] ?? []) as $id => $revision) {
+                $required[] = ['owner_type' => 'evidence', 'owner_id' => $id];
+                $citation = $this->evidence->findByCanonicalId($id);
+                if ($citation === null || !$citation->active || $citation->revision !== $revision) continue;
+                $required[] = ['owner_type' => 'knowledge', 'owner_id' => $citation->claimId];
+                $claim = $this->claims->findByCanonicalId($citation->claimId);
+                if ($claim === null || !$claim->active) continue;
+                $children[] = [
+                    'owner_type' => 'evidence', 'owner_id' => $id, 'current_outcome' => true,
+                    'canonical_readback' => ['canonical_id' => $id, 'revision' => $citation->revision],
+                    'owner_role' => 'semantic_dependency',
+                ];
+                $children[] = [
+                    'owner_type' => 'knowledge', 'owner_id' => $claim->canonicalId, 'current_outcome' => true,
+                    'canonical_readback' => ['canonical_id' => $claim->canonicalId],
+                    'owner_role' => 'semantic_dependency',
+                ];
+            }
+        }
+        $lexical = $capture->diagnostics['dictionary_owner_apply']['canonical_readback'] ?? [];
+        $senseId = (string) ($lexical['sense']['sense_id'] ?? '');
+        if (UuidCodec::isValid($senseId)) {
+            $required[] = ['owner_type' => 'dictionary', 'owner_id' => $senseId];
+            $term = (string) ($lexical['entry']['preferred_form'] ?? '');
+            $specimenIds = array_column(array_filter($required, static fn (array $owner): bool => $owner['owner_type'] === 'specimen'), 'owner_id');
+            $row = is_callable($this->mixedDictionaryReadback) ? ($this->mixedDictionaryReadback)($term, $senseId, $specimenIds) : null;
+            if (is_array($row)) {
+                $children[] = [
+                    'owner_type' => 'dictionary', 'owner_id' => $senseId, 'current_outcome' => true,
+                    'canonical_readback' => ['canonical_id' => $senseId, 'destination_id' => $row['destination_id']],
+                    'owner_role' => 'semantic_dependency',
+                ];
+            }
+        }
+        foreach ((array) ($plan['owner_types'] ?? []) as $type) {
+            if (!in_array($type, array_column($required, 'owner_type'), true)) {
+                $required[] = ['owner_type' => $type, 'owner_id' => ''];
+            }
+        }
+        $required = array_values(array_unique($required, SORT_REGULAR));
+        // Owner and surface blockers are recomputed from current evidence.
+        // Other blockers (including unresolved Governance) remain in force.
+        $blockers = array_values(array_diff($blockers, [
+            'REQUIRED_OWNER_READBACK_UNVERIFIED',
+            'PUBLIC_ELIGIBILITY_NOT_VERIFIED',
+            'FRONTEND_READBACK_NOT_VERIFIED',
+        ]));
+        return (new \NHK\Core\Application\Completion\CompletionCoordinator())->aggregateCapture(
+            $capture->captureId,
+            $children,
+            ['required_owners' => $required, 'blockers' => $blockers, 'outcome_obligations' => $plan],
+        );
     }
 
     /**

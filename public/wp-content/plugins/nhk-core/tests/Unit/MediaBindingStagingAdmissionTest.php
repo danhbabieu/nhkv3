@@ -25,6 +25,24 @@ final class MediaBindingStagingAdmissionTest extends TestCase
         self::assertTrue((new MediaBindingStagingAdmission($media, $authority))(false, $scope, $capture, $input, []));
     }
 
+    public function test_exact_uuid_request_admits_server_bound_stable_key_and_revision(): void
+    {
+        [$scope, $capture, $input] = $this->fixture('specimen');
+        $media = $this->createMock(MediaRepository::class);
+        $authority = $this->createMock(AuthorityRepository::class);
+        $media->method('findByCanonicalId')->willReturn(new Media($scope['media_ids'][0], 'nhk:media:fixture', 'Fixture image', 'ready'));
+        $authority->method('findByCanonicalId')->willReturn(new AuthorityEntity($scope['target']['id'], 'specimen', 'nhk:specimen:fixture', 'Fixture', 1, [], revision: 3));
+        $scope['bindings'][0]['target'] += ['stable_key' => 'nhk:specimen:fixture', 'revision' => 3];
+        $admission = new MediaBindingStagingAdmission($media, $authority);
+
+        self::assertTrue($admission(false, $scope, $capture, $input, []));
+        $input['media_bindings'][0]['target']['stable_key'] = 'nhk:specimen:wrong';
+        self::assertFalse($admission(false, $scope, $capture, $input, []));
+        unset($input['media_bindings'][0]['target']['stable_key']);
+        $scope['bindings'][0]['target']['revision'] = 2;
+        self::assertFalse($admission(false, $scope, $capture, $input, []));
+    }
+
     /** @dataProvider representativeAuthorityTypeProvider */
     public function test_registered_authority_representative_types_are_admitted_through_capture_scope(string $type): void
     {

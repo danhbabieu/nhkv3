@@ -116,7 +116,7 @@ final class KnowledgeWriterPreviewService
         $pack = $content['pack'] ?? null;
         if (!$pack instanceof EditorialContextPack) return $this->fail($base, 'unavailable', 'PREVIEW_ENRICHMENT_UNAVAILABLE');
         try {
-            $plan = $this->contextualize($this->journey->plan($pack), $primary);
+            $plan = $this->contextualize($this->journey->plan($pack), $primary, $facets);
             if (($plan->diagnostics['depth'] ?? null) !== $depth) return $this->fail($base, 'blocked', 'PREVIEW_DEPTH_MISMATCH');
             $base['depth']['effective'] = $depth;
             $draft = $this->composer->compose($plan);
@@ -284,21 +284,30 @@ final class KnowledgeWriterPreviewService
         return trim((string) (preg_replace('/[^\p{L}\p{N}]+/u', ' ', mb_strtolower($text)) ?? ''));
     }
 
-    private function contextualize(EditorialPlan $plan, array $primary): EditorialPlan
+    private function contextualize(EditorialPlan $plan, array $primary, array $facets): EditorialPlan
     {
         $sections = $plan->sections;
         foreach ($sections as &$section) {
             if (!is_array($section)) continue;
             if (!is_array($section['claims'] ?? null)) continue;
-            foreach ($section['claims'] as &$claim) {
+            foreach ($section['claims'] as $index => &$claim) {
                 if (!is_array($claim)) continue;
                 $origin = (string) ($claim['original_subject']['id'] ?? $claim['subject_id'] ?? '');
-                if ($origin === '' || $origin === (string) ($primary['id'] ?? '')) continue;
+                $exact = $origin !== '' && $origin === (string) ($primary['id'] ?? '')
+                    && empty($claim['graph_path']) && empty($claim['relation_path'])
+                    && ($claim['editorial_treatment'] ?? '') !== 'SUPPORTING_CONTEXT';
+                if ($exact) continue;
+                if (in_array($claim['facet'] ?? '', $facets, true)) {
+                    unset($section['claims'][$index]);
+                    continue;
+                }
+                if ($origin === '') continue;
                 $claim['editorial_treatment'] = 'SUPPORTING_CONTEXT';
                 $claim['semantic_context_only'] = true;
                 $claim['editorial_role'] = 'CONTEXT';
             }
             unset($claim);
+            $section['claims'] = array_values($section['claims']);
         }
         unset($section);
         return new EditorialPlan($plan->status, $plan->profile, $plan->primarySubject, $plan->topic, $sections, $plan->inputContext, $plan->visualSupport, $plan->blockers, $plan->diagnostics);

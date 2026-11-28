@@ -444,7 +444,7 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
                 $definition = array_key_exists('definition', $sensePatch) ? trim((string) $sensePatch['definition']) : $sense->definition;
                 if ($label === '') throw new \InvalidArgumentException('DICTIONARY_SENSE_PREFERRED_LABEL_REQUIRED');
                 $senseContext = array_key_exists('context', $sensePatch) ? (array) $sensePatch['context'] : $sense->context;
-                $updated = $this->database->query($this->database->prepare("UPDATE {$this->conceptsTable()} SET preferred_label=%s,definition=%s,context_json=%s,revision=revision+1,updated_at=%s WHERE concept_uuid=%s AND revision=%d", $label, $definition, $this->json($senseContext), gmdate('Y-m-d H:i:s.u'), UuidCodec::toBinary($sense->conceptId), $sense->revision));
+                $updated = $this->database->query($this->database->prepare("UPDATE {$this->conceptsTable()} SET preferred_label=%s,definition_text=%s,context_json=%s,revision=revision+1,updated_at=%s WHERE concept_uuid=%s AND revision=%d", $label, $definition, $this->json($senseContext), gmdate('Y-m-d H:i:s.u'), UuidCodec::toBinary($sense->conceptId), $sense->revision));
                 if ($updated !== 1) throw new \RuntimeException('DICTIONARY_SENSE_REVISION_CONFLICT');
             }
             $read = $this->curatorRead($entryId);

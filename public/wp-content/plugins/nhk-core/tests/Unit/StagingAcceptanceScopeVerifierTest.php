@@ -159,6 +159,36 @@ final class StagingAcceptanceScopeVerifierTest extends TestCase
         self::assertTrue($verifier->verifyBindingRequest($packet, $this->bindingRequest($capture, $input, $packet)));
     }
 
+    public function test_representative_scope_verifies_uuid_against_current_canonical_revision(): void
+    {
+        [$capture, $input, $assets] = $this->fixture();
+        $target = $input['media_bindings'][0]['target'];
+        $entity = new \NHK\Core\Domain\Authority\AuthorityEntity(
+            $target['id'], $target['type'], 'nhk:classification:clock-type', 'Fixture target', 1, [], revision: 3,
+        );
+        $authority = $this->createMock(AuthorityRepository::class);
+        $authority->method('findByCanonicalId')->with($entity->canonicalId)->willReturn($entity);
+        $types = new EntityTypeRegistry();
+        \NHK\Core\Domain\Authority\CanonicalEntityTypeCatalog::registerInto($types);
+        $endpoints = new EndpointTypeRegistry();
+        $endpoints->register($entity->entityType, new \NHK\Core\Infrastructure\Graph\AuthorityEndpointResolver($types, $authority));
+        $normalizer = new MediaTargetNormalizer($endpoints, $types, $authority);
+        $verifier = new StagingAcceptanceScopeVerifier(
+            static fn (): string => 'staging',
+            'test-secret',
+            static fn (): bool => true,
+            can: static fn (): bool => true,
+            targetNormalizer: $normalizer,
+        );
+        $packet = $verifier->issueForCapture($capture, $input, $assets);
+        $request = $this->bindingRequest($capture, $input, $packet);
+
+        self::assertSame(3, $packet['bindings'][0]['target']['revision']);
+        self::assertTrue($verifier->verifyBindingRequest($packet, $request));
+        $request['target']['revision'] = 2;
+        self::assertFalse($verifier->verifyBindingRequest($packet, $request));
+    }
+
     public function test_capture_owned_article_media_replace_gets_exact_wp_post_scope(): void
     {
         $capture = new CaptureRecord(UuidCodec::newV7(), 'article-media-capture', hash('sha256', 'article-media-capture'), 'MEDIA_RECONCILED', 'IN_PROGRESS', 617, null, [], ['purpose' => 'EDITORIAL', 'content_intent' => ['intent' => 'IMAGE_ARTICLE']], [], [], 7);

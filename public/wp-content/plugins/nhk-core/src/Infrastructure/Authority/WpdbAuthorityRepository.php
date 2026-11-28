@@ -13,6 +13,24 @@ final class WpdbAuthorityRepository implements AuthorityRepository, AuthorityCan
  private function table():string{global $wpdb;return $wpdb->prefix.'nhk_entities';}
  private function row(?array $r):?AuthorityEntity{if(!$r)return null;try{return $this->hydrator->hydrate($r);}catch(MalformedAuthorityRow $error){if(is_callable($this->rowErrorSink))($this->rowErrorSink)($error->reasonCode,$error->stableKey,$r);return null;}}
  public function findByCanonicalId(string $id):?AuthorityEntity{global $wpdb;$r=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.$this->table().' WHERE canonical_uuid=%s',UuidCodec::toBinary($id)),ARRAY_A);return $this->row($r);}
+ /** @return array<string,AuthorityEntity> */
+ public function findManyByCanonicalId(array $ids):array
+ {
+  global $wpdb;
+  $items = [];
+  foreach (array_chunk(array_values(array_unique($ids)), 100) as $batch) {
+   $slots = implode(',', array_fill(0, count($batch), '%s'));
+   $uuids = array_map(UuidCodec::toBinary(...), $batch);
+   $rows = $wpdb->get_results($wpdb->prepare('SELECT * FROM '.$this->table()." WHERE canonical_uuid IN ({$slots})", ...$uuids), ARRAY_A);
+   if (!is_array($rows) || $wpdb->last_error !== '') throw new \RuntimeException('AUTHORITY_BATCH_UNAVAILABLE');
+   foreach ($rows as $row) {
+    $entity = $this->row($row);
+    if ($entity === null) throw new \RuntimeException('AUTHORITY_BATCH_HYDRATION_LOSS');
+    $items[$entity->canonicalId] = $entity;
+   }
+  }
+  return $items;
+ }
  public function findByStableKey(string $type,string $key):?AuthorityEntity{global $wpdb;return $this->row($wpdb->get_row($wpdb->prepare('SELECT * FROM '.$this->table().' WHERE entity_type=%s AND stable_key=%s',$type,$key),ARRAY_A));}
  public function create(AuthorityEntity $e):AuthorityEntity{
   global $wpdb;

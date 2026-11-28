@@ -46,10 +46,46 @@ final class EntityMediaProjection
         return $candidate;
     }
 
-    /** @return array<string,mixed>|null */
-    private function item(MediaUsage $usage): ?array
+    /** @return array<string,array{representative:?array}> */
+    public function representativesForSpecimens(array $ids): array
     {
-        $media = $this->media->findByCanonicalId($usage->mediaId);
+        if (!is_callable([$this->usages, 'listRepresentativesByEndpointKeys'])
+            || !is_callable([$this->media, 'findManyByCanonicalId'])
+            || !is_callable([$this->assets, 'listByMediaIds'])) {
+            $result = [];
+            foreach ($ids as $id) $result[$id] = ['representative' => $this->representativeForEntity('specimen', $id)];
+            return $result;
+        }
+        $usages = array_filter(
+            $this->usages->listRepresentativesByEndpointKeys('specimen', $ids),
+            static fn (MediaUsage $usage): bool => $usage->activeSlot === null || $usage->activeSlot === 'representative',
+        );
+        $mediaIds = array_map(static fn (MediaUsage $usage): string => $usage->mediaId, $usages);
+        $media = $this->media->findManyByCanonicalId($mediaIds);
+        $assets = $this->assets->listByMediaIds(array_keys($media));
+        $attachments = [];
+        foreach ($assets as $ownerAssets) foreach ($ownerAssets as $asset) {
+            $attachment = (int) ($asset->metadata['wordpress_attachment_id'] ?? 0);
+            if ($attachment > 0) $attachments[] = $attachment;
+        }
+        if ($attachments !== [] && function_exists('_prime_post_caches')) _prime_post_caches(array_unique($attachments), false, true);
+
+        $result = [];
+        foreach ($usages as $usage) {
+            if (!isset($media[$usage->mediaId])) continue;
+            $item = $this->item($usage, $media[$usage->mediaId], $assets[$usage->mediaId] ?? []);
+            $previous = $result[$usage->endpointKey]['representative'] ?? null;
+            if ($item !== null && ($previous === null || [$item['sort_order'], $item['stable_key']] < [$previous['sort_order'], $previous['stable_key']])) {
+                $result[$usage->endpointKey] = ['representative' => $item];
+            }
+        }
+        return $result;
+    }
+
+    /** @return array<string,mixed>|null */
+    private function item(MediaUsage $usage, ?Media $media = null, ?array $assets = null): ?array
+    {
+        $media ??= $this->media->findByCanonicalId($usage->mediaId);
         if (!$media instanceof Media || !$media->active || $media->readiness !== 'ready' || $media->isSystemPlaceholder()) return null;
         if ($usage->endpointType === 'wp_post' && in_array($usage->role, [MediaUsageRoleRegistry::FEATURED_PRIMARY, MediaUsageRoleRegistry::INLINE_PRIMARY, MediaUsageRoleRegistry::INLINE_SUPPORTING], true) && strtoupper(trim($usage->selectionSource)) === 'SYSTEM_AUTO') {
             $postId = (int) preg_replace('/^.*:/', '', $usage->endpointKey);
@@ -64,7 +100,7 @@ final class EntityMediaProjection
         // MediaUsage is the canonical, governed consumer binding. Projection
         // must not re-run SYSTEM_AUTO suitability and silently hide an
         // explicit USER_EXPLICIT/PINNED binding from public read models.
-        $asset = (new PublicMediaAssetSelector())->canonical($this->assets->listByMediaId($media->canonicalId));
+        $asset = (new PublicMediaAssetSelector())->canonical($assets ?? $this->assets->listByMediaId($media->canonicalId));
         if (!$asset instanceof MediaAsset) return null;
         $filename = is_string($asset->metadata['canonical_filename'] ?? null) && trim((string) $asset->metadata['canonical_filename']) !== '' ? (string) $asset->metadata['canonical_filename'] : basename(str_replace('\\', '/', $asset->storageKey));
         if ($filename === '') return null;

@@ -67,8 +67,9 @@ final class CaptureVideoRecoveryIntegrationTest extends TestCase
         $first = $fixture->transport(['owner_persisted_then_crash' => true])->dispatch($this->request($fixture));
         self::assertSame(1, $fixture->countVideos());
         self::assertNotSame('COMPLETE', $fixture->readCapture()->status);
-        $second = $fixture->transport()->dispatch($this->request($fixture));
-        self::assertSame('COMPLETE', $fixture->readCapture()->status);
+        $second = $this->continueAfterConfirmedSubject($fixture);
+        $capture = $fixture->readCapture();
+        self::assertSame('COMPLETE', $capture->status, (string) wp_json_encode(array_intersect_key($capture->diagnostics, array_flip(['failure', 'failure_history', 'completion']))));
         self::assertSame(1, $fixture->countVideos());
         self::assertSame($fixture->captureId, $second['body']['result']['structuredContent']['capture']['capture_id'] ?? null);
     }
@@ -79,9 +80,9 @@ final class CaptureVideoRecoveryIntegrationTest extends TestCase
         self::assertNotNull($fixture);
         $fixture->transport(['partial_receipt_then_crash' => true])->dispatch($this->request($fixture));
         $first = $fixture->readCapture();
-        $fixture->transport()->dispatch($this->request($fixture));
+        $this->continueAfterConfirmedSubject($fixture);
         $second = $fixture->readCapture();
-        self::assertSame('COMPLETE', $second->status);
+        self::assertSame('COMPLETE', $second->status, (string) wp_json_encode(array_intersect_key($second->diagnostics, array_flip(['failure', 'failure_history', 'completion']))));
         self::assertGreaterThan($first->revision, $second->revision);
         self::assertSame(1, $fixture->countVideos());
         self::assertNotEmpty($second->phaseReceipts['SEMANTICS_RECONCILED']['attempts'] ?? []);
@@ -121,8 +122,9 @@ final class CaptureVideoRecoveryIntegrationTest extends TestCase
         self::assertNotNull($fixture);
         $fixture->transport(['before_owner_commit' => true])->dispatch($this->request($fixture));
         self::assertSame(0, $fixture->countVideos());
-        $fixture->transport()->dispatch($this->request($fixture));
-        self::assertSame('COMPLETE', $fixture->readCapture()->status);
+        $this->continueAfterConfirmedSubject($fixture);
+        $capture = $fixture->readCapture();
+        self::assertSame('COMPLETE', $capture->status, (string) wp_json_encode(array_intersect_key($capture->diagnostics, array_flip(['failure', 'failure_history', 'completion']))));
         self::assertSame(1, $fixture->countVideos());
     }
 
@@ -145,8 +147,23 @@ final class CaptureVideoRecoveryIntegrationTest extends TestCase
         ));
         self::assertFalse($duplicate, 'DB unique external identity must reject the duplicate insert.');
         $fixture->transport()->dispatch($this->request($fixture));
-        self::assertSame('COMPLETE', $fixture->readCapture()->status);
+        $capture = $fixture->readCapture();
+        self::assertSame('COMPLETE', $capture->status, (string) wp_json_encode(array_intersect_key($capture->diagnostics, array_flip(['failure', 'failure_history', 'completion']))));
         self::assertSame(1, $fixture->countVideos());
+    }
+
+    private function continueAfterConfirmedSubject(DbRecoveryFixtureFactory $fixture): array
+    {
+        $before = $fixture->readCapture();
+        $request = $this->request($fixture);
+        $unchanged = $fixture->transport()->dispatch($request);
+        self::assertSame('CAPTURE_RETRY_NOT_ALLOWED', $unchanged['body']['result']['structuredContent']['retry']['code'] ?? null);
+        self::assertSame($before->revision, $fixture->readCapture()->revision);
+        $request['params']['arguments']['subject_reconciliation'] = [
+            'confirmed' => true,
+            'candidate_uuid' => $fixture->subjectId,
+        ];
+        return $fixture->transport()->dispatch($request);
     }
 
     private function request(DbRecoveryFixtureFactory $fixture): array

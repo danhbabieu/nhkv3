@@ -168,13 +168,32 @@ final class RelationshipReadService
         if ($sourceState['revision'] === null || $targetState['revision'] === null) return $this->blocked($base, 'REVISION_UNAVAILABLE');
         $base['revision_state'] = ['status' => 'PASS', 'source_revision' => $sourceState['revision'], 'target_revision' => $targetState['revision'], 'expected_revision' => $input['expected_revision'] ?? null];
         $base['dependency_state'] = ['status' => 'PASS', 'closure' => [['type' => $source->endpoint_type, 'id' => $source->endpoint_key, 'revision' => $sourceState['revision']], ['type' => $target->endpoint_type, 'id' => $target->endpoint_key, 'revision' => $targetState['revision']]]];
+        $contextBinding = [];
+        if (in_array($predicateKey, ['specimen_of', 'lists_specimen'], true) && in_array($operation, ['ADD', 'REPLACE'], true)) {
+            $contextBinding = [
+                'scope_code' => trim((string) ($input['scope_code'] ?? '')),
+                'provenance' => trim((string) ($input['provenance'] ?? '')),
+                'evidence_refs' => (array) ($input['evidence_refs'] ?? []),
+                'source_revision' => $sourceState['revision'],
+                'target_revision' => $targetState['revision'],
+            ];
+            $errors = SpecimenProductRelationPolicy::validate($contextBinding + [
+                'predicate' => $predicateKey,
+                'source_type' => $source->endpoint_type,
+                'source_uuid' => $source->endpoint_key,
+                'target_type' => $target->endpoint_type,
+                'target_uuid' => $target->endpoint_key,
+            ], $this->predicates);
+            if ($errors !== []) return $this->blocked($base, $errors[0]);
+            $base['scope_state']['scope_code'] = $contextBinding['scope_code'];
+        }
         $base['planned_transition'] = $this->plan($operation, $current, $source, $predicateKey, $target, $legacyPreview);
         $base['preview_fingerprint'] = hash('sha256', self::json([
             'operation' => $operation, 'source' => $base['normalized_source'], 'predicate' => $predicateKey,
             'target' => $base['normalized_target'], 'current_relation_id' => $requestedRelation,
             'expected_edge_revision' => $input['expected_edge_revision'] ?? $input['expected_revision'] ?? null,
             'planned_transition' => $base['planned_transition'], 'registry_hash' => $this->registry()['registry_hash'],
-        ]));
+        ] + $contextBinding));
         $suppliedPreview = trim((string) ($input['preview_fingerprint'] ?? ''));
         if ($suppliedPreview !== '' && !hash_equals($base['preview_fingerprint'], $suppliedPreview)) return $this->blocked($base, 'PREVIEW_FINGERPRINT_MISMATCH');
         $base['safe_to_apply'] = true;

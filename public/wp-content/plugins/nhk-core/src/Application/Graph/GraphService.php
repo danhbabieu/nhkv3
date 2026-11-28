@@ -31,6 +31,28 @@ final class GraphService implements GraphReader {
         $edge=$this->repository->createEdge($sourceNode,$definition,$targetNode); $this->audit->record('RelationCreated',$edge); return $edge;
     }
     public function findOutgoing(NodeReference $source, ?string $predicate=null, int $after=0, int $limit=50, bool $includeRetired=false, ?string $targetType=null): array { $ref=$this->endpoints->assertExists($source); $node=$this->repository->findNode($ref); return $node ? $this->repository->outgoing($node,$predicate,max(0,$after),min(200,max(1,$limit)),$includeRetired,$targetType) : ['items'=>[],'next_cursor'=>null]; }
+    /** @return array<string,list<NodeReference>> */
+    public function outgoingTargetsForKeys(string $sourceType, array $keys, string $predicate): array
+    {
+        $this->predicates->get($predicate);
+        if (count($keys) > 100) throw new \InvalidArgumentException('GRAPH_BATCH_TOO_LARGE');
+        if (is_callable([$this->repository, 'outgoingTargetsForKeys'])) {
+            return $this->repository->outgoingTargetsForKeys($sourceType, $keys, $predicate);
+        }
+
+        $result = [];
+        foreach ($keys as $key) {
+            $cursor = 0;
+            do {
+                $page = $this->findOutgoing(new NodeReference($sourceType, $key), $predicate, $cursor, 200);
+                foreach ($page['items'] as $edge) $result[$key][] = $edge->target->reference;
+                $cursor = $page['next_cursor'];
+            } while ($cursor !== null);
+            $result[$key] ??= [];
+        }
+        return $result;
+    }
+
     public function findIncoming(NodeReference $target, ?string $predicate=null, int $after=0, int $limit=50, bool $includeRetired=false, ?string $sourceType=null): array { $ref=$this->endpoints->assertExists($target); $node=$this->repository->findNode($ref); return $node ? $this->repository->incoming($node,$predicate,max(0,$after),min(200,max(1,$limit)),$includeRetired,$sourceType) : ['items'=>[],'next_cursor'=>null]; }
     public function findEdge(NodeReference $source,string $predicate,NodeReference $target): ?GraphEdge { $this->predicates->get($predicate); return $this->repository->findEdge($this->endpoints->assertExists($source),$predicate,$this->endpoints->assertExists($target)); }
     public function findByUuid(string $uuid): ?GraphEdge { return $this->repository->findByUuid($uuid); }

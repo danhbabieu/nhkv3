@@ -81,7 +81,7 @@ final class SemanticRelationFixtureIntegrationTest extends TestCase
         $this->owned[] = $component->canonicalId;
 
         $source = $this->runGoverned($governance, $apply, 'source', ['stable_key' => $this->prefix . '-source', 'title' => 'Synthetic governed source', 'source_type' => 'catalog', 'locator' => 'https://example.test/synthetic-source', 'metadata' => ['visibility' => 'PUBLIC']]);
-        $claim = $this->runGoverned($governance, $apply, 'knowledge', ['stable_key' => $this->prefix . '-claim', 'text' => 'Synthetic governed claim.', 'claim_type' => 'fact', 'provenance' => ['metadata' => ['knowledge_status' => 'APPROVED']]]);
+        $claim = $this->runGoverned($governance, $apply, 'knowledge', ['stable_key' => $this->prefix . '-claim', 'text' => 'Synthetic governed claim.', 'claim_type' => 'fact', 'provenance' => ['metadata' => ['knowledge_status' => 'APPROVED', 'subject_id' => $component->canonicalId, 'facet' => 'identity', 'scope' => 'component']]]);
         $evidence = $this->runGoverned($governance, $apply, 'evidence', ['claim_id' => $claim['canonical_id'], 'source_id' => $source['canonical_id'], 'excerpt' => 'Synthetic governed evidence.', 'relation' => 'supports', 'locator' => 'https://example.test/synthetic-source#evidence', 'metadata' => ['visibility' => 'PUBLIC']]);
 
         $authorityRepo = new WpdbAuthorityRepository($wpdb);

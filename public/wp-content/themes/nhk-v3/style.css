@@ -54,3 +54,40 @@ Version: 1.3.5
 @media(max-width:30rem){.hero-gateways{grid-template-columns:1fr}.hero-gateways .hero-entry-card{min-height:64px}}
 @media(min-width:24.376rem){.footer-inner nav.footer-groups{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:24.375rem){.footer-inner nav.footer-groups{grid-template-columns:1fr}}
+
+.specimen-collection form fieldset {
+    border: 1px solid var(--nhk-border);
+    margin: 0 0 var(--nhk-space-1);
+    min-inline-size: 0;
+}
+
+.specimen-collection fieldset label {
+    display: inline-block;
+    margin-inline-end: var(--nhk-space-2);
+}
+
+.specimen-collection-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--nhk-space-2);
+    margin-block: var(--nhk-space-2);
+}
+
+.specimen-collection-grid img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: contain;
+}
+
+@media (min-width: 48rem) {
+    .specimen-collection-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (min-width: 64rem) {
+    .specimen-collection-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (min-width: 80rem) {
+    .specimen-collection-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}

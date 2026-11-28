@@ -292,7 +292,7 @@ final class EditorialCaptureContinuationService
             if ($resumeChildren !== []) $input['governance'] = ['resume_children' => $resumeChildren] + (is_array($input['governance'] ?? null) ? $input['governance'] : []);
             if ($assetFollowup) {
                 if (!is_callable($this->assetIngest)) throw new \RuntimeException('CAPTURE_ASSET_FOLLOWUP_INGEST_UNAVAILABLE');
-                $manifest = ($this->assetIngest)(['capture_id' => $captureId, 'idempotency_key' => $key . ':assets', 'metadata' => is_array($input['metadata'] ?? null) ? $input['metadata'] : [], 'files' => $input['files'] ?? [], 'media_ids' => $input['media_ids'] ?? [], 'items' => is_array($input['items'] ?? null) ? $input['items'] : []]);
+                $manifest = ($this->assetIngest)(['capture_id' => $captureId, 'idempotency_key' => $key . ':assets', 'metadata' => is_array($input['metadata'] ?? null) ? $input['metadata'] : [], 'files' => $input['files'] ?? [], 'media_ids' => $input['media_ids'] ?? [], 'items' => is_array($input['items'] ?? null) ? $input['items'] : [], '_nhk_native_multipart' => ($input['_nhk_native_multipart'] ?? false) === true]);
                 $items = array_values(array_filter((array) ($manifest['items'] ?? []), 'is_array'));
                 if ($items === []) throw new \RuntimeException('CAPTURE_ASSET_FOLLOWUP_READBACK_UNAVAILABLE');
                 $input['asset_followup_items'] = $items;

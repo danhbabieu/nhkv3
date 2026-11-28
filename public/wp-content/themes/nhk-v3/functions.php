@@ -748,7 +748,13 @@ function nhk_v3_robots(array $robots): array
         }
     }
     $sharedSeo = nhk_v3_context_seo_projection();
+    $entityContext = $GLOBALS['nhk_core_entity_context'] ?? [];
+    $isSpecimenCollection = is_front_page() || (($entityContext['type'] ?? null) === 'specimen' && isset($entityContext['archive']));
+    $hasSpecimenFilters = !empty($_GET['clock_type']) || !empty($_GET['brand'])
+        || !empty($_GET['nhk_entity_q']) || (($_GET['order'] ?? '') === 'updated')
+        || (is_scalar($_GET['nhk_specimens'] ?? null) && (int) $_GET['nhk_specimens'] > 1);
     $mustNoindex = is_404() || is_search() || $isPaginated || (($sharedSeo['indexable'] ?? true) === false);
+    $mustNoindex = $mustNoindex || ($isSpecimenCollection && $hasSpecimenFilters);
     $canonical = $sharedSeo['canonical_url'] ?? $sharedSeo['canonical'] ?? (function_exists('wp_get_canonical_url') ? wp_get_canonical_url() : home_url('/'));
     $decision = (new \NHK\Core\Application\Seo\SeoIndexabilityPolicy())->evaluate([
         'readiness' => $mustNoindex ? 'BLOCKED' : 'READY',

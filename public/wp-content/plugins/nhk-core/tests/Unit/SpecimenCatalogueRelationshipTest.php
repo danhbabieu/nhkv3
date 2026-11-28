@@ -97,6 +97,135 @@ final class SpecimenCatalogueRelationshipTest extends TestCase
         self::assertStringNotContainsString($product->canonicalId, (string) json_encode([$specimenItem, $productItem]));
     }
 
+    public function test_clock_type_filters_use_canonical_ids_without_requiring_a_model(): void
+    {
+        $repository = new InMemoryAuthorityRepository();
+        $types = new EntityTypeRegistry();
+        CanonicalEntityTypeCatalog::registerInto($types);
+        $authority = new AuthorityService($repository, $types);
+        $wall = $authority->create('classification', 'wall', 'Treo tường', ['family' => 'clock_type']);
+        $table = $authority->create('classification', 'table', 'Để bàn', ['family' => 'clock_type']);
+        $cuckoo = $authority->create('classification', 'cuckoo', 'Đồng hồ chim cúc cu', ['family' => 'clock_type']);
+        $anniversary = $authority->create('classification', 'anniversary', 'Đồng hồ 400 ngày', ['family' => 'clock_type']);
+        $perpetual = $authority->create('classification', 'perpetual', 'Đồng hồ vĩnh cửu', ['family' => 'clock_type']);
+        $first = $authority->create('specimen', 'object-a', 'Object A');
+        $second = $authority->create('specimen', 'object-b', 'Object B');
+        $brand = $authority->create('brand', 'brand', 'Brand');
+        $model = $authority->create('model', 'model', 'Model', ['brand_uuid' => $brand->canonicalId]);
+        $graph = $this->graph([$wall->canonicalId, $table->canonicalId, $first->canonicalId, $second->canonicalId, $brand->canonicalId, $model->canonicalId, $cuckoo->canonicalId, $anniversary->canonicalId, $perpetual->canonicalId]);
+        $graph->create(new NodeReference('specimen', $second->canonicalId), 'specimen_of', new NodeReference('model', $model->canonicalId));
+        $graph->create(new NodeReference('model', $model->canonicalId), 'model_of', new NodeReference('brand', $brand->canonicalId));
+        foreach ([[$first, $wall], [$first, $table], [$first, $cuckoo], [$second, $table], [$second, $anniversary], [$second, $perpetual]] as [$specimen, $classification]) {
+            $graph->create(new NodeReference('specimen', $specimen->canonicalId), 'classified_as', new NodeReference('classification', $classification->canonicalId));
+        }
+        $query = new SpecimenCatalogueQuery($repository, $types, $graph, new PublicRouteResolver($repository, $types));
+        $page = $query->archive('specimen', 1, 1, ['clock_type' => [$wall->canonicalId, $table->canonicalId]]);
+        self::assertSame(2, $page['total']);
+        $tablePath = array_search('Để bàn', $page['facets']['clock_type'], true);
+        self::assertIsString($tablePath);
+        self::assertSame(2, $page['facet_counts']['clock_type'][$tablePath] ?? null);
+        $filtered = $query->archive('specimen', filters: ['brand' => $brand->canonicalId, 'clock_type' => $wall->canonicalId]);
+        self::assertSame(1, $filtered['facet_counts']['clock_type'][$tablePath] ?? null);
+
+        foreach ([[$cuckoo, 'Object A'], [$anniversary, 'Object B'], [$perpetual, 'Object B']] as [$classification, $name]) {
+            self::assertSame($name, $query->archive('specimen', filters: ['clock_type' => $classification->canonicalId])['items'][0]['name']);
+        }
+        self::assertCount(1, $page['items']);
+        self::assertSame('Object A', $query->archive('specimen', filters: ['clock_type' => $wall->canonicalId])['items'][0]['name']);
+        self::assertSame('Object B', $query->archive('specimen', filters: ['clock_type' => $table->canonicalId, 'brand' => $brand->canonicalId])['items'][0]['name']);
+        self::assertSame(0, $query->archive('specimen', filters: ['clock_type' => $wall->canonicalId, 'brand' => $brand->canonicalId])['total']);
+        self::assertSame(0, $query->archive('specimen', filters: ['clock_type' => 'Treo tường'])['total']);
+        self::assertSame('unavailable', $query->archive('specimen', filters: ['origin' => 'France'])['status']);
+    }
+
+    public function test_catalogue_pages_beyond_fifty_and_preserves_specimen_url_after_sale(): void
+    {
+        $repository = new InMemoryAuthorityRepository();
+        $types = new EntityTypeRegistry();
+        CanonicalEntityTypeCatalog::registerInto($types);
+        $authority = new AuthorityService($repository, $types);
+        $keys = [];
+        for ($number = 1; $number <= 51; $number++) {
+            $specimen = new \NHK\Core\Domain\Authority\AuthorityEntity(
+                UuidCodec::newV7(), 'specimen', 'object-' . $number, 'Object ' . $number, 1, [],
+                createdAt: gmdate('c', $number),
+            );
+            $repository->create($specimen);
+            $keys[] = $specimen->canonicalId;
+        }
+        $offer = $authority->create('product', 'listing', 'Listing', ['offer_state' => 'listed']);
+        $graph = $this->graph([...$keys, $offer->canonicalId]);
+        $graph->create(new NodeReference('product', $offer->canonicalId), 'lists_specimen', new NodeReference('specimen', $keys[0]));
+        $reads = 0;
+        $query = new SpecimenCatalogueQuery($repository, $types, $graph, new PublicRouteResolver($repository, $types),
+            media: static function () use (&$reads): array {
+                $reads++;
+                return [];
+            },
+        );
+        $first = $query->archive('specimen', 1, 12);
+        self::assertSame(51, $first['total']);
+        self::assertSame('Object 51', $first['items'][0]['name']);
+        self::assertSame(12, $reads);
+        self::assertSame('Object 1', $query->archive('specimen', 2, 50)['items'][0]['name']);
+
+        $before = $query->detail('specimen', 'object-1');
+        $repository->update(new \NHK\Core\Domain\Authority\AuthorityEntity(
+            $offer->canonicalId, 'product', 'listing', 'Listing', 1, ['offer_state' => 'sold'],
+        ), $offer->revision);
+        $after = $query->detail('specimen', 'object-1');
+        self::assertSame($before['url'], $after['url']);
+        self::assertSame('sold', $after['products'][0]['state']);
+        self::assertTrue($after['products'][0]['historical']);
+    }
+
+    public function test_catalogue_route_reads_are_reused_only_inside_one_read_scope(): void
+    {
+        $types = new EntityTypeRegistry();
+        CanonicalEntityTypeCatalog::registerInto($types);
+        $brand = new \NHK\Core\Domain\Authority\AuthorityEntity(UuidCodec::newV7(), 'brand', 'brand', 'Brand', 1, []);
+        $repository = $this->createMock(\NHK\Core\Contracts\Authority\AuthorityRepository::class);
+        $repository->expects(self::exactly(2))->method('listByType')->willReturnCallback(
+            static fn (string $type): array => $type === 'brand' ? [$brand] : [],
+        );
+        $identities = $this->createMock(\NHK\Core\Contracts\PublicIdentity\PublicIdentityRepository::class);
+        $identities->expects(self::exactly(2))->method('findCurrentByOwner')->willReturn(null);
+        $routes = new PublicRouteResolver($repository, $types, publicIdentities: $identities);
+
+        for ($request = 0; $request < 2; ++$request) {
+            $routes->withReadMemo(static function () use ($routes, $brand): void {
+                self::assertSame($brand, $routes->resolve('brand', ['brand']));
+                self::assertSame($brand, $routes->resolve('brand', ['brand']));
+            });
+        }
+    }
+
+    public function test_specimen_card_media_is_fetched_in_one_batch_for_the_selected_page(): void
+    {
+        $repository = new InMemoryAuthorityRepository();
+        $types = new EntityTypeRegistry();
+        CanonicalEntityTypeCatalog::registerInto($types);
+        $authority = new AuthorityService($repository, $types);
+        $first = $authority->create('specimen', 'batch-one', 'Batch one');
+        $second = $authority->create('specimen', 'batch-two', 'Batch two');
+        $graph = $this->graph([$first->canonicalId, $second->canonicalId]);
+        $calls = [];
+        $query = new SpecimenCatalogueQuery(
+            $repository, $types, $graph, new PublicRouteResolver($repository, $types),
+            media: static fn () => throw new \LogicException('Unexpected per-card media lookup'),
+            specimenMediaBatch: static function (array $ids) use (&$calls): array {
+                $calls[] = $ids;
+                return [];
+            },
+        );
+        $result = $query->archive('specimen', 1, 1);
+        self::assertCount(1, $result['items']);
+        self::assertSame(2, $result['total']);
+        self::assertCount(1, $calls);
+        self::assertCount(1, $calls[0]);
+        self::assertNull($result['items'][0]['media']['representative']);
+    }
+
     public function test_active_listing_conflict_is_read_only_and_historical_offer_is_allowed(): void
     {
         $policy = new ProductSpecimenListingPolicy();
@@ -110,9 +239,9 @@ final class SpecimenCatalogueRelationshipTest extends TestCase
     private function graph(array $keys): GraphService
     {
         $types = new EndpointTypeRegistry();
-        foreach (['brand', 'model', 'variant', 'specimen', 'product'] as $type) {
+        foreach (['brand', 'model', 'variant', 'specimen', 'product', 'classification'] as $type) {
             $types->register($type, new FakeEndpointResolver($type, $keys));
         }
-        return new GraphService(new InMemoryGraphRepository(), $types, new PredicateRegistry(), new InMemoryAuditSink());
+        return new GraphService(new InMemoryGraphRepository(), $types, new PredicateRegistry(), new InMemoryAuditSink(), classifiedAs: new \NHK\Core\Application\Graph\ClassifiedAsPolicy());
     }
 }

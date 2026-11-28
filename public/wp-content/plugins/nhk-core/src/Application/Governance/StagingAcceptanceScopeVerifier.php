@@ -50,6 +50,7 @@ final class StagingAcceptanceScopeVerifier
             'environment' => 'staging',
             'capture_id' => $capture->captureId,
             'capture_fingerprint' => $capture->requestFingerprint,
+            'capture_revision' => $capture->revision,
             'operation_family' => 'media_usage_reconciliation',
             'entity_type' => 'media',
             'operation' => 'representative_bind',
@@ -388,6 +389,7 @@ final class StagingAcceptanceScopeVerifier
             'capture_fingerprint' => $capture->requestFingerprint, 'request_fingerprint' => $capture->requestFingerprint,
             'operation_family' => $this->authorityPlanFamily($plan, $candidateIds), 'writer' => 'canonical_governed',
             'entrypoint' => 'nhk.capture.ingest', 'intent' => (string) ($capture->context['purpose'] ?? 'AUTHORITY'),
+            'capture_revision' => $capture->revision,
             'plan_fingerprint' => $planFingerprint, 'approved_candidate_ids' => $selectedIds,
             'candidate_bindings' => $all,
             'dependency_fingerprint' => hash('sha256', CommandCanonicalizer::canonicalize(array_map(static fn (array $binding): array => [$binding['candidate_id'] ?? '', $binding['dependencies'] ?? []], $all))),
@@ -540,7 +542,24 @@ final class StagingAcceptanceScopeVerifier
     public function forCapture(CaptureRecord $capture, array $input, array $assets): ?array
     {
         if ($this->environmentName() !== 'staging') return null;
-        $existing = is_array($capture->context['staging_acceptance'] ?? null) ? $capture->context['staging_acceptance'] : null;
+        $existing = $capture->context['media_binding_staging_acceptance'] ?? $capture->context['staging_acceptance'] ?? null;
+        if (is_array($existing) && ($existing['operation_family'] ?? '') === 'governed_authority_plan') {
+            // A sibling Authority packet does not authorize Media. Admit a fresh
+            // packet for an existing Capture asset and its resolved subject.
+            $bindings = $this->bindingEntries($input, $assets);
+            $subject = $capture->context['subject_resolution_packet'] ?? [];
+            $mediaIds = array_column($capture->assets, 'media_id');
+            if (($existing['capture_id'] ?? '') !== $capture->captureId
+                || ($existing['capture_fingerprint'] ?? '') !== $capture->requestFingerprint
+                || ($subject['status'] ?? '') !== 'resolved'
+                || $bindings === []) throw new \RuntimeException('STAGING_SCOPE_REPLAY_MISMATCH');
+            foreach ($bindings as $binding) {
+                if (($binding['target']['id'] ?? '') !== ($subject['canonical_subject_id'] ?? '')
+                    || !in_array($binding['media_id'], $mediaIds, true)) throw new \RuntimeException('STAGING_SCOPE_REPLAY_MISMATCH');
+            }
+            return $this->issueForCapture($capture, $input, $assets);
+        }
+        $existing = is_array($existing) ? $existing : null;
         if ($existing !== null) {
             if (strtoupper(trim((string) ($existing['intent'] ?? ''))) !== strtoupper(trim((string) ($input['intent'] ?? '')))) {
                 throw new \RuntimeException('STAGING_SCOPE_REPLAY_MISMATCH');
@@ -568,7 +587,8 @@ final class StagingAcceptanceScopeVerifier
             || ($request['operation'] ?? '') !== 'representative_bind') return false;
         $binding = is_array($scope['bindings'][$index] ?? null) ? $scope['bindings'][$index] : null;
         if ($binding === null) return false;
-        $target = is_array($request['target'] ?? null) ? $request['target'] : [];
+        $target = $this->representativeTarget($request);
+        if ($target === null) return false;
         $persistedTarget = is_array($binding['target'] ?? null) ? $binding['target'] : [];
         foreach (['type', 'id', 'stable_key', 'revision'] as $key) {
             if (array_key_exists($key, $persistedTarget) && (string) ($target[$key] ?? '') !== (string) $persistedTarget[$key]) return false;
@@ -610,7 +630,9 @@ final class StagingAcceptanceScopeVerifier
         if (($scope['writer'] ?? '') !== 'canonical_media_binding' || $operation !== 'representative_bind') return false;
         if (!isset($scope['payload_fingerprint'], $request['payload_fingerprint']) || !hash_equals((string) $scope['payload_fingerprint'], trim((string) $request['payload_fingerprint']))) return false;
         $mediaId = trim((string) ($request['media']['id'] ?? ''));
-        $target = is_array($request['target'] ?? null) ? $request['target'] : [];
+        $target = $this->representativeTarget($request);
+        if ($target === null) return false;
+        $request['target'] = $target;
         foreach ((array) ($scope['bindings'] ?? []) as $binding) {
             if (!is_array($binding)) continue;
             if ($mediaId === (string) ($binding['media_id'] ?? '')
@@ -621,6 +643,21 @@ final class StagingAcceptanceScopeVerifier
                 && $this->bindingFingerprintMatches($request, $binding)) return true;
         }
         return false;
+    }
+
+    /** @return array<string,mixed>|null */
+    private function representativeTarget(array $request): ?array
+    {
+        $target = is_array($request['target'] ?? null) ? $request['target'] : [];
+        if (array_intersect(['name', 'filename', 'url', 'match', 'similarity', 'fuzzy', 'locator'], array_keys($target)) !== []) return null;
+        if ($this->targetNormalizer === null) return $target;
+        try { $normalized = $this->targetNormalizer->normalizeRequestTarget($target); }
+        catch (\Throwable) { return null; }
+        foreach (['stable_key', 'revision'] as $key) {
+            if (array_key_exists($key, $target) && (string) $target[$key] !== (string) ($normalized[$key] ?? '')) return null;
+        }
+        unset($normalized['canonical_uuid']);
+        return $normalized;
     }
 
     /** @param array<string,mixed> $scope */
@@ -713,6 +750,22 @@ final class StagingAcceptanceScopeVerifier
     }
 
     /** @param array<string,mixed> $scope */
+    public function isCurrentAuthorityScope(array $scope): bool
+    {
+        if ($this->environmentName() !== 'staging' || $this->secret() === '') {
+            throw new \RuntimeException('STAGING_SCOPE_RENEWAL_UNAVAILABLE');
+        }
+        $this->requireCapability();
+        return ($scope['operation_family'] ?? '') === 'governed_authority_plan' && $this->verifyPacket($scope);
+    }
+
+    public function canRenewChildRelationScope(array $scope): bool
+    {
+        if ($this->environmentName() !== 'staging' || $this->secret() === '') return false;
+        $this->requireCapability();
+        return ($scope['operation_family'] ?? '') === 'capture_child_relation' && !$this->verifyPacket($scope);
+    }
+
     private function verifyPacket(array $scope): bool
     {
         if ($this->environmentName() !== 'staging' || $this->secret() === '' || ($scope['approved'] ?? false) !== true) return false;

@@ -22,6 +22,24 @@ final class WpdbMediaRepository implements MediaRepository, BoundedLatestFeedRea
         return $this->hydrate($this->database->get_row($this->database->prepare("SELECT * FROM {$this->table} WHERE canonical_uuid=%s LIMIT 1", UuidCodec::toBinary($id)), ARRAY_A));
     }
 
+    /** @return array<string,Media> */
+    public function findManyByCanonicalId(array $ids): array
+    {
+        $items = [];
+        foreach (array_chunk(array_values(array_unique($ids)), 100) as $batch) {
+            $slots = implode(',', array_fill(0, count($batch), '%s'));
+            $rows = $this->database->get_results($this->database->prepare(
+                "SELECT * FROM {$this->table} WHERE canonical_uuid IN ($slots)", ...array_map(UuidCodec::toBinary(...), $batch)
+            ), ARRAY_A);
+            if (!is_array($rows) || !empty($this->database->last_error)) throw new \RuntimeException('MEDIA_OWNER_BATCH_UNAVAILABLE');
+            foreach ($rows as $row) {
+                $media = $this->hydrate($row);
+                if ($media !== null) $items[$media->canonicalId] = $media;
+            }
+        }
+        return $items;
+    }
+
     public function findByStableKey(string $stableKey): ?Media
     {
         return $this->hydrate($this->database->get_row($this->database->prepare("SELECT * FROM {$this->table} WHERE stable_key=%s LIMIT 1", $stableKey), ARRAY_A));

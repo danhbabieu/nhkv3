@@ -230,6 +230,7 @@ final class McpToolCatalog
                     'type' => 'object',
                     'properties' => [
                         'mode' => ['type' => 'string', 'enum' => ['PLAN', 'APPLY_APPROVED_PLAN']],
+                        'expected_capture_revision' => ['type' => 'integer', 'minimum' => 1],
                         'requests' => [
                             'type' => 'array',
                             'minItems' => 1,
@@ -852,7 +853,7 @@ final class McpToolCatalog
                 'operation' => ['type' => 'string', 'enum' => ['ADD', 'REPLACE', 'REMOVE', 'REACTIVATE']],
                 'relationship_kind' => ['const' => 'graph'], 'source' => self::endpointReferenceField(), 'predicate' => ['type' => 'string', 'minLength' => 1], 'target' => self::endpointReferenceField(),
                 'current_relation_id' => self::uuidField(true), 'expected_edge_revision' => ['type' => 'integer', 'minimum' => 1], 'expected_revision' => ['type' => 'integer', 'minimum' => 1],
-                'provenance' => ['type' => 'string'], 'evidence_refs' => ['type' => 'array', 'items' => ['type' => 'object']], 'reason' => ['type' => 'string'], 'preview_fingerprint' => ['type' => 'string'], 'registry_hash' => ['type' => 'string'], 'dependency_revisions' => ['type' => 'object', 'additionalProperties' => ['type' => 'integer', 'minimum' => 1]],
+                'scope_code' => ['type' => 'string', 'minLength' => 1], 'provenance' => ['type' => 'string'], 'evidence_refs' => ['type' => 'array', 'items' => ['type' => 'object']], 'reason' => ['type' => 'string'], 'preview_fingerprint' => ['type' => 'string'], 'registry_hash' => ['type' => 'string'], 'dependency_revisions' => ['type' => 'object', 'additionalProperties' => ['type' => 'integer', 'minimum' => 1]],
             ], 'required' => ['operation', 'source', 'predicate', 'target'], 'additionalProperties' => false,
         ];
         $media = [

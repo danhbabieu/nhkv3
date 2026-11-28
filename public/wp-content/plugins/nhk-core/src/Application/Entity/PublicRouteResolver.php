@@ -33,6 +33,49 @@ final class PublicRouteResolver
      */
     public function __construct(private AuthorityRepository $authority, private EntityTypeRegistry $types, private ?StructuralContextQuery $contexts = null, private ?\Closure $nativeRootExists = null, private ?PublicIdentityRepository $publicIdentities = null, private ?EntityProfileResolver $profiles = null) {}
 
+    private ?array $readMemo = null;
+
+    /** Share canonical reads only for the duration of one read-only projection. */
+    public function withReadMemo(callable $read): mixed
+    {
+        if ($this->readMemo !== null) return $read();
+
+        $this->readMemo = ['types' => [], 'identities' => []];
+        try {
+            return $read();
+        } finally {
+            $this->readMemo = null;
+        }
+    }
+
+    /** @return list<AuthorityEntity> */
+    private function entitiesByType(string $type): array
+    {
+        if ($this->readMemo === null) return $this->authority->listByType($type);
+
+        return $this->readMemo['types'][$type] ??= $this->authority->listByType($type);
+    }
+
+    /** @param list<AuthorityEntity> $entities */
+    public function primeIdentityReads(array $entities): void
+    {
+        $repository = $this->publicIdentities ?? PublicIdentityReadRegistry::repository();
+        if ($this->readMemo === null || !is_callable([$repository, 'findCurrentByOwnerIds'])) return;
+
+        $pending = [];
+        foreach ($entities as $entity) {
+            $type = $entity->entityType;
+            // Model and Variant path hydration can require structural parent reads.
+            if (!in_array($type, ['specimen', 'brand', 'classification'], true)) continue;
+            $id = $entity->canonicalId;
+            if (!array_key_exists($type . ':' . $id, $this->readMemo['identities'])) $pending[$type][$id] = $id;
+        }
+        foreach ($pending as $type => $ids) {
+            $records = $repository->findCurrentByOwnerIds('authority', $type, array_values($ids));
+            foreach ($ids as $id) $this->readMemo['identities'][$type . ':' . $id] = $records[$id] ?? null;
+        }
+    }
+
     public function types(): EntityTypeRegistry { return $this->types; }
 
     public function path(AuthorityEntity $entity): ?string
@@ -174,19 +217,19 @@ final class PublicRouteResolver
 
     private function unique(string $type, string $slug): ?AuthorityEntity
     {
-        $matches = array_values(array_filter($this->authority->listByType($type), fn (AuthorityEntity $item): bool => $item->active() && $this->publicSlug($item) === $slug));
+        $matches = array_values(array_filter($this->entitiesByType($type), fn (AuthorityEntity $item): bool => $item->active() && $this->publicSlug($item) === $slug));
         return count($matches) === 1 ? $matches[0] : null;
     }
 
     private function uniqueClockType(string $slug): ?AuthorityEntity
     {
-        $matches = array_values(array_filter($this->authority->listByType('classification'), fn (AuthorityEntity $item): bool => $item->active() && $this->isCanonicalClockType($item) && $this->routeSlugForEntity($item) === $slug));
+        $matches = array_values(array_filter($this->entitiesByType('classification'), fn (AuthorityEntity $item): bool => $item->active() && $this->isCanonicalClockType($item) && $this->routeSlugForEntity($item) === $slug));
         return count($matches) === 1 ? $matches[0] : null;
     }
 
     private function uniqueChild(string $type, string $slug, string $parentId): ?AuthorityEntity
     {
-        $matches = array_values(array_filter($this->authority->listByType($type), fn (AuthorityEntity $item): bool => $item->active() && $this->parentForRoute($item) === $parentId && $this->publicSlug($item, $parentId) === $slug));
+        $matches = array_values(array_filter($this->entitiesByType($type), fn (AuthorityEntity $item): bool => $item->active() && $this->parentForRoute($item) === $parentId && $this->publicSlug($item, $parentId) === $slug));
         return count($matches) === 1 ? $matches[0] : null;
     }
 
@@ -219,9 +262,14 @@ final class PublicRouteResolver
     {
         $repository = $this->publicIdentities ?? PublicIdentityReadRegistry::repository();
         if ($repository === null) return null;
+        $key = $entity->entityType . ':' . $entity->canonicalId;
+        if ($this->readMemo !== null && array_key_exists($key, $this->readMemo['identities'])) {
+            return $this->readMemo['identities'][$key];
+        }
         try {
             $identity = $repository->findCurrentByOwner('authority', $entity->canonicalId, $entity->entityType);
-            return is_array($identity) ? $identity : null;
+            if ($this->readMemo !== null) $this->readMemo['identities'][$key] = $identity;
+            return $identity;
         } catch (\Throwable) {
             // Demo compatibility fallback only; semantic identity is never changed.
         }
@@ -230,7 +278,7 @@ final class PublicRouteResolver
 
     private function candidateAvailable(AuthorityEntity $entity, string $candidate, ?string $parentId): bool
     {
-        foreach ($this->authority->listByType($entity->entityType) as $other) {
+        foreach ($this->entitiesByType($entity->entityType) as $other) {
             if (!$other->active() || $other->canonicalId === $entity->canonicalId) continue;
             if ($parentId !== null && $this->parentForRoute($other) !== $parentId) continue;
             if (in_array($candidate, $this->candidateSlugs($other), true)) return false;
@@ -276,7 +324,7 @@ final class PublicRouteResolver
     {
         if ($slug === '' || in_array($slug, self::RESERVED_ROOTS, true) || $this->nativeRootExists($slug)) return false;
         foreach (['brand', 'classification'] as $type) {
-            foreach ($this->authority->listByType($type) as $other) {
+            foreach ($this->entitiesByType($type) as $other) {
                 if (!$other->active() || $other->canonicalId === $entity->canonicalId) continue;
                 if ($this->routeSlugForEntity($other) === $slug) return false;
             }

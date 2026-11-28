@@ -29,6 +29,7 @@ final class GovernedSemanticIngestIntegrationTest extends TestCase
 {
     private string $prefix = '';
     private array $owned = [];
+    private string $claimSubjectId;
 
     protected function setUp(): void
     {
@@ -76,7 +77,7 @@ final class GovernedSemanticIngestIntegrationTest extends TestCase
         $video = $this->runGoverned($governance, $apply, 'video', [
             'url' => 'https://youtu.be/' . $externalVideoId,
             'title' => 'Governed test video',
-            'metadata' => $this->videoMetadata([[
+            'metadata' => $this->videoMetadata($externalVideoId, [[
                 'target_type' => 'variant', 'target_key' => $variant->canonicalId, 'predicate' => 'about', 'origin' => 'EXPLICIT_USER_RELATION',
                 'evidence_refs' => [['evidence_id' => $evidence['canonical_id']]],
             ]], true),
@@ -106,10 +107,11 @@ final class GovernedSemanticIngestIntegrationTest extends TestCase
         $source = $this->runGoverned($governance, $apply, 'source', ['stable_key' => $this->prefix . '-stale-source', 'title' => 'Stale source', 'source_type' => 'catalog']);
         $claim = $this->runGoverned($governance, $apply, 'knowledge', ['stable_key' => $this->prefix . '-stale-claim', 'text' => 'Stale completeness claim', 'claim_type' => 'fact']);
         $evidence = $this->runGoverned($governance, $apply, 'evidence', ['claim_id' => $claim['canonical_id'], 'source_id' => $source['canonical_id'], 'excerpt' => 'Stale completeness evidence', 'relation' => 'supports']);
+        $externalVideoId = substr(bin2hex(random_bytes(8)), 0, 11);
         $video = $this->runGoverned($governance, $apply, 'video', [
-            'url' => 'https://youtu.be/' . substr(bin2hex(random_bytes(8)), 0, 11),
+            'url' => 'https://youtu.be/' . $externalVideoId,
             'title' => 'Generic stale video',
-            'metadata' => $this->videoMetadata([[
+            'metadata' => $this->videoMetadata($externalVideoId, [[
                 'target_type' => 'variant', 'target_uuid' => $variant->canonicalId, 'predicate' => 'about',
                 'evidence_refs' => [['evidence_id' => $evidence['canonical_id']]],
             ]], true),
@@ -213,11 +215,12 @@ final class GovernedSemanticIngestIntegrationTest extends TestCase
         $evidence = $this->runGoverned($governance, $apply, 'evidence', ['claim_id' => $claim['canonical_id'], 'source_id' => $source['canonical_id'], 'excerpt' => 'Relation failure evidence', 'relation' => 'supports']);
         $videoId = UuidCodec::newV7();
         $missingTarget = UuidCodec::newV7();
+        $externalVideoId = substr(bin2hex(random_bytes(8)), 0, 11);
         $proposal = $governance->create(new Proposal(UuidCodec::newV7(), $videoId, 'ingest', [
             'canonical_id' => $videoId,
-            'url' => 'https://youtu.be/' . substr(bin2hex(random_bytes(8)), 0, 11),
+            'url' => 'https://youtu.be/' . $externalVideoId,
             'title' => 'Relation rollback video',
-            'metadata' => $this->videoMetadata([[
+            'metadata' => $this->videoMetadata($externalVideoId, [[
                 'target_type' => 'variant', 'target_uuid' => $missingTarget, 'predicate' => 'about',
                 'evidence_refs' => [['evidence_id' => $evidence['canonical_id']]],
             ]]),
@@ -246,11 +249,12 @@ final class GovernedSemanticIngestIntegrationTest extends TestCase
         $claim = $this->runGoverned($governance, $apply, 'knowledge', ['stable_key' => $this->prefix . '-activation-failure-claim', 'text' => 'Activation failure claim', 'claim_type' => 'fact']);
         $evidence = $this->runGoverned($governance, $apply, 'evidence', ['claim_id' => $claim['canonical_id'], 'source_id' => $source['canonical_id'], 'excerpt' => 'Activation failure evidence', 'relation' => 'supports']);
         $videoId = UuidCodec::newV7();
+        $externalVideoId = substr(bin2hex(random_bytes(8)), 0, 11);
         $proposal = $governance->create(new Proposal(UuidCodec::newV7(), $videoId, 'ingest', [
             'canonical_id' => $videoId,
-            'url' => 'https://youtu.be/' . substr(bin2hex(random_bytes(8)), 0, 11),
+            'url' => 'https://youtu.be/' . $externalVideoId,
             'title' => 'Activation rollback video',
-            'metadata' => $this->videoMetadata([[
+            'metadata' => $this->videoMetadata($externalVideoId, [[
                 'target_type' => 'variant', 'target_uuid' => $variant->canonicalId, 'predicate' => 'about',
                 'evidence_refs' => [['evidence_id' => $evidence['canonical_id']]],
             ]]),
@@ -287,23 +291,21 @@ final class GovernedSemanticIngestIntegrationTest extends TestCase
         $source = $this->runGoverned($governance, $apply, 'source', ['stable_key' => $this->prefix . '-private-source', 'title' => 'Private', 'source_type' => 'archive', 'locator' => 'https://example.test/private']);
         $claim = $this->runGoverned($governance, $apply, 'knowledge', ['stable_key' => $this->prefix . '-private-claim', 'text' => 'Private claim', 'claim_type' => 'fact']);
         $evidence = $this->runGoverned($governance, $apply, 'evidence', ['claim_id' => $claim['canonical_id'], 'source_id' => $source['canonical_id'], 'excerpt' => 'Private excerpt', 'metadata' => ['visibility' => 'PRIVATE']]);
-        $this->expectExceptionMessage('EVIDENCE_REFS_REQUIRED');
-        $this->runGoverned($governance, $apply, 'video', [
-            'url' => 'https://youtu.be/' . substr(bin2hex(random_bytes(8)), 0, 11),
-            'title' => 'No refs',
-            'metadata' => [
-                'intake_version' => 1,
-                'semantic_attachments' => [[
-                    'target_type' => 'variant',
-                    'target_key' => $variant->canonicalId,
-                    'predicate' => 'about',
-                    'origin' => 'EXPLICIT_USER_RELATION',
-                    'evidence_refs' => [],
-                ]],
-            ],
-        ]);
         self::assertNotNull((new WpdbEvidenceRepository($GLOBALS['wpdb']))->findByCanonicalId($evidence['canonical_id']));
         self::assertSame(404, rest_do_request(new \WP_REST_Request('GET', '/nhk/v1/knowledge/evidence/' . $evidence['canonical_id']))->get_status());
+        $externalVideoId = substr(bin2hex(random_bytes(8)), 0, 11);
+        $this->expectExceptionMessage('EVIDENCE_REFS_REQUIRED');
+        $this->runGoverned($governance, $apply, 'video', [
+            'url' => 'https://youtu.be/' . $externalVideoId,
+            'title' => 'No refs',
+            'metadata' => $this->videoMetadata($externalVideoId, [[
+                'target_type' => 'variant',
+                'target_key' => $variant->canonicalId,
+                'predicate' => 'about',
+                'origin' => 'EXPLICIT_USER_RELATION',
+                'evidence_refs' => [],
+            ]]),
+        ]);
     }
 
     public function test_fail_closed_rejects_inactive_canonical_claim(): void
@@ -357,6 +359,7 @@ final class GovernedSemanticIngestIntegrationTest extends TestCase
         $brand = $authority->create('brand', $this->prefix . '-brand', 'Governed test brand');
         $model = $authority->create('model', $this->prefix . '-model', 'Governed test model', ['brand_uuid' => $brand->canonicalId]);
         $variant = $authority->create('variant', $this->prefix . '-variant', 'Governed test variant', ['model_uuid' => $model->canonicalId]);
+        $this->claimSubjectId = $variant->canonicalId;
         array_push($this->owned, $brand->canonicalId, $model->canonicalId, $variant->canonicalId);
         $claims = new WpdbKnowledgeRepository($wpdb); $sources = new WpdbSourceRepository($wpdb); $evidence = new WpdbEvidenceRepository($wpdb); $videos = new WpdbVideoRepository($wpdb);
         $endpoints = new EndpointTypeRegistry(); CoreEndpointResolverRegistrar::register($endpoints, $types, $authorityRepo, new \NHK\Core\Infrastructure\Media\WpdbMediaRepository($wpdb), $videos, $claims, $sources, $evidence);
@@ -372,6 +375,14 @@ final class GovernedSemanticIngestIntegrationTest extends TestCase
 
     private function runGoverned(GovernanceService $governance, ControlledApplyService $apply, string $type, array $payload): array
     {
+        if ($type === 'knowledge') {
+            $payload['provenance']['metadata'] = ($payload['provenance']['metadata'] ?? []) + [
+                'subject_id' => $this->claimSubjectId,
+                'subject_type' => 'variant',
+                'facet' => 'identity',
+                'scope' => 'variant',
+            ];
+        }
         if ($type === 'video') {
             $payload['canonical_id'] ??= UuidCodec::newV7();
             $subjectId = (string) $payload['canonical_id'];
@@ -387,8 +398,8 @@ final class GovernedSemanticIngestIntegrationTest extends TestCase
         return ['proposal_id' => $proposal->id, 'canonical_id' => $id, 'canonical_readback' => $result['canonical_readback']];
     }
 
-    private function videoMetadata(array $attachments, bool $staleCompleteness = false): array
+    private function videoMetadata(string $externalVideoId, array $attachments, bool $staleCompleteness = false): array
     {
-        return ['intake_version' => 1, 'completeness' => ['blockers' => $staleCompleteness ? ['NO_SEMANTIC_ATTACHMENT'] : []], 'source' => ['identity_valid' => true, 'availability' => 'available', 'embeddable' => true], 'source_rights' => 'PUBLIC_EXTERNAL_REFERENCE', 'editorial' => ['title' => 'Governed video', 'summary' => 'Summary', 'body' => 'Body'], 'category' => ['primary' => ['key' => '01']], 'embed_url' => 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ', 'seo' => ['title' => 'Governed video', 'description' => 'Summary'], 'semantic_attachments' => $attachments];
+        return ['intake_version' => 1, 'completeness' => ['blockers' => $staleCompleteness ? ['NO_SEMANTIC_ATTACHMENT'] : []], 'source' => ['external_video_id' => $externalVideoId, 'identity_valid' => true, 'availability' => 'available', 'embeddable' => true], 'source_rights' => 'PUBLIC_EXTERNAL_REFERENCE', 'editorial' => ['title' => 'Governed video', 'summary' => 'Summary', 'body' => 'Body'], 'category' => ['primary' => ['key' => '01']], 'embed_url' => 'https://www.youtube-nocookie.com/embed/' . $externalVideoId, 'seo' => ['title' => 'Governed video', 'description' => 'Summary'], 'semantic_attachments' => $attachments];
     }
 }

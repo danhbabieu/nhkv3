@@ -51,3 +51,38 @@ boundaries for bounded deterministic `/hien-vat/` and `/san-pham/` reads. Public
 items omit UUIDs, stable keys, revisions and internal diagnostics. Knowledge,
 Dictionary and Media/Video are read through their existing owner callbacks and
 retain their own scope/visibility gates.
+
+## Supplemental Graph approval on an existing MIXED Capture
+
+An existing MIXED Capture with a recorded Authority approval accepts
+`nhk.capture.ingest` in `authority_intent.mode=PLAN` with its current
+`expected_capture_revision`, an addendum idempotency key, and exact Graph
+`ADD` operations for `specimen_of` and/or `lists_specimen`. This route
+does not create an Authority entity or a Capture. Endpoint identity, active
+revision, Evidence and provenance are resolved by the existing Graph
+planner. A blocked preview does not persist a plan.
+
+The server stores a supplemental packet separately from the original plan
+and approval. Its fingerprint binds the Capture identity, original request
+fingerprint, planned Capture revision, normalized operations, Graph
+candidates and dependency revisions, including active Evidence revisions.
+The original request, plan, approval and outcome remain historical facts.
+
+`APPLY_APPROVED_PLAN` must submit the supplemental fingerprint, the complete
+candidate ID set and the exact revision returned by PLAN. The owner replans
+before submission. An unresolved or changed dependency prevents submission.
+An unsubmitted plan can be replaced by a new request with a fresh key and
+current revision. Replays of an already submitted exact packet return its
+stored result. Proposal approval, eligibility, controlled apply and
+canonical Graph read-back are required independently. A submitted plan
+alone supplies no Outcome Completion or public/frontend receipt.
+
+When a submitted supplemental proposal's staging scope can no longer be
+verified against the configured signer, a fresh plan may supersede it.
+Existing applied edges are read as reuse candidates. Governance cancels
+only the nonterminal proposals tied to the previous supplemental
+fingerprint. The Capture preserves the previous outcome for audit. No
+proposal may be cancelled through this route without a configured staging
+signer and the required capabilities. A replay of the current approved
+packet refreshes Graph receipts through the canonical Graph owner after
+Controlled Apply, without replaying writes.

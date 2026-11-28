@@ -6,6 +6,7 @@ namespace NHK\Core\Infrastructure\Dictionary;
 use NHK\Core\Application\Dictionary\{DictionaryObservationRegistry, DictionaryRuntime};
 use NHK\Core\Application\Governance\GovernanceCapabilities;
 use NHK\Core\Infrastructure\Admin\{DictionaryAdminPage, DictionaryBackfillAdminPage};
+use NHK\Core\Infrastructure\Migration\DictionaryMigration015;
 
 final class DictionaryBootstrap
 {

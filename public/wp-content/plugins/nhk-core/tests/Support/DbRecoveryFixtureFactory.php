@@ -45,7 +45,7 @@ final class DbRecoveryFixtureFactory
         $this->idempotencyKey = 'integration-recovery-' . bin2hex(random_bytes(8));
         $this->subjectId = UuidCodec::newV7();
         $this->videoId = UuidCodec::newV7();
-        $this->externalVideoId = 'recovery-' . bin2hex(random_bytes(8));
+        $this->externalVideoId = substr(bin2hex(random_bytes(8)), 0, 11);
         $this->subjectStableKey = 'nhk:test:model.' . bin2hex(random_bytes(6));
         $this->subjectName = 'Integration Model ' . bin2hex(random_bytes(4));
         $this->persistSubject();

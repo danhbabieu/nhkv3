@@ -59,7 +59,7 @@ final class OwnerPublicationOverrideIntegrationTest extends TestCase
         $postId = $this->draft();
         $state = (new WpEditorialPostStore())->read($postId);
         self::assertNotNull($state);
-        $evidence = ownerPublicationIntegrationEvidence(['real_image_requirements_met' => false, 'real_image_requirements_met_status' => 'missing']);
+        $evidence = ownerPublicationIntegrationEvidence(['content_intent' => 'IMAGE_ARTICLE', 'real_image_requirements_met' => false, 'real_image_requirements_met_status' => 'missing']);
 
         $review = $this->service()->review($postId, $state->token, $evidence, 'integration-review-' . $postId, $this->principal());
         self::assertSame(ArticlePublicationOutcome::OWNER_REVIEW_REQUIRED->value, $review['outcome'], wp_json_encode($review));
@@ -134,7 +134,7 @@ final class OwnerPublicationOverrideIntegrationTest extends TestCase
             $postId = $this->draft();
             $state = (new WpEditorialPostStore())->read($postId);
             self::assertNotNull($state);
-            $evidence = ownerPublicationIntegrationEvidence(['real_image_requirements_met' => false, 'real_image_requirements_met_status' => 'missing']);
+            $evidence = ownerPublicationIntegrationEvidence(['content_intent' => 'IMAGE_ARTICLE', 'real_image_requirements_met' => false, 'real_image_requirements_met_status' => 'missing']);
             $headers = ['MCP-Protocol-Version' => '2026-07-28', 'Mcp-Method' => 'tools/call', 'Content-Type' => 'application/json', 'Accept' => 'application/json, text/event-stream'];
             $review = new \WP_REST_Request('POST', '/nhk/v1/mcp');
             foreach ($headers as $name => $value) $review->set_header($name, $value);

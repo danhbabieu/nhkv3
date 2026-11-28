@@ -65,6 +65,25 @@ final class WpdbMediaUsageRepository implements MutableMediaUsageRepository, Med
         return $this->hydrateList($rows ?: []);
     }
 
+    /** @return list<MediaUsage> */
+    public function listRepresentativesByEndpointKeys(string $type, array $keys): array
+    {
+        $items = [];
+        foreach (array_chunk(array_values(array_unique($keys)), 100) as $batch) {
+            $slots = implode(',', array_fill(0, count($batch), '%s'));
+            $rows = $this->database->get_results($this->database->prepare(
+                "SELECT u.*, m.canonical_uuid AS owner_uuid FROM {$this->table} u
+                 JOIN {$this->mediaTable} m ON m.id=u.media_id
+                 WHERE u.endpoint_type=%s AND u.usage_role=%s AND u.endpoint_key IN ($slots)
+                 ORDER BY u.sort_order,u.id",
+                $type, \NHK\Core\Domain\Media\MediaUsageRoleRegistry::REPRESENTATIVE, ...$batch
+            ), ARRAY_A);
+            if (!is_array($rows) || !empty($this->database->last_error)) throw new \RuntimeException('MEDIA_USAGE_BATCH_UNAVAILABLE');
+            foreach ($this->hydrateList($rows) as $usage) $items[] = $usage;
+        }
+        return $items;
+    }
+
     public function update(MediaUsage $usage): MediaUsage
     {
         $mediaId = $this->mediaInternalId($usage->mediaId);
@@ -112,7 +131,7 @@ final class WpdbMediaUsageRepository implements MutableMediaUsageRepository, Med
 
     private function hydrate(array $row): ?MediaUsage
     {
-        $mediaUuid = $this->database->get_var($this->database->prepare("SELECT canonical_uuid FROM {$this->mediaTable} WHERE id=%d LIMIT 1", (int) $row['media_id']));
+        $mediaUuid = $row['owner_uuid'] ?? $this->database->get_var($this->database->prepare("SELECT canonical_uuid FROM {$this->mediaTable} WHERE id=%d LIMIT 1", (int) $row['media_id']));
         if (!is_string($mediaUuid) || strlen($mediaUuid) !== 16) return null;
         try {
             $groups = json_decode((string) ($row['keyword_groups_json'] ?? '[]'), true, 512, JSON_THROW_ON_ERROR);

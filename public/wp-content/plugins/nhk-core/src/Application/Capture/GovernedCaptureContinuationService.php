@@ -405,13 +405,20 @@ final class GovernedCaptureContinuationService
         }
         if ($includeSemanticChildren && $this->semanticDeltaRequested($context) && ($intent === 'KNOWLEDGE_DELTA' || count($variants) === 1) && ($subject = $this->knowledgeSubject($subjects, $variants, $intent, $primary)) !== null) {
             $deltaText = trim((string) ($context['continuation_delta_text'] ?? ''));
-            $candidates = $deltaText !== ''
-                ? [['text' => $deltaText, 'provenance' => 'EXPLICIT_USER_KNOWLEDGE', 'candidate_source' => 'CONTINUATION_DELTA']]
-                : (array) ($context['interpretation']['user_claim_candidates'] ?? []);
+            $deltaInterpretation = $context['continuation_delta_interpretation'] ?? null;
+            $candidateInterpretation = (array) ($context['interpretation'] ?? []);
+            if (is_array($deltaInterpretation)) {
+                $candidateInterpretation = $deltaInterpretation;
+                $candidates = (array) ($deltaInterpretation['user_claim_candidates'] ?? []);
+            } else {
+                $candidates = $deltaText !== ''
+                    ? [['text' => $deltaText, 'provenance' => 'EXPLICIT_USER_KNOWLEDGE', 'candidate_source' => 'CONTINUATION_DELTA']]
+                    : (array) ($candidateInterpretation['user_claim_candidates'] ?? []);
+            }
             $seenKnowledgeCandidates = [];
             foreach ($candidates as $candidate) {
                 if (!is_array($candidate) || trim((string) ($candidate['text'] ?? '')) === '') continue;
-                $candidateGuard = $this->semanticClaimCandidateGuard->evaluate($candidate, (array) ($context['interpretation'] ?? []));
+                $candidateGuard = $this->semanticClaimCandidateGuard->evaluate($candidate, $candidateInterpretation);
                 if (($candidateGuard['status'] ?? '') !== 'ALLOWED') {
                     $this->semanticGuardFailures = array_values(array_unique(array_merge($this->semanticGuardFailures, array_map('strval', (array) ($candidateGuard['blockers'] ?? ['KNOWLEDGE_SEMANTIC_HANDOFF_REQUIRED'])))));
                     continue;
@@ -890,6 +897,9 @@ final class GovernedCaptureContinuationService
         if (is_array($scope['proposal_payload'] ?? null)) $plan['payload'] = $scope['proposal_payload'];
         $plan['payload']['capture_id'] = $captureId;
         $plan['payload']['staging_acceptance'] = $scope;
+        if (is_string($scope['idempotency_key'] ?? null) && $scope['idempotency_key'] !== '') {
+            $plan['idempotency_key'] = $scope['idempotency_key'];
+        }
         return $plan;
     }
 
@@ -1484,6 +1494,18 @@ final class GovernedCaptureContinuationService
         if ($proposal->entityType === 'evidence' && $this->evidenceRepository !== null) {
             $canonicalId = trim((string) ($proposal->targetUuid ?? $proposal->subjectId));
             $evidence = $canonicalId !== '' ? $this->evidenceRepository->findByCanonicalId($canonicalId) : null;
+            if ($evidence === null && $proposal->operation === 'ingest') {
+                $payload = $proposal->payload;
+                $claimId = (string) ($payload['claim_id'] ?? '');
+                if (!UuidCodec::isValid($claimId)) return null;
+                $matches = array_values(array_filter($this->evidenceRepository->listByClaim($claimId),
+                    static fn ($item): bool => $item->active
+                        && $item->sourceId === ($payload['source_id'] ?? '')
+                        && $item->excerpt === ($payload['excerpt'] ?? '')
+                        && $item->relation === ($payload['relation'] ?? 'supports')
+                        && $item->locator === ($payload['locator'] ?? null)));
+                if (count($matches) === 1) $evidence = $matches[0];
+            }
             if ($evidence !== null && $evidence->active) {
                 return ['canonical_id' => $evidence->canonicalId, 'entity_type' => 'evidence', 'active' => true, 'revision' => $evidence->revision];
             }

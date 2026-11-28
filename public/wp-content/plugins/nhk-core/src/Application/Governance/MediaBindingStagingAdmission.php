@@ -115,8 +115,8 @@ final class MediaBindingStagingAdmission
             && $mediaId === (string) ($entry['media_id'] ?? '')
             && strtolower(trim((string) ($target['type'] ?? ''))) === (string) ($entryTarget['type'] ?? '')
             && trim((string) ($target['id'] ?? '')) === (string) ($entryTarget['id'] ?? '')
-            && (!array_key_exists('stable_key', $entryTarget) || trim((string) ($target['stable_key'] ?? '')) === trim((string) $entryTarget['stable_key']))
-            && (!array_key_exists('revision', $entryTarget) || (int) ($target['revision'] ?? 0) === (int) $entryTarget['revision'])
+            && (!array_key_exists('stable_key', $target) || trim((string) $target['stable_key']) === (string) ($entryTarget['stable_key'] ?? ''))
+            && (!array_key_exists('revision', $target) || (int) $target['revision'] === (int) ($entryTarget['revision'] ?? 0))
             && strtolower(trim((string) ($binding['role'] ?? 'representative'))) === (string) ($entry['role'] ?? '')
             && strtoupper(trim((string) ($binding['selection_source'] ?? 'USER_EXPLICIT'))) === (string) ($entry['selection_source'] ?? '')
             && strtoupper(trim((string) ($binding['selection_policy'] ?? 'PINNED'))) === (string) ($entry['selection_policy'] ?? '');

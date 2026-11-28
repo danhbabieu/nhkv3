@@ -4,6 +4,10 @@ declare(strict_types=1);
 namespace NHK\Tests\Integration;
 
 use NHK\Core\Application\Migration\PublicSlugMigrationService;
+use NHK\Core\Application\Knowledge\{CanonicalDependencyValidator, KnowledgeService};
+use NHK\Core\Infrastructure\Knowledge\{WpdbEvidenceRepository, WpdbKnowledgeRepository, WpdbSourceRepository};
+use NHK\Core\Infrastructure\Migration\{KnowledgeEvidenceMetadataMigration007, KnowledgeMigration005};
+use NHK\Core\Shared\Uuid\UuidCodec;
 use NHK\Core\Application\Entity\PublicRouteResolver;
 use NHK\Core\Application\Graph\{StructuralContextQuery, GraphService};
 use NHK\Core\Application\PublicIdentity\PublicIdentityService;
@@ -26,6 +30,7 @@ final class PublicSlugMigrationIntegrationTest extends TestCase
     /** @var list<string> */
     private array $authorityIds = [];
     private string $videoId = '';
+    private array $knowledgeIds = [];
     /** @var list<string> */
     private array $edgeIds = [];
 
@@ -36,6 +41,8 @@ final class PublicSlugMigrationIntegrationTest extends TestCase
         TestDatabaseGuard::selectTestDatabase();
         TestDatabaseGuard::requireTestDatabase();
         (new PublicIdentityMigration014())->up();
+        (new KnowledgeMigration005())->up();
+        (new KnowledgeEvidenceMetadataMigration007())->up();
         require_once ABSPATH . 'wp-content/plugins/nhk-core/nhk-core.php';
     }
 
@@ -43,6 +50,9 @@ final class PublicSlugMigrationIntegrationTest extends TestCase
     {
         global $wpdb;
         if (!isset($wpdb) || !is_object($wpdb)) return;
+        foreach ($this->knowledgeIds as [$table, $column, $id]) {
+            $wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->prefix}{$table} WHERE {$column}=%s", UuidCodec::toBinary($id)));
+        }
         foreach ($this->edgeIds as $edgeId) {
             $wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->prefix}nhk_graph_edges WHERE edge_uuid=UNHEX(%s)", str_replace('-', '', $edgeId)));
         }
@@ -78,12 +88,27 @@ final class PublicSlugMigrationIntegrationTest extends TestCase
         $identityService->allocate('authority', $normal->canonicalId, 'brand', 'root', 'old-tuoi', 'fixture:' . $normal->canonicalId);
         $identityService->allocate('authority', $noop->canonicalId, 'brand', 'root', 'da-dung', 'fixture:' . $noop->canonicalId);
 
+        $claims = new WpdbKnowledgeRepository($wpdb);
+        $sources = new WpdbSourceRepository($wpdb);
+        $evidence = new WpdbEvidenceRepository($wpdb);
+        $knowledge = new KnowledgeService($claims, $sources, $evidence);
+        $fixtureKey = 'slug-video-fixture-' . bin2hex(random_bytes(5));
+        $claim = $knowledge->createClaim($fixtureKey . '-claim', 'The catalogue documents the fixture brand.', 'fact', [
+            'metadata' => ['subject_id' => $normal->canonicalId, 'facet' => 'identity', 'scope' => 'brand'],
+        ]);
+        $reference = $knowledge->createSource($fixtureKey . '-source', 'Synthetic slug fixture', 'catalog', 'https://example.test/slug-video');
+        $citation = $knowledge->cite($claim->canonicalId, $reference->canonicalId, 'Catalogue entry for the fixture brand.');
+        $this->knowledgeIds = [
+            ['nhk_evidence', 'evidence_uuid', $citation->canonicalId],
+            ['nhk_knowledge_claims', 'canonical_uuid', $claim->canonicalId],
+            ['nhk_sources', 'canonical_uuid', $reference->canonicalId],
+        ];
         $video = Video::fromUrl('https://youtu.be/AbCdEfGhI_1', 'Được Video', [
             'source_snapshot' => ['availability' => 'available', 'embeddable' => true, 'thumbnail_urls' => ['https://img.youtube.com/vi/AbCdEfGhI_1/hqdefault.jpg']],
             'editorial' => ['title' => 'Được Video', 'summary' => 'Video summary'],
             'hub' => ['primary' => ['key' => 'history', 'label' => 'Lịch sử']],
             'provenance' => ['kind' => 'source'],
-            'semantic_attachments' => [['target_id' => $normal->canonicalId, 'target_type' => 'brand']],
+            'semantic_attachments' => [['predicate' => 'about', 'target_uuid' => $normal->canonicalId, 'target_type' => 'brand', 'evidence_refs' => [['evidence_id' => $citation->canonicalId]]]],
         ]);
         $this->videoId = $video->canonicalId;
         (new WpdbVideoRepository($wpdb))->create($video);
@@ -138,13 +163,13 @@ final class PublicSlugMigrationIntegrationTest extends TestCase
         $seo = new PublicSeoProjection();
         $path = $route->path($authority->findByCanonicalId($normal->canonicalId));
         self::assertSame('/tuoi-duoc/', $path);
-        self::assertSame($path, $seo->project(['path' => $path, 'eligible' => true], ['type' => 'Entity'])['canonical']);
+        self::assertSame(home_url($path), $seo->project(['path' => $path, 'eligible' => true], ['type' => 'Entity'])['canonical']);
         $videoRead = (new WpdbVideoRepository($wpdb))->findByCanonicalId($video->canonicalId);
         self::assertSame($video->externalVideoId, $videoRead?->externalVideoId);
-        $videoUrl = (new VideoUrlPolicy($identityRepository))->project($videoRead, new VideoPublicContextSelector());
+        $videoUrl = (new VideoUrlPolicy($identityRepository, new CanonicalDependencyValidator($claims, $sources, $evidence)))->project($videoRead, new VideoPublicContextSelector());
         self::assertSame('/video/duoc-video/', $videoUrl['path']);
         self::assertStringNotContainsString($video->externalVideoId, $videoUrl['path']);
-        self::assertSame('/video/duoc-video/', (new VideoSeoProjection())->project(['source' => ['external_video_id' => $video->externalVideoId], 'editorial' => ['title' => 'Được Video', 'summary' => 'Video summary']], $videoUrl)['canonical']);
+        self::assertSame(home_url('/video/duoc-video/'), (new VideoSeoProjection())->project(['source' => ['external_video_id' => $video->externalVideoId], 'editorial' => ['title' => 'Được Video', 'summary' => 'Video summary']], $videoUrl)['canonical']);
         self::assertSame($manualA->stableKey, $authority->findByCanonicalId($manualA->canonicalId)?->stableKey);
         self::assertSame($manualB->stableKey, $authority->findByCanonicalId($manualB->canonicalId)?->stableKey);
     }

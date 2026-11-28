@@ -66,6 +66,23 @@ final class WpdbMediaAssetRepository implements MediaAssetRepository
         return $this->hydrateList($rows ?: []);
     }
 
+    /** @return array<string,list<MediaAsset>> */
+    public function listByMediaIds(array $ids): array
+    {
+        $items = [];
+        foreach (array_chunk(array_values(array_unique($ids)), 100) as $batch) {
+            $slots = implode(',', array_fill(0, count($batch), '%s'));
+            $rows = $this->database->get_results($this->database->prepare(
+                "SELECT a.*, m.canonical_uuid AS owner_uuid FROM {$this->table} a
+                 JOIN {$this->mediaTable} m ON m.id=a.media_id WHERE m.canonical_uuid IN ($slots) ORDER BY a.id",
+                ...array_map(UuidCodec::toBinary(...), $batch)
+            ), ARRAY_A);
+            if (!is_array($rows) || !empty($this->database->last_error)) throw new \RuntimeException('MEDIA_ASSET_BATCH_UNAVAILABLE');
+            foreach ($this->hydrateList($rows) as $asset) $items[$asset->mediaId][] = $asset;
+        }
+        return $items;
+    }
+
     public function findByChecksum(string $checksum): array
     {
         $rows = $this->database->get_results($this->database->prepare("SELECT * FROM {$this->table} WHERE checksum=UNHEX(%s) ORDER BY id", $checksum), ARRAY_A);
@@ -75,7 +92,7 @@ final class WpdbMediaAssetRepository implements MediaAssetRepository
     private function hydrate(?array $row): ?MediaAsset
     {
         if (!$row) return null;
-        $mediaUuid = $this->database->get_var($this->database->prepare("SELECT canonical_uuid FROM {$this->mediaTable} WHERE id=%d LIMIT 1", (int) $row['media_id']));
+        $mediaUuid = $row['owner_uuid'] ?? $this->database->get_var($this->database->prepare("SELECT canonical_uuid FROM {$this->mediaTable} WHERE id=%d LIMIT 1", (int) $row['media_id']));
         if (!is_string($mediaUuid) || strlen($mediaUuid) !== 16) return null;
         $metadata = (string) ($row['metadata_json'] ?? '');
         if ($metadata === '') {

@@ -13,6 +13,8 @@ use PHPUnit\Framework\TestCase;
 
 final class P7KnowledgeIntegrationTest extends TestCase
 {
+    private string $subjectId;
+
     protected function setUp(): void
     {
         if (getenv('NHK_WP_TEST_PATH') === false) self::markTestSkipped('Set NHK_WP_TEST_PATH=public for WordPress integration tests.');
@@ -22,6 +24,10 @@ final class P7KnowledgeIntegrationTest extends TestCase
         (new KnowledgeMigration005())->down();
         (new KnowledgeMigration005())->up();
         (new KnowledgeEvidenceMetadataMigration007())->up();
+        $types = new \NHK\Core\Domain\Authority\EntityTypeRegistry();
+        \NHK\Core\Domain\Authority\CanonicalEntityTypeCatalog::registerInto($types);
+        $authority = new \NHK\Core\Application\Authority\AuthorityService(new \NHK\Core\Infrastructure\Authority\WpdbAuthorityRepository($GLOBALS['wpdb']), $types);
+        $this->subjectId = $authority->create('specimen', 'p7-integration-subject-' . bin2hex(random_bytes(5)), 'P7 Knowledge fixture')->canonicalId;
     }
 
     protected function tearDown(): void
@@ -31,6 +37,20 @@ final class P7KnowledgeIntegrationTest extends TestCase
         $wpdb->query("DELETE FROM {$wpdb->prefix}nhk_evidence WHERE claim_uuid IN (SELECT canonical_uuid FROM {$wpdb->prefix}nhk_knowledge_claims WHERE stable_key LIKE 'p7-integration-%')");
         $wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->prefix}nhk_knowledge_claims WHERE stable_key LIKE %s", 'p7-integration-%'));
         $wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->prefix}nhk_sources WHERE stable_key LIKE %s", 'p7-integration-%'));
+        if (isset($this->subjectId)) {
+            $wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->prefix}nhk_entities WHERE canonical_uuid=%s", UuidCodec::toBinary($this->subjectId)));
+        }
+    }
+
+    private function provenance(array $provenance = []): array
+    {
+        $provenance['metadata'] = ($provenance['metadata'] ?? []) + [
+            'subject_id' => $this->subjectId,
+            'subject_type' => 'specimen',
+            'facet' => 'identity',
+            'scope' => 'specimen',
+        ];
+        return $provenance;
     }
 
     public function test_migration_is_idempotent_and_service_persists_claim_source_evidence(): void
@@ -40,12 +60,12 @@ final class P7KnowledgeIntegrationTest extends TestCase
         $migration->up();
         foreach (['nhk_knowledge_claims', 'nhk_sources', 'nhk_evidence'] as $table) self::assertSame($wpdb->prefix . $table, $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->prefix . $table)));
         $service = new KnowledgeService(new WpdbKnowledgeRepository($wpdb), new WpdbSourceRepository($wpdb), new WpdbEvidenceRepository($wpdb));
-        $claim = $service->createClaim('p7-integration-claim', 'The clock uses a spring-driven movement.', 'technical', ['source' => 'test']);
+        $claim = $service->createClaim('p7-integration-claim', 'The clock uses a spring-driven movement.', 'technical', $this->provenance(['source' => 'test']));
         $source = $service->createSource('p7-integration-source', 'Integration catalogue', 'catalog', 'catalog:page-1');
         $evidence = $service->cite($claim->canonicalId, $source->canonicalId, 'Spring-driven movement', 'supports');
         self::assertSame($claim->canonicalId, $evidence->claimId);
         self::assertCount(1, $service->evidenceForClaim($claim->canonicalId));
-        self::assertSame($claim->canonicalId, $service->createClaim('p7-integration-claim', 'The clock uses a spring-driven movement.', 'technical', ['source' => 'test'])->canonicalId);
+        self::assertSame($claim->canonicalId, $service->createClaim('p7-integration-claim', 'The clock uses a spring-driven movement.', 'technical', $this->provenance(['source' => 'test']))->canonicalId);
     }
 
     public function test_private_source_is_not_exposed_by_public_rest_read(): void
@@ -60,7 +80,7 @@ final class P7KnowledgeIntegrationTest extends TestCase
     {
         global $wpdb;
         $service = new KnowledgeService(new WpdbKnowledgeRepository($wpdb), new WpdbSourceRepository($wpdb), new WpdbEvidenceRepository($wpdb));
-        $claim = $service->createClaim('p7-integration-private-claim', 'Private claim for REST boundary.', 'fact', ['metadata' => ['verification_status' => 'UNVERIFIED']]);
+        $claim = $service->createClaim('p7-integration-private-claim', 'Private claim for REST boundary.', 'fact', $this->provenance(['metadata' => ['verification_status' => 'UNVERIFIED']]));
         $source = $service->createSource('p7-integration-private-evidence-source', 'Private evidence source', 'archive', 'https://example.test/private-evidence');
         $evidence = $service->cite($claim->canonicalId, $source->canonicalId, 'Private excerpt');
         $response = rest_do_request(new \WP_REST_Request('GET', '/nhk/v1/knowledge/evidence/' . $evidence->canonicalId));
@@ -73,7 +93,7 @@ final class P7KnowledgeIntegrationTest extends TestCase
         $sourceRepository = new WpdbSourceRepository($wpdb);
         $source = $sourceRepository->create(new Source(UuidCodec::newV7(), 'p7-integration-corrupt-source', 'Corrupt source', 'archive'));
         $service = new KnowledgeService(new WpdbKnowledgeRepository($wpdb), $sourceRepository, new WpdbEvidenceRepository($wpdb));
-        $claim = $service->createClaim('p7-integration-corrupt-evidence-claim', 'Corrupt evidence claim.', 'fact');
+        $claim = $service->createClaim('p7-integration-corrupt-evidence-claim', 'Corrupt evidence claim.', 'fact', $this->provenance());
         $evidence = $service->cite($claim->canonicalId, $source->canonicalId, 'Corrupt evidence excerpt');
         $evidenceRepository = new WpdbEvidenceRepository($wpdb);
 
@@ -183,7 +203,7 @@ final class P7KnowledgeIntegrationTest extends TestCase
     {
         global $wpdb;
         $service = new KnowledgeService(new WpdbKnowledgeRepository($wpdb), new WpdbSourceRepository($wpdb), new WpdbEvidenceRepository($wpdb));
-        $claim = $service->createClaim('p7-integration-evidence-claim', 'Evidence identity claim.', 'fact');
+        $claim = $service->createClaim('p7-integration-evidence-claim', 'Evidence identity claim.', 'fact', $this->provenance());
         $source = $service->createSource('p7-integration-evidence-source', 'Evidence source', 'catalog', 'catalog:evidence');
         $repository = new WpdbEvidenceRepository($wpdb);
         $evidence = new Evidence(UuidCodec::newV7(), $claim->canonicalId, $source->canonicalId, 'supports', 'Original excerpt', null, true, 1, ['visibility' => 'PRIVATE']);

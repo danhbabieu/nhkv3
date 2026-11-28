@@ -74,6 +74,8 @@ get_header();
   </section>
   <?php wp_reset_postdata(); endif; ?>
 
+  <?php get_template_part('template-parts/specimen-collection'); ?>
+
   <?php $hubs = is_array($semantic['hubs'] ?? null) ? $semantic['hubs'] : []; if ($hubs !== []): ?>
   <section class="home-semantic-section home-hubs">
     <div class="section-head"><div><p class="eyebrow">Duyệt theo cấu trúc</p><h2>Đi sâu vào kho dữ liệu</h2></div></div>

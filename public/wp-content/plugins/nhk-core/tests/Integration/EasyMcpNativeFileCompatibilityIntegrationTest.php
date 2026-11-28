@@ -26,6 +26,7 @@ final class EasyMcpNativeFileCompatibilityIntegrationTest extends TestCase
         if (!defined('EASY_MCP_AI_VERSION')) self::markTestSkipped('Easy MCP AI version constant is unavailable.');
 
         $request = new \WP_REST_Request('POST', '/easy-mcp-ai/v1/mcp');
+        $request->set_header('Content-Type', 'application/json');
         $request->set_body((string) wp_json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']));
         $data = ['result' => ['tools' => [[
             'name' => 'wp_ability_nhk_v3_capture_ingest',
@@ -46,7 +47,7 @@ final class EasyMcpNativeFileCompatibilityIntegrationTest extends TestCase
             'items' => ['type' => 'string', 'enum' => ['video']],
         ], $tools['wp_ability_nhk_v3_capture_ingest']['inputSchema']['properties']['resume_children']);
         self::assertSame(['files'], $tools['wp_ability_nhk_v3_capture_ingest']['_meta']['openai/fileParams']);
-        self::assertArrayNotHasKey('_meta', $tools['wp_ability_nhk_v3_media_ingest']);
+        self::assertArrayNotHasKey('openai/fileParams', $tools['wp_ability_nhk_v3_media_ingest']['_meta'] ?? []);
     }
 
     public function test_real_easy_mcp_boundary_records_tools_call_without_storing_body(): void
@@ -55,6 +56,7 @@ final class EasyMcpNativeFileCompatibilityIntegrationTest extends TestCase
 
         McpAppDiagnostics::reset();
         $request = new \WP_REST_Request('POST', '/easy-mcp-ai/v1/mcp');
+        $request->set_header('Content-Type', 'application/json');
         $request->set_body((string) wp_json_encode([
             'jsonrpc' => '2.0',
             'id' => 77,
@@ -148,6 +150,19 @@ final class EasyMcpNativeFileCompatibilityIntegrationTest extends TestCase
         $_FILES = $request->get_file_params();
         try {
             $response = EasyMcpNativeFileCompatibilityAdapter::interceptMultipartCapture(null, [], $request);
+            if (!EasyMcpNativeFileCompatibilityAdapter::isLegacyNativeMultipartCompatibleVersion(EASY_MCP_AI_VERSION)) {
+                self::assertNull($response);
+                self::assertSame(415, rest_do_request($request)->get_status());
+
+                $upstream = new \WP_REST_Request('POST', '/easy-mcp-ai/v1/mcp');
+                $upstream->set_header('Content-Type', 'application/json');
+                $upstream->set_header('Accept', 'application/json');
+                $upstream->set_header('MCP-Protocol-Version', '2026-07-28');
+                $upstream->set_header('Mcp-Method', 'tools/call');
+                $upstream->set_header('Mcp-Name', 'wp_ability_nhk_v3_capture_ingest');
+                $upstream->set_body($request->get_param('request'));
+                $response = rest_do_request($upstream);
+            }
             self::assertInstanceOf(\WP_REST_Response::class, $response);
             self::assertSame(401, $response->get_status());
         } finally {
@@ -243,11 +258,11 @@ final class EasyMcpNativeFileCompatibilityIntegrationTest extends TestCase
             self::assertSame(['mimeTypes' => ['text/html;profile=mcp-app']], $discoverWire['result']['capabilities']['extensions']['io.modelcontextprotocol/ui'] ?? null);
             self::assertArrayHasKey('tools', $discoverWire['result']['capabilities']);
             self::assertArrayHasKey('resources', $discoverWire['result']['capabilities']);
-            self::assertArrayHasKey('serverInfo', $discoverWire['result']);
+            self::assertSame(['name' => 'easy-mcp-ai', 'version' => '1.7.18'], $discoverWire['result']['_meta']['io.modelcontextprotocol/serverInfo'] ?? null);
 
-            $initializeResponse = $this->dispatchAuthenticatedWire($rawToken, 'initialize', 401, null);
+            $initializeResponse = $this->dispatchAuthenticatedWire($rawToken, 'initialize', 401, null, '2025-11-25');
             $initializeWire = $this->wireBody($initializeResponse);
-            self::assertSame('2026-07-28', $initializeWire['result']['protocolVersion']);
+            self::assertSame('2025-11-25', $initializeWire['result']['protocolVersion'] ?? null, (string) wp_json_encode($initializeWire));
             self::assertSame(['mimeTypes' => ['text/html;profile=mcp-app']], $initializeWire['result']['capabilities']['extensions']['io.modelcontextprotocol/ui'] ?? null);
 
             $toolsWire = $this->wireBody($this->dispatchAuthenticatedWire($rawToken, 'tools/list', 400, null));
@@ -269,10 +284,10 @@ final class EasyMcpNativeFileCompatibilityIntegrationTest extends TestCase
             self::assertSame('ui://nhk/image-upload/v4.html', $readWire['result']['contents'][0]['uri']);
             self::assertSame('text/html;profile=mcp-app', $readWire['result']['contents'][0]['mimeType']);
             self::assertNotSame('', trim((string) ($readWire['result']['contents'][0]['text'] ?? '')));
-            self::assertSame('complete', $preProjection['resultType'] ?? null, 'The priority-9 boundary must already contain Easy MCP native resource content.');
-            self::assertSame(0, $preProjection['ttlMs'] ?? null);
-            self::assertSame('private', $preProjection['cacheScope'] ?? null);
-            self::assertSame('ui://nhk/image-upload/v4.html', $preProjection['contents'][0]['uri'] ?? null);
+            self::assertSame('complete', $preProjection['result']['resultType'] ?? null, 'The priority-9 boundary must already contain Easy MCP native resource content.');
+            self::assertSame(0, $preProjection['result']['ttlMs'] ?? null);
+            self::assertSame('private', $preProjection['result']['cacheScope'] ?? null);
+            self::assertSame('ui://nhk/image-upload/v4.html', $preProjection['result']['contents'][0]['uri'] ?? null);
 
             $unknownResponse = $this->dispatchAuthenticatedWire($rawToken, 'resources/read', 403, 'ui://nhk/image-upload/unknown.html');
             $unknownWire = $this->wireBody($unknownResponse);
@@ -323,6 +338,7 @@ final class EasyMcpNativeFileCompatibilityIntegrationTest extends TestCase
                 'io.modelcontextprotocol/clientCapabilities' => new \stdClass(),
             ],
         ];
+        if ($method === 'initialize') $params['protocolVersion'] = $protocolVersion;
         if ($uri !== null) $params['uri'] = $uri;
         if ($toolName !== null) {
             $params['name'] = $toolName;
@@ -333,9 +349,10 @@ final class EasyMcpNativeFileCompatibilityIntegrationTest extends TestCase
         $request->set_header('Accept', 'application/json');
         $request->set_header('MCP-Protocol-Version', $protocolVersion);
         $request->set_header('Mcp-Method', $method);
-        if ($uri !== null) $request->set_header('Mcp-Name', $uri);
+        if (($name = $uri ?? $toolName) !== null) $request->set_header('Mcp-Name', $name);
         $request->set_body((string) wp_json_encode(['jsonrpc' => '2.0', 'id' => $id, 'method' => $method, 'params' => $params]));
-        $response = rest_get_server()->dispatch($request);
+        $server = rest_get_server();
+        $response = apply_filters('rest_post_dispatch', $server->dispatch($request), $server, $request);
         self::assertInstanceOf(\WP_REST_Response::class, $response);
         return $response;
     }

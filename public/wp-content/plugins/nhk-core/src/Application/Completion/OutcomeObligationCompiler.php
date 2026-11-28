@@ -122,6 +122,9 @@ final class OutcomeObligationCompiler
             'obligations' => $obligations,
         ];
 
+        $ownerBinding = array_intersect_key($signals, array_flip(['owner_bindings', 'request_fingerprint']));
+        $binding += $ownerBinding;
+
         return [
             'version' => self::VERSION,
             'capture_id' => $captureId,
@@ -133,7 +136,7 @@ final class OutcomeObligationCompiler
             'public_request' => $publicRequested,
             'obligations' => $obligations,
             'fingerprint' => hash('sha256', CommandCanonicalizer::canonicalize($binding)),
-        ];
+        ] + $ownerBinding;
     }
 
     /** @return array{class:string,reason:string} */

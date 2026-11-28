@@ -52,7 +52,7 @@ final readonly class CaptureRecord
             'article_id' => $this->articleId,
             'article_state_token' => $this->articleStateToken,
             'assets' => $this->assets,
-            'context' => $this->context,
+            'context' => array_diff_key($this->context, ['media_binding_staging_acceptance' => true]),
             'authority_plan' => $this->context['authority_plan'] ?? null,
             'plan_fingerprint' => $this->context['plan_fingerprint'] ?? null,
             'authority_intent' => $this->context['authority_intent'] ?? null,

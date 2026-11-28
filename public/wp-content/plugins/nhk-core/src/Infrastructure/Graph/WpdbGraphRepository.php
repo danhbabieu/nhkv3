@@ -31,6 +31,33 @@ final class WpdbGraphRepository implements GraphRepository {
     public function findEdge(NodeReference $source,string $predicate,NodeReference $target): ?GraphEdge { $s=$this->findNode($source); $t=$this->findNode($target); if(!$s||!$t)return null; return $this->findEdgeByNodes($s->internal_node_id,$predicate,$t->internal_node_id); }
     public function findByUuid(string $uuid): ?GraphEdge { $row=$this->database->get_row($this->database->prepare("SELECT e.id,HEX(e.edge_uuid) edge_uuid,e.source_node_id,e.target_node_id,p.predicate_key,e.state,e.revision,e.created_at,e.updated_at,e.retired_at FROM {$this->edges} e JOIN {$this->predicates} p ON p.id=e.predicate_id WHERE e.edge_uuid=UNHEX(%s) LIMIT 1",str_replace('-','',$uuid)),ARRAY_A); return is_array($row)?$this->hydrate($row):null; }
     public function allEdges(bool $include_retired = true): array { $state = $include_retired ? '' : ' WHERE e.state=1'; $rows = $this->database->get_results("SELECT e.id,HEX(e.edge_uuid) edge_uuid,e.source_node_id,e.target_node_id,p.predicate_key,e.state,e.revision,e.created_at,e.updated_at,e.retired_at FROM {$this->edges} e JOIN {$this->predicates} p ON p.id=e.predicate_id{$state} ORDER BY e.id ASC", ARRAY_A) ?: []; return array_values(array_filter(array_map(fn (array $row): ?GraphEdge => $this->hydrate($row), $rows), static fn (?GraphEdge $edge): bool => $edge !== null)); }
+    /** @return array<string,list<NodeReference>> */
+    public function outgoingTargetsForKeys(string $sourceType, array $keys, string $predicate): array
+    {
+        if ($keys === []) return [];
+        if (count($keys) > 100) throw new \InvalidArgumentException('GRAPH_BATCH_TOO_LARGE');
+        $slots = implode(',', array_fill(0, count($keys), '%s'));
+        $rows = $this->database->get_results($this->database->prepare(
+            "SELECT s.endpoint_key AS source_key, t.endpoint_type, t.endpoint_key
+             FROM {$this->nodes} s
+             JOIN {$this->edges} e ON e.source_node_id=s.id AND e.state=1
+             JOIN {$this->predicates} p ON p.id=e.predicate_id
+             JOIN {$this->nodes} t ON t.id=e.target_node_id
+             WHERE s.endpoint_type=%s AND p.predicate_key=%s AND s.endpoint_key IN ({$slots})
+             ORDER BY e.id LIMIT 5001",
+            $sourceType, $predicate, ...$keys,
+        ), ARRAY_A);
+        if (!is_array($rows) || $this->database->last_error !== '') {
+            throw new \RuntimeException('GRAPH_BATCH_UNAVAILABLE');
+        }
+        if (count($rows) > 5000) throw new \RuntimeException('GRAPH_BATCH_FANOUT_EXCEEDED');
+        $result = array_fill_keys($keys, []);
+        foreach ($rows as $row) {
+            $result[$row['source_key']][] = new NodeReference($row['endpoint_type'], $row['endpoint_key']);
+        }
+        return $result;
+    }
+
     public function outgoing(GraphNode $source,?string $predicate,int $after_id,int $limit,bool $include_retired,?string $target_type=null): array { return $this->list($source->internal_node_id,$predicate,$after_id,$limit,$include_retired,true,$target_type); }
     public function incoming(GraphNode $target,?string $predicate,int $after_id,int $limit,bool $include_retired,?string $source_type=null): array { return $this->list($target->internal_node_id,$predicate,$after_id,$limit,$include_retired,false,$source_type); }
     public function retire(GraphEdge $edge,int $expected_revision): GraphEdge { return $this->changeState($edge,$expected_revision,EdgeState::RETIRED); }

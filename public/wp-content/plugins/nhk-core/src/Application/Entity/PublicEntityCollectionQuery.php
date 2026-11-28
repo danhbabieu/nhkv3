@@ -137,6 +137,9 @@ final class PublicEntityCollectionQuery
     {
         if (!$this->isAvailable() || !$this->types->has($entity->entityType)) return null;
         $item = $this->item($entity, '', true);
+        if ($item !== null && $entity->entityType === 'specimen' && $this->catalogue !== null) {
+            $item['products'] = $this->catalogue->publicProductHistory($entity);
+        }
         return $item === null ? null : $this->withoutOrderingMetadata($item);
     }
 

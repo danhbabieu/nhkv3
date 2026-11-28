@@ -95,7 +95,7 @@ use NHK\Core\Infrastructure\Capture\{WpdbCaptureAddendumRepository, WpdbCaptureR
 use NHK\Core\Infrastructure\Snapshot\SnapshotRuntimeComposition;
 
 final class Plugin {
-    private const REWRITE_VERSION = '11';
+    private const REWRITE_VERSION = '12';
     public static function boot(string $pluginFile): void {
         global $wpdb;
         $captureRepository = isset($wpdb) && is_object($wpdb) ? new WpdbCaptureRepository($wpdb) : null;
@@ -231,7 +231,38 @@ final class Plugin {
             $publicEvidence = new WpdbEvidenceRepository($wpdb);
             $publicKnowledge = new EntityKnowledgeProjection($publicClaims, $publicEvidence, $publicSources, $publicStatus, $publicSourceDisplayPolicy);
             $publicEntityMedia = new EntityMediaProjection($publicMedia, $publicAssets, $publicUsages, new SemanticSuitabilityPolicy(), new \NHK\Core\Infrastructure\Media\WpdbArticleMediaBlueprintRepository($wpdb));
-            $publicCatalogue = new SpecimenCatalogueQuery($publicAuthority, $publicTypes, $publicGraph, $publicRoutes, knowledge: static fn (string $type, string $id): array => $publicKnowledge->forSubject($id), media: static fn (string $type, string $id): array => $publicEntityMedia->forEntity($type, $id));
+            $publicCatalogue = new SpecimenCatalogueQuery($publicAuthority, $publicTypes, $publicGraph, $publicRoutes, knowledge: static fn (string $type, string $id): array => $publicKnowledge->forSubject($id), media: static fn (string $type, string $id): array => $publicEntityMedia->forEntity($type, $id), specimenMediaBatch: $publicEntityMedia->representativesForSpecimens(...));
+            $readSpecimenCatalogue = static function (array $result, int $page, int $limit, array $request) use ($publicCatalogue, $publicStatus, $publicRoutes): array {
+                if (!$publicStatus->authorityStorageReady()) return $result;
+                $selection = ['order' => ($request['order'] ?? '') === 'updated' ? 'updated' : 'default'];
+                $query = $request['nhk_entity_q'] ?? '';
+                $selection['nhk_entity_q'] = is_string($query) ? trim(wp_unslash(mb_substr($query, 0, 160))) : '';
+                $filters = ['order' => $selection['order'], 'query' => $selection['nhk_entity_q']];
+                foreach (['clock_type' => 'classification', 'brand' => 'brand'] as $facet => $type) {
+                    $selection[$facet] = [];
+                    foreach (array_slice((array) ($request[$facet] ?? []), 0, 10) as $value) {
+                        if (!is_string($value) || strlen($value) > 200 || !str_starts_with($value, '/')) continue;
+                        $path = wp_unslash($value);
+                        $selection[$facet][] = $path;
+                        $segments = explode('/', trim($path, '/'));
+                        $entity = $publicRoutes->resolve($type, $segments);
+                        if ($entity === null || $publicRoutes->path($entity) !== $path
+                            || ($facet === 'clock_type' && ($entity->payload['family'] ?? null) !== 'clock_type')) {
+                            $filters[$facet][] = $path; // Cannot match a canonical UUID.
+                            continue;
+                        }
+                        $filters[$facet][] = $entity->canonicalId;
+                    }
+                }
+                $result = $publicCatalogue->archive('specimen', $page, $limit, $filters);
+                unset($result['filters']);
+                return $result + ['selection' => $selection, 'available' => $result['status'] === 'available'];
+            };
+            add_filter('nhk_v3_specimen_catalogue', static fn (array $result, int $page, int $limit, array $request): array =>
+                $publicRoutes->withReadMemo(static fn (): array => $readSpecimenCatalogue($result, $page, $limit, $request)),
+                10,
+                4,
+            );
             $navigationProjection = new ClockTypeNavigationProjection(new NavigationTreeProjector(new WpdbNavigationRepository($wpdb, static function (\NHK\Core\Domain\PresentationNavigation\NavigationNode $node) use ($publicAuthority): bool {
                 $entity = $publicAuthority->findByCanonicalId($node->canonicalUuid);
                 return $entity !== null && $entity->entityType === 'classification' && $entity->active() && (($entity->payload['family'] ?? null) === 'clock_type');
@@ -755,7 +786,23 @@ final class Plugin {
                 'media_usage' => new \NHK\Core\Application\Graph\MediaUsageRelationshipAdapter($usages),
                 'evidence' => new \NHK\Core\Application\Graph\EvidenceRelationshipAdapter($evidence, $claims, $sources),
             ]);
-            $mcpRead = new McpReadHandler($authority, $types, $media, $assets, $usages, $videos, $claims, $evidence, new MigrationStatus(), $sources, null, new McpSemanticContextResolver($authority, $types), $wordpressAttachments, $mcpNeighborhood, $canonicalInventory, $graphInventory, $relationBackfill, null, $captureRepository, $relationshipRead, new \NHK\Core\Application\Governance\ProposalDiscoveryService($proposalRepository), new PublicResearchSourceDisplayPolicy());
+            $mcpRead = new McpReadHandler($authority, $types, $media, $assets, $usages, $videos, $claims, $evidence, new MigrationStatus(), $sources, null, new McpSemanticContextResolver($authority, $types), $wordpressAttachments, $mcpNeighborhood, $canonicalInventory, $graphInventory, $relationBackfill, null, $captureRepository, $relationshipRead, new \NHK\Core\Application\Governance\ProposalDiscoveryService($proposalRepository), new PublicResearchSourceDisplayPolicy(),
+                mixedPublicEntityReadback: static function ($owner) use ($publicEligibility, $publicRoutes): ?string {
+                    return $publicEligibility->evaluate($owner)->eligible ? $publicRoutes->path($owner) : null;
+                },
+                mixedDictionaryReadback: static function (string $term, string $senseId, array $specimenIds) use ($dictionaryRuntime): ?array {
+                    foreach ((array) ($dictionaryRuntime?->resolve($term)['resolved_terms'] ?? []) as $row) {
+                        if (($row['concept_id'] ?? '') === $senseId && ($row['destination_type'] ?? '') === 'specimen'
+                            && in_array($row['destination_id'] ?? '', $specimenIds, true)) return $row;
+                    }
+                    return null;
+                },
+                mixedFrontendReadback: static function ($owner, string $path) use ($entityMediaProjection): ?array {
+                    $projection = $entityMediaProjection->forEntity($owner->entityType, $owner->canonicalId);
+                    return (new \NHK\Core\Application\Completion\CanonicalEntityFrontendReadback())
+                        ->verify($owner, $path, $projection['representative']['url'] ?? null);
+                },
+            );
             // Relations are governed semantic children of Capture article
             // reconciliation (for example, a post --about--> classification
             // binding). Register the existing relation boundary alongside
@@ -993,14 +1040,32 @@ final class Plugin {
                     if (!$capture instanceof CaptureRecord) throw new \RuntimeException('STAGING_CAPTURE_NOT_FOUND');
                     return $stagingScopeVerifier->issueForCaptureDependencyPlan($capture, $plan);
                 },
-                relationScopeIssuer: static function (string $captureId, array $plan) use ($captureRepository, $stagingScopeVerifier, $endpoints): array {
+                relationScopeIssuer: static function (string $captureId, array $plan) use ($captureRepository, $stagingScopeVerifier, $endpoints, $mcpGovernance, $governance): array {
                     $capture = $captureRepository->findById($captureId);
                     if (!$capture instanceof CaptureRecord) throw new \RuntimeException('STAGING_CAPTURE_NOT_FOUND');
                     $payload = is_array($plan['payload'] ?? null) ? $plan['payload'] : [];
                     $payload = (new \NHK\Core\Application\Graph\RelationRevisionBinder($endpoints))->bind($payload);
                     $plan['payload'] = $payload;
-                    $scope = $stagingScopeVerifier->issueForCaptureChildRelation($capture, $plan);
-                    return $scope;
+                    $baseKey = $plan['idempotency_key'];
+                    for ($attempt = 0; $attempt < 8; ++$attempt) {
+                        $previous = $mcpGovernance->findByIdempotencyKey($plan['idempotency_key']);
+                        if ($previous === null || $previous->state->value === 'applied') break;
+                        $old = $previous->payload['staging_acceptance'] ?? [];
+                        if (($old['capture_id'] ?? '') !== $captureId
+                            || ($old['capture_fingerprint'] ?? '') !== $capture->requestFingerprint
+                            || ($old['idempotency_key'] ?? '') !== $plan['idempotency_key']
+                            || !$stagingScopeVerifier->canRenewChildRelationScope($old)) break;
+                        foreach (['source_type', 'source_uuid', 'source_revision', 'target_type', 'target_uuid', 'target_revision', 'predicate', 'origin', 'evidence_refs'] as $field) {
+                            if (($previous->payload[$field] ?? null) !== ($payload[$field] ?? null)) {
+                                throw new \RuntimeException('STAGING_CHILD_RELATION_RENEWAL_BINDING_MISMATCH');
+                            }
+                        }
+                        if ($previous->state->value !== 'cancelled') {
+                            $governance->cancel($previous->id, (string) get_current_user_id());
+                        }
+                        $plan['idempotency_key'] = 'capture-relation-renew:' . hash('sha256', $baseKey . ':' . $previous->id);
+                    }
+                    return $stagingScopeVerifier->issueForCaptureChildRelation($capture, $plan);
                 },
                 canonicalDependencies: $canonicalDependencies,
                 knowledgeRepository: $claims,
@@ -1251,7 +1316,7 @@ final class Plugin {
             $capture = null;
             $authorityCapture = new \NHK\Core\Application\Capture\AuthorityCaptureService(
                 $captureRepository,
-                static function (array $input, \NHK\Core\Domain\Capture\CaptureRecord $capture) use ($authority, $types, $documentation, $automationResolver, $authorityPolicyStorage, $explicitRelationIntentPlanner, $relationshipRead): array {
+                static function (array $input, \NHK\Core\Domain\Capture\CaptureRecord $capture) use ($authority, $types, $documentation, $automationResolver, $authorityPolicyStorage, $explicitRelationIntentPlanner, $relationshipRead, $evidence): array {
                     $checkpoint = $documentation->bootstrap();
                     $generic = \NHK\Core\Domain\Governance\AutomationMode::REVIEW_REQUIRED;
                     foreach (['brand', 'model', 'variant', 'movement', 'music', 'component', 'classification', 'specimen', 'product'] as $type) if (in_array($automationResolver->resolve($type), [\NHK\Core\Domain\Governance\AutomationMode::AUTO_APPROVE, \NHK\Core\Domain\Governance\AutomationMode::AUTO_PUBLISH], true)) $generic = \NHK\Core\Domain\Governance\AutomationMode::AUTO_APPROVE;
@@ -1268,7 +1333,7 @@ final class Plugin {
                         'predicate_registry_fingerprint' => hash('sha256', json_encode(array_map(static fn ($definition): array => [$definition->key, $definition->allowed_source_types, $definition->allowed_target_types, $definition->outbound_cardinality, $definition->inbound_cardinality], $predicateRegistry->all()), JSON_THROW_ON_ERROR)),
                         'semantic_contract_version' => 'authority-graph-2026-09-11',
                     ]);
-                    $plan = (new \NHK\Core\Application\Authority\AuthorityIntentPlanner($authority, $types, relationIntents: $explicitRelationIntentPlanner))->plan($input, ['capture_id' => $capture->captureId, 'capture_revision' => (int) ($capture->context['planning_revision'] ?? $capture->revision), 'contract' => $contract]);
+                    $plan = (new \NHK\Core\Application\Authority\AuthorityIntentPlanner($authority, $types, relationIntents: $explicitRelationIntentPlanner))->plan($input, ['capture_id' => $capture->captureId, 'capture_revision' => (int) ($input['_supplemental_planning_revision'] ?? $capture->context['planning_revision'] ?? $capture->revision), 'contract' => $contract]);
                     $operations = $input['relationship_operations'] ?? [];
                     if (is_array($operations) && array_is_list($operations)) {
                         foreach ($operations as $operationInput) {
@@ -1288,7 +1353,25 @@ final class Plugin {
                                 'provenance' => (string) ($operationInput['provenance'] ?? ''), 'evidence_refs' => (array) ($operationInput['evidence_refs'] ?? []), 'reason' => (string) ($operationInput['reason'] ?? ''),
                                 'preview_fingerprint' => $fingerprint, 'registry_hash' => (string) ($operationInput['registry_hash'] ?? ''), 'dependencies' => [], 'transition' => $transition,
                             ];
-                            if ($operation === 'ADD' && (($transition[0]['action'] ?? '') === 'RELATION_NO_OP')) $plan['relation_reuse'][] = $candidate + ['action' => 'REUSE', 'canonical_id' => $transition[0]['relation_id'] ?? '', 'revision' => $transition[0]['current_revision'] ?? 0, 'idempotent' => true];
+                            if (isset($input['_supplemental_planning_revision'])) {
+                                foreach ($candidate['evidence_refs'] as $reference) {
+                                    $record = $evidence->findByCanonicalId((string) ($reference['evidence_id'] ?? ''));
+                                    if ($record === null || !$record->active) {
+                                        $plan['blockers'][] = ['code' => 'EVIDENCE_INVALID'];
+                                        continue 2;
+                                    }
+                                    $candidate['evidence_revisions'][$record->canonicalId] = $record->revision;
+                                }
+                            }
+                            if (isset($preview['scope_state']['scope_code'])) {
+                                $candidate['scope_code'] = $preview['scope_state']['scope_code'];
+                            }
+                            if ($candidate['predicate'] === 'classified_as') {
+                                $classification = $authority->findByCanonicalId($candidate['target_uuid']);
+                                $candidate['scope'] = $candidate['source_type'];
+                                $candidate['target_family'] = (string) ($classification->payload['family'] ?? '');
+                            }
+                            if ($operation === 'ADD' && (($transition[0]['action'] ?? '') === 'RELATION_NO_OP')) $plan['relation_reuse'][] = ['action' => 'REUSE'] + $candidate + ['canonical_id' => $transition[0]['relation_id'] ?? '', 'revision' => $transition[0]['current_revision'] ?? 0, 'idempotent' => true];
                             else $plan['relation_candidates'][] = $candidate;
                         }
                         $plan['create_relations'] = array_values($plan['relation_candidates']);
@@ -1317,6 +1400,10 @@ final class Plugin {
                         'observations' => (array) ($record->context['observations'] ?? []),
                         'metadata' => is_array($planningInput['metadata'] ?? null) ? $planningInput['metadata'] : (array) ($record->context['metadata'] ?? []),
                     ];
+                    $continuationInput += array_intersect_key($planningInput, array_flip([
+                        'publish', 'video', 'media', 'media_ids', 'media_bindings', 'media_operations',
+                        'items', 'existing_media_urls',
+                    ]));
                     if (array_key_exists('knowledge_observation', $planningInput)) $continuationInput['knowledge_observation'] = (string) $planningInput['knowledge_observation'];
                     if (is_array($planningInput['knowledge_context'] ?? null)) $continuationInput['knowledge_context'] = $planningInput['knowledge_context'];
                     $continued = $capture->continueWithAddendum($record, $continuationInput);
@@ -1325,7 +1412,53 @@ final class Plugin {
                 null,
                 static function (\NHK\Core\Domain\Capture\CaptureRecord $capture, array $plan, array $ids) use ($stagingScopeVerifier): array {
                     return $stagingScopeVerifier->issueForAuthorityPlan($capture, $plan, $ids);
-                }
+                },
+                retireStaleSupplement: static function ($capture, array $previous) use ($mcpGovernance, $governance, $stagingScopeVerifier): bool {
+                    $pending = [];
+                    foreach ((array) ($previous['result']['proposal_ids'] ?? []) as $id) {
+                        $review = $mcpGovernance->review($id);
+                        $state = $review['state'] ?? '';
+                        if (in_array($state, ['applied', 'cancelled', 'rejected', 'superseded'], true)) continue;
+                        $scope = $review['payload']['staging_acceptance'] ?? [];
+                        if (($review['entity_type'] ?? '') !== 'relation'
+                            || ($scope['capture_id'] ?? '') !== $capture->captureId
+                            || ($scope['plan_fingerprint'] ?? '') !== $previous['plan']['plan_fingerprint']
+                            || $stagingScopeVerifier->isCurrentAuthorityScope($scope)) return false;
+                        $pending[] = $id;
+                    }
+                    if ($pending === []) return false;
+                    foreach ($pending as $id) $governance->cancel($id, (string) get_current_user_id());
+                    return true;
+                },
+                reconcileSupplement: static function ($capture, array $supplement) use ($mcpGovernance, $relationshipRead): array {
+                    $applied = [];
+                    foreach ((array) ($supplement['result']['proposal_ids'] ?? []) as $id) {
+                        $review = $mcpGovernance->review($id);
+                        $payload = $review['payload'] ?? [];
+                        if (($review['state'] ?? '') === 'applied'
+                            && ($payload['project_build_audit']['capture_id'] ?? '') === $capture->captureId
+                            && ($payload['project_build_audit']['plan_fingerprint'] ?? '') === $supplement['plan']['plan_fingerprint']) {
+                            $applied[$payload['candidate_id'] ?? ''] = $id;
+                        }
+                    }
+                    $receipts = [];
+                    $candidates = array_merge($supplement['plan']['relation_candidates'] ?? [], $supplement['plan']['relation_reuse'] ?? []);
+                    foreach ($candidates as $candidate) {
+                        $id = $candidate['candidate_id'];
+                        $reuse = ($candidate['action'] ?? '') === 'REUSE';
+                        if (!$reuse && !isset($applied[$id])) continue;
+                        $rows = $relationshipRead->list([
+                            'relationship_kind' => 'graph', 'state' => 'ACTIVE',
+                            'source_type' => $candidate['source_type'], 'source_id' => $candidate['source_uuid'],
+                            'target_type' => $candidate['target_type'], 'target_id' => $candidate['target_uuid'],
+                            'predicate' => $candidate['predicate'],
+                        ], 2)['items'] ?? [];
+                        if (count($rows) !== 1 || ($reuse && $rows[0]['edge_uuid'] !== ($candidate['canonical_id'] ?? ''))) continue;
+                        $receipts[$id] = ['canonical_readback' => $rows[0], 'proposal_id' => $applied[$id] ?? null];
+                    }
+                    return $receipts;
+                },
+                mixedCompletionReadback: $mcpRead->mixedCompletionReadback(...),
             );
             $captureAddendumRepository = new WpdbCaptureAddendumRepository($wpdb);
             $clockTypeMembershipReader = new GraphClockTypeCanonicalMembershipReader($graphService, $authority);

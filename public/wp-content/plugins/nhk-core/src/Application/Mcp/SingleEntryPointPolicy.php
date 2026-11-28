@@ -70,6 +70,8 @@ final class SingleEntryPointPolicy
         'nhk.dictionary.label.save',
         'nhk.dictionary.candidate.review',
         'nhk.dictionary.relation.handoff',
+        'nhk.dictionary.semantic-relation.apply',
+        'nhk.dictionary.lexical-relation.apply',
         'nhk.dictionary.materialization.apply',
     ];
 

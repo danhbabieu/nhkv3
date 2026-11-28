@@ -162,7 +162,8 @@ final class McpTransport
     {
         $name = (string) ($params['name'] ?? '');
         $arguments = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
-        if (in_array($name, ['nhk.media.ingest', 'nhk.media.upload-batch', 'nhk.capture.ingest'], true)) $arguments = $this->fileArgumentMetadata($arguments, $files);
+        // Capture validates JSON provided-file references separately from REST multipart parts.
+        if (in_array($name, ['nhk.media.ingest', 'nhk.media.upload-batch'], true)) $arguments = $this->fileArgumentMetadata($arguments, $files);
         $definition = null;
         foreach (McpToolCatalog::tools() as $tool) if ($tool['name'] === $name) { $definition = $tool; break; }
         if ($definition === null) throw new McpMethodNotFound('tools/call:' . $name);
@@ -604,7 +605,7 @@ final class McpTransport
             if ($relationshipOnly) return $this->previewRelationshipOperations($arguments);
             throw new \InvalidArgumentException('CAPTURE_DRY_RUN_UNSUPPORTED');
         }
-        unset($arguments['files']);
+        unset($arguments['files'], $arguments['_nhk_native_multipart']);
         if ($files !== []) {
             $arguments['files'] = $files;
             $arguments['_nhk_native_multipart'] = true;
@@ -619,6 +620,10 @@ final class McpTransport
         if ($authorityPacket) {
             $this->assertAuthoritySemanticWriteAllowed();
             if ($this->authorityCapture === null) throw new \RuntimeException('AUTHORITY_CAPTURE_UNAVAILABLE');
+            if (isset($arguments['capture_id']) && ($arguments['authority_intent']['mode'] ?? '') === 'PLAN'
+                && $relationshipOnly) {
+                return $this->authorityCapture->planSupplement((string) $arguments['capture_id'], $arguments);
+            }
             if (isset($arguments['capture_id'])) return $this->authorityCapture->continueWithApproval((string) $arguments['capture_id'], $arguments)->toArray();
             return $this->authorityCapture->execute($arguments)->toArray();
         }

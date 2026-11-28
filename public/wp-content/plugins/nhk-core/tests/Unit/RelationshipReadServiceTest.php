@@ -54,6 +54,30 @@ final class RelationshipReadServiceTest extends TestCase
         self::assertSame($before, $this->repository->allEdges());
     }
 
+    public function test_specimen_identity_preview_requires_and_binds_graph_context_scope(): void
+    {
+        $specimen = '33333333-3333-4333-8333-333333333333';
+        $this->endpoints->register('specimen', new FakeEndpointResolver('specimen', [$specimen]));
+        $input = [
+            'operation' => 'ADD',
+            'source' => ['type' => 'specimen', 'id' => $specimen],
+            'target' => ['type' => 'model', 'id' => $this->model],
+            'predicate' => 'specimen_of',
+            'provenance' => 'EXPLICIT_USER_KNOWLEDGE',
+            'evidence_refs' => [['evidence_id' => '44444444-4444-4444-8444-444444444444']],
+        ];
+
+        self::assertContains('RELATION_SCOPE_REQUIRED', $this->service->preview($input)['blockers']);
+        $preview = $this->service->preview($input + ['scope_code' => 'specimen']);
+        self::assertTrue($preview['safe_to_apply']);
+        self::assertSame('specimen', $preview['scope_state']['scope_code']);
+        $changed = $this->service->preview($input + [
+            'scope_code' => 'model',
+            'preview_fingerprint' => $preview['preview_fingerprint'],
+        ]);
+        self::assertContains('PREVIEW_FINGERPRINT_MISMATCH', $changed['blockers']);
+    }
+
     public function test_preview_add_of_exact_active_triple_is_idempotent_no_op_with_relation_read_back(): void
     {
         $edge = $this->repository->createEdge($this->repository->resolveNode(new NodeReference('model', $this->model)), $this->predicates->get('model_of'), $this->repository->resolveNode(new NodeReference('brand', $this->brand)));
