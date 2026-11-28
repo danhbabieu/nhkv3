@@ -1,5 +1,9 @@
 # NHK V3 Execution State
 
+## 2026-11-28 — Homepage heading
+
+The homepage H1 now reads “Chia sẻ kinh nghiệm sưu tầm.” The frontend contract test checks this wording.
+
 # Checkpoint — 2026-11-27 — Phase 3 final acceptance
 
 Separated migration and acceptance TEST databases by data directory and

@@ -19,7 +19,7 @@ get_header();
   <section class="hero home-hero-v2">
     <div class="hero-copy-block">
       <p class="eyebrow">Kho tri thức · hiện vật thật · nghiên cứu thật</p>
-      <h1>Kho tri thức đồng hồ cổ<br> <em>dành cho người chơi và sưu tầm.</em></h1>
+      <h1>Chia sẻ kinh nghiệm sưu tầm.</h1>
       <p class="hero-copy">Tra cứu và khám phá đồng hồ cổ qua hồ sơ, hình ảnh, tri thức và những mối liên hệ trong kho NHK.</p>
       <?php get_search_form(); ?>
       <?php if ($heroEntryPoints !== []): ?><nav class="hero-gateways hero-entry-points" aria-label="Bốn cửa tra cứu chính"><?php foreach ($heroEntryPoints as $item): $label = (string) $item['label']; ?><a class="hero-entry-card" href="<?php echo esc_url(home_url((string) $item['path'])); ?>"><strong><?php echo esc_html($label); ?></strong><span><?php echo esc_html($heroGateways[$label]); ?></span><b aria-hidden="true">→</b></a><?php endforeach; ?></nav><?php endif; ?>
