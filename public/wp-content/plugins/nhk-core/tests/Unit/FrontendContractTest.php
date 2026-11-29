@@ -7,6 +7,18 @@ use PHPUnit\Framework\TestCase;
 
 final class FrontendContractTest extends TestCase
 {
+    public function test_shared_catalogue_intro_has_one_gallery_and_uses_only_eligible_video_embeds(): void
+    {
+        $theme = dirname(__DIR__, 4) . '/themes/nhk-v3';
+        $entity = (string) file_get_contents($theme . '/entity.php');
+        $intro = (string) file_get_contents($theme . '/template-parts/presentation/catalogue-intro.php');
+        self::assertStringContainsString("template-parts/presentation/catalogue-intro", $entity);
+        self::assertStringNotContainsString("template-parts/presentation/specimen-gallery", $entity);
+        self::assertSame(1, substr_count($intro, "template-parts/presentation/specimen-gallery"));
+        self::assertStringContainsString("!empty(\$v['embed_url'])", $intro);
+        self::assertStringNotContainsString('default-archive.svg', $intro);
+    }
+
     public function test_homepage_uses_query_service_and_semantic_modules_are_not_fixture_lists(): void
     {
         $theme = dirname(__DIR__, 4) . '/themes/nhk-v3';

@@ -38,7 +38,7 @@ function nhk_v3_assets(): void
     wp_register_style('nhk-v3-entity', get_theme_file_uri('entity.css'), $dependencies['nhk-v3-entity'] ?? ['nhk-v3-style'], '1.1.0');
     wp_register_style('nhk-v3-media-video', get_theme_file_uri('media-video.css'), $dependencies['nhk-v3-media-video'] ?? ['nhk-v3-style'], '1.0.3');
     wp_register_style('nhk-v3-knowledge', get_theme_file_uri('knowledge.css'), $dependencies['nhk-v3-knowledge'] ?? ['nhk-v3-style'], '1.0.2');
-    wp_register_style('nhk-v3-album-style', get_theme_file_uri('album.css'), $dependencies['nhk-v3-album-style'] ?? ['nhk-v3-style'], '1.0.2');
+    wp_register_style('nhk-v3-album-style', get_theme_file_uri('album.css'), $dependencies['nhk-v3-album-style'] ?? ['nhk-v3-style'], '1.0.4');
     wp_register_style('nhk-v3-dictionary', get_theme_file_uri('dictionary.css'), $dependencies['nhk-v3-dictionary'] ?? ['nhk-v3-style'], '1.0.0');
     wp_register_style('nhk-v3-comparison', get_theme_file_uri('comparison.css'), $dependencies['nhk-v3-comparison'] ?? ['nhk-v3-style'], '1.0.0');
 
@@ -74,7 +74,7 @@ function nhk_v3_assets(): void
             'nhk-v3-music-dossier' => 'music-dossier.js',
             default => '',
         };
-        if ($src !== '') wp_enqueue_script($handle, get_theme_file_uri($src), [], '1.1.1', true);
+        if ($src !== '') wp_enqueue_script($handle, get_theme_file_uri($src), [], $handle === 'nhk-v3-album' ? '1.1.2' : '1.1.1', true);
     }
 }
 add_action('wp_enqueue_scripts', 'nhk_v3_assets');

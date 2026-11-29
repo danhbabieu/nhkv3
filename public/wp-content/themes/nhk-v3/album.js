@@ -82,8 +82,8 @@
     });
     if (dialog) dialog.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') { event.preventDefault(); closeDialog(); return; }
-      if (event.key === 'ArrowLeft') { event.preventDefault(); show(current - 1); return; }
-      if (event.key === 'ArrowRight') { event.preventDefault(); show(current + 1); return; }
+      if (event.key === 'ArrowLeft') { event.stopPropagation(); event.preventDefault(); show(current - 1); return; }
+      if (event.key === 'ArrowRight') { event.stopPropagation(); event.preventDefault(); show(current + 1); return; }
       if (event.key !== 'Tab') return;
       var focusable = Array.prototype.slice.call(dialog.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter(function (node) { return !node.disabled; });
       if (!focusable.length) return;

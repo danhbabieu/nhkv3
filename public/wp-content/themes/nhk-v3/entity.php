@@ -33,6 +33,7 @@ get_header();
     $isMusicDossier = $type === 'music' && ($musicDossier['status'] ?? '') === 'AVAILABLE';
     $identity = is_array($profile['identity'] ?? null) ? $profile['identity'] : (is_array($dossier['identity'] ?? null) ? $dossier['identity'] : ['type' => $type, 'name' => (string) ($entity['name'] ?? ''), 'payload' => is_array($entity['payload'] ?? null) ? $entity['payload'] : [], 'url' => $entity['url'] ?? null]);
     $payload = is_array($identity['payload'] ?? null) ? $identity['payload'] : [];
+    $catalogueDetail = in_array($type, ['specimen', 'product'], true);
     $visiblePayload = [];
     foreach ($payload as $key => $value) {
         if (in_array((string) $key, ['description', 'summary'], true) || str_ends_with((string) $key, '_uuid')) continue;
@@ -51,6 +52,19 @@ get_header();
     $primary = is_array($profile['primary_media'] ?? null) ? $profile['primary_media'] : (is_array($dossier['primary_media'] ?? null) ? $dossier['primary_media'] : (is_array($legacyMedia['representative'] ?? null) ? $legacyMedia['representative'] : null));
     $gallery = is_array($profile['media_gallery'] ?? null) ? $profile['media_gallery'] : (is_array($dossier['media_gallery'] ?? null) ? $dossier['media_gallery'] : $legacyGallery);
     $relationSections = is_array($profile['relation_sections'] ?? null) ? $profile['relation_sections'] : (is_array($dossier['relation_sections'] ?? null) ? $dossier['relation_sections'] : []);
+    $relatedSpecimens = [];
+    if ($type === 'specimen') {
+        foreach ($relationSections['specimens'] ?? [] as $item) {
+            $origin = $item['origin'] ?? [];
+            $via = $origin['via_types'][0] ?? '';
+            $predicate = ['variant' => 'specimen_of', 'model' => 'specimen_of', 'classification' => 'classified_as'][$via] ?? null;
+            $url = nhk_v3_public_url($item['url'] ?? null);
+            if (!$predicate || ($origin['predicates'] ?? []) !== [$predicate, $predicate]
+                || $url === '' || $url === nhk_v3_public_url($identity['url'] ?? null) || empty($item['title'])) continue;
+            $relatedSpecimens[$via][$url] = $item['title'];
+        }
+        unset($relationSections['specimens']);
+    }
     $entityDiscovery = nhk_v3_contextual_discovery_items($profileKey !== '' ? $profileKey : $type, array_fill_keys(array_keys(array_filter($relationSections)), true));
     $relatedGroups = is_array($entity['related'] ?? null) ? $entity['related'] : [];
     if ($type === 'brand') unset($relatedGroups['entities']);
@@ -80,7 +94,7 @@ get_header();
     $readerGuide = is_array($view['reader_guide'] ?? null) ? $view['reader_guide'] : [];
     $readerGuideLabels = ['definition' => 'Đây là gì?', 'context' => 'Vai trò & bối cảnh', 'collector_value' => 'Giá trị sưu tầm', 'collector_focus' => 'Người sưu tầm thường xem gì?'];
     $readerGuideHasContent = false;
-    foreach ($readerGuideLabels as $guideKey => $_guideLabel) {
+    foreach ($catalogueDetail ? [] : $readerGuideLabels as $guideKey => $_guideLabel) {
         $guide = is_array($readerGuide[$guideKey] ?? null) ? $readerGuide[$guideKey] : [];
         foreach ((array) ($guide['items'] ?? []) as $guideItem) if (is_array($guideItem) && trim((string) ($guideItem['text'] ?? '')) !== '') { $readerGuideHasContent = true; break 2; }
     }
@@ -105,6 +119,13 @@ get_header();
     $showClockNavigationChildren = $clockNavigationChildren !== [] && ($clockHierarchyNames === [] || $clockNavigationNames !== $clockHierarchyNames);
 ?>
   <?php $breadcrumbItems = is_array($entity['navigation_breadcrumb'] ?? null) ? $entity['navigation_breadcrumb'] : (is_array($view['breadcrumbs'] ?? null) ? $view['breadcrumbs'] : []); if ($breadcrumbItems === []) $breadcrumbItems = [['name' => (string) ($identity['name'] ?? '')]]; get_template_part('template-parts/presentation/breadcrumbs', null, ['items' => array_merge([['label' => $label, 'url' => (string) ($context['archive_url'] ?? home_url($archivePaths[$type] ?? '/'))]], $breadcrumbItems)]); ?>
+  <?php if ($catalogueDetail): ?>
+    <?php get_template_part('template-parts/presentation/catalogue-intro', null, [
+        'type' => $type, 'label' => $label, 'identity' => $identity, 'payload' => $payload,
+        'primary' => $primary, 'gallery' => $gallery, 'relations' => $relationSections,
+        'products' => $entity['products'] ?? [],
+    ]); ?>
+  <?php else: ?>
   <?php get_template_part('template-parts/presentation/entity-hero', null, ['view' => $view, 'label' => $label, 'fallback' => $fallback, 'name' => (string) ($identity['name'] ?? '')]); ?>
   <?php if ($type === 'specimen'): ?>
     <?php $offerLabels = ['listed' => 'Đang chào bán', 'sold' => 'Đã bán', 'expired' => 'Đã hết hạn', 'archived' => 'Đã lưu trữ']; ?>
@@ -119,7 +140,8 @@ get_header();
   <?php endif; ?>
   <?php $sectionStatus = is_array($view['section_status'] ?? null) ? $view['section_status'] : []; $localSections = ['dinh-huong' => ['label' => 'Định hướng đọc', 'available' => $readerGuideHasContent], 'ho-so' => ['label' => 'Tổng quan', 'available' => $visiblePayload !== [] || $sectionStatus === []], 'tri-thuc' => ['label' => 'Tri thức', 'available' => $facets !== [] || $claimProjection !== [] || (($sectionStatus['knowledge']['status'] ?? '') === 'AVAILABLE')], 'hinh-anh' => ['label' => 'Hình ảnh', 'available' => $gallery !== [] || (($sectionStatus['media']['status'] ?? '') === 'AVAILABLE')], 'video' => ['label' => 'Video', 'available' => !empty($relationSections['videos']) || (($sectionStatus['videos']['status'] ?? '') === 'AVAILABLE')], 'bai-viet' => ['label' => 'Bài viết', 'available' => !empty($relationSections['articles']) || (($sectionStatus['articles']['status'] ?? '') === 'AVAILABLE')]]; get_template_part('template-parts/presentation/local-section-nav', null, ['sections' => $localSections]); ?>
 
-  <div class="semantic-layout">
+  <?php endif; ?>
+  <div class="<?php echo $catalogueDetail ? 'catalogue-body' : 'semantic-layout'; ?>">
     <div class="semantic-main">
       <?php if ($readerGuideHasContent): ?><section id="dinh-huong" class="dossier-section reader-guide" aria-labelledby="reader-guide-title">
         <div class="section-head"><div><p class="eyebrow">Mở hồ sơ</p><h2 id="reader-guide-title">Đọc hồ sơ này theo bốn câu hỏi</h2></div></div>
@@ -135,7 +157,7 @@ get_header();
 
       <?php if ($isMusicDossier): get_template_part('template-parts/presentation/music-dossier', null, ['dossier' => $musicDossier]); endif; ?>
 
-      <?php if ($visiblePayload !== [] && !$isMusicDossier): ?>
+      <?php if (!$catalogueDetail && $visiblePayload !== [] && !$isMusicDossier): ?>
       <section id="ho-so" class="dossier-section"><div class="section-head"><div><p class="eyebrow">Hồ sơ</p><h2>Thông tin định danh</h2></div></div><dl class="entity-facts"><?php foreach ($visiblePayload as $key => $value): ?><dt><?php echo esc_html(nhk_v3_public_label((string) $key)); ?></dt><dd><?php echo esc_html(nhk_v3_public_value($value)); ?></dd><?php endforeach; ?></dl></section>
       <?php endif; ?>
 
@@ -189,12 +211,12 @@ get_header();
       </section>
       <?php endif; ?>
 
-      <?php if ($claimProjection !== []): ?>
+      <?php if ($claimProjection !== [] && (!$catalogueDetail || (($claimProjection['status'] ?? '') === 'available' && array_filter(array_column($claimProjection['sections'] ?? [], 'claims'))))): ?>
       <section id="tri-thuc-chung-cu" class="dossier-section claim-ledger" aria-labelledby="claim-ledger-title">
         <div class="section-head"><div><p class="eyebrow">Tri thức &amp; chứng cứ</p><h2 id="claim-ledger-title">Tri thức về <?php echo esc_html(nhk_v3_public_brand_text((string) ($identity['name'] ?? 'hồ sơ này'))); ?></h2></div><?php if (isset($claimProjection['claim_count']) && is_numeric($claimProjection['claim_count'])): ?><span class="claim-ledger-count"><?php echo esc_html((string) $claimProjection['claim_count']); ?> ghi nhận</span><?php endif; ?></div>
         <?php if (($claimProjection['status'] ?? '') !== 'available'): ?><p class="projection-note">Tri thức chi tiết đang được cập nhật.</p>
         <?php elseif (!empty($claimProjection['sections'])): foreach ($claimProjection['sections'] as $section): if (!is_array($section) || empty($section['claims'])) continue; $sectionOpen = (int) ($section['total_count'] ?? 0) <= 12; ?><details class="claim-ledger-section" <?php echo $sectionOpen ? 'open' : ''; ?>><summary aria-expanded="<?php echo $sectionOpen ? 'true' : 'false'; ?>"><span><?php echo esc_html((string) ($section['label'] ?? 'Tri thức')); ?></span><strong><?php echo esc_html((string) ($section['total_count'] ?? $section['claim_count'] ?? 0)); ?></strong></summary><div class="claim-ledger-stack">
-          <?php foreach ((array) $section['claims'] as $projectedClaim): if (!is_array($projectedClaim)) continue; ?><article class="claim-card"><p><?php echo esc_html(nhk_v3_public_copy((string) ($projectedClaim['display_text'] ?? ''))); ?></p><div class="claim-card-meta"><span class="claim-scope-badge"><?php echo esc_html(($projectedClaim['scope'] ?? 'direct') === 'direct' ? 'Áp dụng trực tiếp' : 'Liên quan có ngữ cảnh'); ?></span><span><?php echo esc_html((string) (($projectedClaim['evidence_summary']['source_count'] ?? 0) . ' nguồn · ' . ($projectedClaim['evidence_summary']['evidence_count'] ?? 0) . ' chứng cứ')); ?></span><?php if (($projectedClaim['status'] ?? '') === 'disputed'): ?><span>Đang tranh luận</span><?php elseif (($projectedClaim['status'] ?? '') === 'uncertain'): ?><span>Cần kiểm chứng</span><?php endif; ?></div><?php if (is_array($projectedClaim['source_context'] ?? null)): ?><small class="claim-context">Từ node liên quan: <?php echo esc_html((string) ($projectedClaim['source_context']['node_label'] ?? '')); ?></small><?php endif; ?></article><?php endforeach; ?>
+          <?php foreach ((array) $section['claims'] as $projectedClaim): if (!is_array($projectedClaim)) continue; ?><article class="claim-card"><p><?php echo esc_html(nhk_v3_public_copy((string) ($projectedClaim['display_text'] ?? ''))); ?></p><div class="claim-card-meta"><span class="claim-scope-badge"><?php echo esc_html(($projectedClaim['scope'] ?? 'direct') === 'direct' ? 'Áp dụng trực tiếp' : 'Liên quan có ngữ cảnh'); ?></span><span><?php echo esc_html((string) (($projectedClaim['evidence_summary']['source_count'] ?? 0) . ' nguồn · ' . ($projectedClaim['evidence_summary']['evidence_count'] ?? 0) . ' chứng cứ')); ?></span><?php if (($projectedClaim['status'] ?? '') === 'disputed'): ?><span>Đang tranh luận</span><?php elseif (($projectedClaim['status'] ?? '') === 'uncertain'): ?><span>Cần kiểm chứng</span><?php endif; ?></div><?php if (is_array($projectedClaim['source_context'] ?? null)): ?><small class="claim-context">Từ hồ sơ liên quan: <?php echo esc_html((string) ($projectedClaim['source_context']['node_label'] ?? '')); ?></small><?php endif; ?></article><?php endforeach; ?>
         </div></details><?php endforeach; else: ?><p class="projection-note">Chưa có ghi nhận công khai phù hợp.</p><?php endif; ?>
       </section>
       <?php endif; ?>
@@ -234,9 +256,7 @@ get_header();
         </section>
       <?php endif; ?>
 
-      <?php if (in_array($type, ['specimen', 'product'], true) && ($primary !== null || $gallery !== [])): ?>
-        <?php get_template_part('template-parts/presentation/specimen-gallery', null, ['primary' => $primary, 'gallery' => $gallery, 'name' => $identity['name'] ?? '']); ?>
-      <?php elseif ($gallery !== [] && !$isMusicDossier): ?>
+      <?php if (!$catalogueDetail && $gallery !== [] && !$isMusicDossier): ?>
       <section id="hinh-anh" class="dossier-section"><div class="section-head"><div><p class="eyebrow">Hiện vật</p><h2>Hình ảnh liên quan trực tiếp</h2></div><a class="text-link" href="<?php echo esc_url(home_url('/thu-vien/')); ?>">Mở thư viện →</a></div><div class="media-mosaic entity-gallery"><?php foreach ($gallery as $item): $visual = nhk_v3_media_presentation(is_array($item) ? $item : []); if ($visual['url'] === '') continue; $mediaDestination = nhk_v3_media_content_url(is_array($item) ? $item : []); ?><figure class="media-figure"><?php if ($mediaDestination !== ''): ?><a href="<?php echo esc_url($mediaDestination); ?>"><?php endif; ?><img src="<?php echo esc_url($visual['url']); ?>" alt="<?php echo esc_attr((string) ($item['alt'] ?? $identity['name'] ?? '')); ?>" loading="lazy" decoding="async"<?php if ($visual['srcset'] !== ''): ?> srcset="<?php echo esc_attr($visual['srcset']); ?>"<?php endif; ?><?php if ($visual['sizes'] !== ''): ?> sizes="<?php echo esc_attr($visual['sizes']); ?>"<?php endif; ?><?php if ($visual['width'] > 0): ?> width="<?php echo esc_attr((string) $visual['width']); ?>"<?php endif; ?><?php if ($visual['height'] > 0): ?> height="<?php echo esc_attr((string) $visual['height']); ?>"<?php endif; ?>><?php if ($mediaDestination !== ''): ?></a><?php endif; ?></figure><?php endforeach; ?></div></section>
       <?php endif; ?>
 
@@ -246,7 +266,11 @@ get_header();
       </section>
       <?php endif; ?>
 
-      <?php if (!$isMusicDossier): ?><?php $profileOrder = is_array($view['profile']['relation_order'] ?? null) ? $view['profile']['relation_order'] : (is_array($profile['relation_order'] ?? null) ? $profile['relation_order'] : (is_array($view['profile']['section_order'] ?? null) ? $view['profile']['section_order'] : [])); $order = array_values(array_filter($profileOrder, static fn(string $group): bool => isset($relationLabels[$group]))); if ($order === []) $order = array_keys($relationLabels); foreach ($order as $group): $items = is_array($relationSections[$group] ?? null) ? $relationSections[$group] : []; $renderableItems = array_values(array_filter($items, static function ($item) use ($group): bool { if (!is_array($item)) return false; if ($group === 'media') return nhk_v3_media_presentation($item)['url'] !== ''; return nhk_v3_public_url($item['url'] ?? null) !== '' && trim((string) ($item['title'] ?? '')) !== ''; })); if ($renderableItems === []) continue; $items = $renderableItems; $heading = $relationLabels[$group] ?? 'Liên quan'; ?>
+      <?php if ($catalogueDetail): ?>
+        <?php get_template_part('template-parts/presentation/catalogue-relations', null, ['sections' => $relationSections, 'labels' => $relationLabels]); ?>
+      <?php endif; ?>
+      <?php if (!$isMusicDossier): ?><?php $profileOrder = is_array($view['profile']['relation_order'] ?? null) ? $view['profile']['relation_order'] : (is_array($profile['relation_order'] ?? null) ? $profile['relation_order'] : (is_array($view['profile']['section_order'] ?? null) ? $view['profile']['section_order'] : [])); $order = array_values(array_filter($profileOrder, static fn(string $group): bool => isset($relationLabels[$group]))); if ($order === []) $order = array_keys($relationLabels); foreach ($order as $group): if ($catalogueDetail && !in_array($group, ['videos', 'media'], true)) continue; $items = is_array($relationSections[$group] ?? null) ? $relationSections[$group] : []; $renderableItems = array_values(array_filter($items, static function ($item) use ($group): bool { if (!is_array($item)) return false; if ($group === 'media') return nhk_v3_media_presentation($item)['url'] !== ''; return nhk_v3_public_url($item['url'] ?? null) !== '' && trim((string) ($item['title'] ?? '')) !== ''; })); if ($catalogueDetail && $group === 'videos') $renderableItems = array_filter($renderableItems, static fn(array $item): bool => empty($item['embed_url']));
+        if ($renderableItems === []) continue; $items = $renderableItems; $heading = $relationLabels[$group] ?? 'Liên quan'; ?>
       <section class="dossier-section relation-section relation-group-<?php echo esc_attr($group); ?>"><div class="section-head"><div><p class="eyebrow">Liên quan</p><h2><?php echo esc_html($heading); ?></h2></div></div>
         <?php if ($group === 'videos'): ?><div class="video-card-grid"><?php foreach ($items as $item): ?>
           <?php if (in_array($type, ['specimen', 'product'], true) && !empty($item['embed_url'])): ?>
@@ -267,6 +291,17 @@ get_header();
       <?php endif; ?>
     </div>
 
+    <?php if ($catalogueDetail): ?>
+      <?php $terms = array_filter($dictionaryTerms, static fn($term): bool => is_array($term) && nhk_v3_public_url($term['url'] ?? null) !== '' && !empty($term['title'])); ?>
+      <?php if ($terms): ?><section><h2>Từ điển liên quan</h2><ul><?php foreach ($terms as $term): ?><li><a href="<?php echo esc_url(nhk_v3_public_url($term['url'])); ?>"><?php echo esc_html($term['title']); ?></a></li><?php endforeach; ?></ul></section><?php endif; ?>
+      <?php if ($relatedSpecimens): ?><section class="dossier-section"><h2><?php echo count($relatedSpecimens) === 1 && isset($relatedSpecimens['model']) ? 'Hiện vật cùng dòng máy' : 'Hiện vật liên quan'; ?></h2>
+        <?php foreach (['variant' => 'Cùng phiên bản', 'model' => 'Cùng dòng máy', 'classification' => 'Cùng phân loại'] as $via => $heading):
+            if (empty($relatedSpecimens[$via])) continue; ?>
+          <?php if (count($relatedSpecimens) > 1 || $via !== 'model'): ?><h3><?php echo esc_html($heading); ?></h3><?php endif; ?><ul><?php foreach ($relatedSpecimens[$via] as $url => $name): ?>
+            <li><a href="<?php echo esc_url($url); ?>"><?php echo esc_html($name); ?></a></li>
+          <?php endforeach; ?></ul>
+        <?php endforeach; ?></section><?php endif; ?>
+    <?php else: ?>
     <aside class="context-rail" aria-label="Thông tin liên quan">
       <?php $entityRailRelations = $relationSections; foreach (['media', 'videos', 'articles'] as $railGroup) if (empty($entityRailRelations[$railGroup]) && !empty($view[$railGroup])) $entityRailRelations[$railGroup] = $view[$railGroup]; if ($entityRailRelations === []) get_template_part('template-parts/presentation/visual-rail', null, ['view' => $view]); get_template_part('template-parts/presentation/contextual-discovery', null, ['modules' => nhk_v3_contextual_discovery_content_modules($entityRailRelations, $profileKey !== '' ? $profileKey : $type), 'context' => 'entity']); ?>
       <?php if ($profileKey !== 'clock_type' && is_array($view['hierarchy'] ?? null)): ?><div class="context-box"><p class="eyebrow">Cấu trúc</p><?php get_template_part('template-parts/presentation/hierarchy-nav', null, ['hierarchy' => $view['hierarchy']]); ?></div><?php endif; ?>
@@ -274,6 +309,7 @@ get_header();
       <?php if ($dictionaryTerms !== []): ?><div class="context-box"><p class="eyebrow">Từ điển liên quan</p><ul class="context-list"><?php foreach ($dictionaryTerms as $term): $url = nhk_v3_public_url($term['url'] ?? null); if ($url === '') continue; ?><li><a href="<?php echo esc_url($url); ?>"><strong><?php echo esc_html((string) ($term['title'] ?? '')); ?></strong><?php if (($term['description'] ?? '') !== ''): ?><span><?php echo esc_html(wp_trim_words((string) $term['description'], 14)); ?></span><?php endif; ?></a></li><?php endforeach; ?></ul></div><?php endif; ?>
       <?php if ($entityDiscovery !== []): ?><div class="context-box"><p class="eyebrow">Khám phá thêm</p><nav aria-label="Khám phá theo hồ sơ"><?php foreach ($entityDiscovery as $item): ?><a href="<?php echo esc_url(home_url($item['path'])); ?>"><?php echo esc_html($item['label']); ?> <span aria-hidden="true">→</span></a><?php endforeach; ?></nav></div><?php endif; ?>
     </aside>
+    <?php endif; ?>
   </div>
 
 <?php elseif ($type === 'specimen' && isset($context['archive']['status'])): ?>

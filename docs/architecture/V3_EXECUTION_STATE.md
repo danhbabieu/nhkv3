@@ -27473,3 +27473,7 @@ previews removal of the stray editorial binding for exact approval.
 Editorial archive routes now mark the main query as an archive before
 templates and SEO run. Both editorial archive titles and canonical URLs
 are selected ahead of native homepage/category fallbacks.
+
+### Shared catalogue detail · demo release candidate
+
+Specimen and Product share the image-led catalogue layout. Gallery, on-object video, observations and related knowledge follow the existing public dossier. Theme-only release for demo; no semantic mutation.
