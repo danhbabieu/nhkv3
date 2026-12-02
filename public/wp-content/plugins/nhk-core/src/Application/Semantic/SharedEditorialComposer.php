@@ -94,7 +94,8 @@ final class SharedEditorialComposer
         $guard->assertSafe($body);
         $status = $traceFailure ? 'review' : ($trace === [] ? ($input !== '' ? 'sparse_input' : 'review') : 'available');
         $novelty = $this->informationGain($claimTexts, $plan->inputContext);
-        return new EditorialDraft($status, $plan->profile, $title, $this->summary($paragraphs[0], $articleComposition ? (string) ($plan->inputContext['excerpt'] ?? '') : ''), $body, $trace, [
+        $summarySeed = (string) ($paragraphs[0] ?? ($plan->inputContext['excerpt'] ?? $input));
+        return new EditorialDraft($status, $plan->profile, $title, $this->summary($summarySeed, $articleComposition ? (string) ($plan->inputContext['excerpt'] ?? '') : ''), $body, $trace, [
             'mode' => $trace === [] ? ($input !== '' ? 'sparse_input' : 'no_selected_knowledge') : 'selected_knowledge',
             'information_gain' => $novelty,
             'visual_support' => $plan->visualSupport,

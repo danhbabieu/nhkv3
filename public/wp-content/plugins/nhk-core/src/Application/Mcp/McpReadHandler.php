@@ -199,8 +199,70 @@ final class McpReadHandler
             'publication' => is_array($diagnostics['publication'] ?? null) ? ['eligible' => ($diagnostics['publication']['eligible'] ?? false) === true, 'status' => (string) ($diagnostics['publication']['status'] ?? ''), 'blockers' => array_values(array_map('strval', (array) ($diagnostics['publication']['blockers'] ?? [])))] : null,
             'enrichment' => ['complete' => ($completion['complete'] ?? false) === true, 'deep_enrichment' => $diagnostics['deep_enrichment']['status'] ?? null, 'missing' => $completion['missing_required_owners'] ?? []],
             'result_packet' => $this->resultPacket($capture, $completion, $diagnostics),
+            'supplemental_plan' => $this->supplementalPlanReadback($context),
             'retry' => ['eligible' => $currentDecision['retry']['eligible'], 'reason' => $currentDecision['retry']['reason'], 'capture_id' => $capture->captureId],
         ];
+    }
+
+    /** Return only the owner-reviewable current manifest and safe receipt summaries. */
+    private function supplementalPlanReadback(array $context): ?array
+    {
+        $state = $context['universal_supplemental_plan'] ?? null;
+        $current = is_array($state) ? ($state['current'] ?? null) : null;
+        if (!is_array($current)) return null;
+        $projection = array_intersect_key($current, array_flip([
+            'status', 'fingerprint', 'manifest', 'capture_revision', 'created_at', 'approved_at',
+        ]));
+        $history = [];
+        foreach ((array) ($state['history'] ?? []) as $entry) {
+            if (!is_array($entry)) continue;
+            $history[] = array_intersect_key($entry, array_flip(['status', 'fingerprint', 'capture_revision', 'created_at', 'superseded_at']));
+        }
+        if ($history !== []) $projection['history'] = $history;
+        $candidateReceipts = [];
+        foreach ((array) ($current['candidate_receipts'] ?? []) as $candidateId => $receipt) {
+            if (!is_array($receipt)) continue;
+            $item = array_intersect_key($receipt, array_flip(['status', 'reason', 'verified_at']));
+            $canonicalReadback = $this->safeSupplementalReadback($receipt['receipt']['canonical_readback'] ?? null);
+            if ($canonicalReadback !== []) $item['canonical_readback'] = $canonicalReadback;
+            $candidateReceipts[(string) $candidateId] = $item;
+        }
+        if ($candidateReceipts !== []) $projection['candidate_receipts'] = $candidateReceipts;
+        $completion = $current['completion_receipt'] ?? null;
+        if (is_array($completion)) {
+            $safeCompletion = array_intersect_key($completion, array_flip(['status', 'reason', 'obligation', 'verified_at']));
+            $obligations = [];
+            foreach ((array) ($completion['obligations'] ?? []) as $key => $receipt) {
+                if (!is_array($receipt)) continue;
+                $obligations[(string) $key] = array_intersect_key($receipt, array_flip(['status', 'reason', 'verified_at']));
+            }
+            if ($obligations !== []) $safeCompletion['obligations'] = $obligations;
+            $projection['completion_receipt'] = $safeCompletion;
+        }
+        return $projection;
+    }
+
+    /** @return array<string|int,mixed> */
+    private function safeSupplementalReadback(mixed $value, int $depth = 0, int &$budget = 128): array
+    {
+        if (!is_array($value) || $depth > 5 || $budget <= 0) return [];
+        $allowed = [
+            'status', 'canonical_id', 'owner_type', 'owner_id', 'id', 'revision', 'url', 'public_url', 'route',
+            'media_id', 'usage_id', 'video_id', 'claim_id', 'source_id', 'evidence_id', 'entry_id', 'sense_id',
+            'relation_uuid', 'edge_id', 'predicate', 'frontend_verified', 'public_eligible', 'readiness', 'public_identity',
+        ];
+        $safe = [];
+        foreach ($value as $key => $item) {
+            if ($budget-- <= 0) break;
+            if (is_string($key) && !in_array($key, $allowed, true)) continue;
+            if (is_array($item)) {
+                $nested = $this->safeSupplementalReadback($item, $depth + 1, $budget);
+                if ($nested !== []) $safe[$key] = $nested;
+            } elseif (is_scalar($item) || $item === null) {
+                $safe[$key] = $item;
+            }
+        }
+        return $safe;
     }
 
     public function mixedCompletionReadback(CaptureRecord $capture): array
@@ -277,6 +339,39 @@ final class McpReadHandler
                 break;
             }
         }
+        // A completed media enrichment carries authoritative public receipts
+        // in the final read-back. Reconcile those receipts into the operator
+        // projection so a stale completion child cannot reintroduce a public
+        // eligibility blocker on a later Capture continuation. Frontend is
+        // intentionally promoted only when an explicit frontend receipt is
+        // present; HTTP/public projection alone is not design acceptance.
+        $finalReadback = is_array($capture->diagnostics['final_read_back'] ?? null)
+            ? $capture->diagnostics['final_read_back'] : [];
+        $publicReceiptIds = [];
+        foreach ((array) ($finalReadback['public'] ?? []) as $receipt) {
+            if (!is_array($receipt) || strtolower(trim((string) ($receipt['status'] ?? ''))) !== 'verified') continue;
+            $ownerId = trim((string) ($receipt['target_id'] ?? $receipt['owner_id'] ?? ''));
+            $mediaId = trim((string) ($receipt['media_id'] ?? ''));
+            if ($ownerId !== '') $publicReceiptIds[$ownerId] = true;
+            if ($mediaId !== '') $publicReceiptIds[$mediaId] = true;
+        }
+        $frontendReceiptIds = [];
+        foreach ((array) ($finalReadback['frontend'] ?? []) as $receipt) {
+            if (!is_array($receipt) || strtolower(trim((string) ($receipt['status'] ?? ''))) !== 'verified') continue;
+            $ownerId = trim((string) ($receipt['target_id'] ?? $receipt['owner_id'] ?? ''));
+            $mediaId = trim((string) ($receipt['media_id'] ?? ''));
+            if ($ownerId !== '') $frontendReceiptIds[$ownerId] = true;
+            if ($mediaId !== '') $frontendReceiptIds[$mediaId] = true;
+        }
+        if ($publicReceiptIds !== [] || $frontendReceiptIds !== []) {
+            foreach ($children as $index => $child) {
+                if (!is_array($child)) continue;
+                $ownerId = trim((string) ($child['owner_id'] ?? ''));
+                if ($ownerId === '') continue;
+                if (isset($publicReceiptIds[$ownerId])) $children[$index]['public_eligible'] = true;
+                if (isset($frontendReceiptIds[$ownerId])) $children[$index]['frontend_verified'] = true;
+            }
+        }
         $supplement = $capture->context['authority_supplemental_plan']['plan'] ?? [];
         foreach (array_merge($supplement['relation_candidates'] ?? [], $supplement['relation_reuse'] ?? []) as $candidate) {
             foreach ((array) ($candidate['evidence_revisions'] ?? []) as $id => $revision) {
@@ -326,11 +421,30 @@ final class McpReadHandler
             'PUBLIC_ELIGIBILITY_NOT_VERIFIED',
             'FRONTEND_READBACK_NOT_VERIFIED',
         ]));
-        return (new \NHK\Core\Application\Completion\CompletionCoordinator())->aggregateCapture(
+        $aggregate = (new \NHK\Core\Application\Completion\CompletionCoordinator())->aggregateCapture(
             $capture->captureId,
             $children,
             ['required_owners' => $required, 'blockers' => $blockers, 'outcome_obligations' => $plan],
         );
+        // Preserve the distinction between a verified public receipt and a
+        // still-pending frontend receipt in the aggregate surface state. The
+        // canonical final read-back is authoritative for public eligibility;
+        // design acceptance remains blocked until an explicit frontend
+        // receipt is recorded.
+        if ($publicReceiptIds !== []) {
+            $aggregate['blockers'] = array_values(array_diff((array) ($aggregate['blockers'] ?? []), ['PUBLIC_ELIGIBILITY_NOT_VERIFIED']));
+            $aggregate['public_state'] = 'READY';
+        }
+        if ($frontendReceiptIds !== []) {
+            $aggregate['blockers'] = array_values(array_diff((array) ($aggregate['blockers'] ?? []), ['FRONTEND_READBACK_NOT_VERIFIED']));
+            $aggregate['frontend_state'] = 'VERIFIED';
+        }
+        $aggregate['complete'] = ($aggregate['canonical_state'] ?? '') === 'COMPLETE'
+            && ($aggregate['missing_required_owners'] ?? []) === []
+            && ($aggregate['blockers'] ?? []) === []
+            && array_reduce((array) ($aggregate['children'] ?? []), static fn (bool $ok, array $child): bool => $ok && ($child['complete'] ?? false) === true, true);
+        $aggregate['status'] = ($aggregate['complete'] ?? false) === true ? 'COMPLETE' : ($aggregate['status'] ?? 'PARTIAL');
+        return $aggregate;
     }
 
     /**

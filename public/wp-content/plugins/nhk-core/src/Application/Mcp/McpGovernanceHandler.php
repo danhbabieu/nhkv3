@@ -16,7 +16,7 @@ use NHK\Core\Domain\Governance\CommandCanonicalizer;
 use NHK\Core\Shared\Uuid\UuidCodec;
 use NHK\Core\Contracts\Governance\GovernedLifecycle;
 
-final class McpGovernanceHandler implements GovernedLifecycle
+final class McpGovernanceHandler implements GovernedLifecycle, \NHK\Core\Application\Media\GovernedMediaUsageLifecycle, \NHK\Core\Application\Governance\GovernedProposalLifecycle
 {
     private ?GovernedSemanticIngestOrchestrator $ingestOrchestrator = null;
     private $publicationBoundary = null;

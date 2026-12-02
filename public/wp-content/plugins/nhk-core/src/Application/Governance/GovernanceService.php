@@ -5,6 +5,7 @@ namespace NHK\Core\Application\Governance;
 
 use NHK\Core\Contracts\Governance\{GovernanceAuditSink, GovernanceAuthorizer, ProposalRepository};
 use NHK\Core\Domain\Governance\{Proposal, ProposalState, ProposalSubjectBindingValidator};
+use NHK\Core\Domain\Governance\CommandCanonicalizer;
 use NHK\Core\Governance\Exception\{InvalidProposalTransition, ProposalBindingConflict, ProposalIdempotencyConflict, ProposalNotFound};
 use NHK\Core\Contracts\Shared\TransactionManager;
 
@@ -121,8 +122,28 @@ final class GovernanceService
 
     private function sameCommand(Proposal $left, Proposal $right): bool
     {
-        return $left->bindingFingerprint() === $right->bindingFingerprint()
-            && $left->payload === $right->payload;
+        // A replay may carry a freshly signed/expired staging envelope. That
+        // envelope is execution metadata, not a new domain command. Compare
+        // the canonical command and all revision/endpoint bindings instead.
+        // This keeps true payload or stale-revision changes fail-closed.
+        return $left->subjectId === $right->subjectId
+            && $left->operation === $right->operation
+            && $left->targetUuid === $right->targetUuid
+            && $left->expectedRevision === $right->expectedRevision
+            && $left->dependencyFingerprint === $right->dependencyFingerprint
+            && $this->sameContentBinding($left, $right)
+            && CommandCanonicalizer::canonicalizeForReplay($left->payload)
+                === CommandCanonicalizer::canonicalizeForReplay($right->payload);
+    }
+
+    private function sameContentBinding(Proposal $left, Proposal $right): bool
+    {
+        $leftHex = preg_match('/^[a-f0-9]{64}$/i', $left->contentFingerprint) === 1;
+        $rightHex = preg_match('/^[a-f0-9]{64}$/i', $right->contentFingerprint) === 1;
+        // Hex fingerprints are generated from the canonical command and may
+        // legitimately change when only a signed staging envelope is renewed.
+        // Human/legacy opaque bindings remain strict and are never ignored.
+        return ($leftHex && $rightHex) || $left->contentFingerprint === $right->contentFingerprint;
     }
 
     private function transition(Proposal $proposal, ProposalState $state, ?string $actor, string $event, ?string $supersededBy = null): Proposal

@@ -93,7 +93,16 @@ final class UniversalEnrichmentCore
         if ($needs !== []) $retrieved = $this->retrieval->retrieveForNeeds($input, $needs, $profileData);
         else $retrieved = $this->retrieval->retrieve($subject, $retrievalTopic, (array) ($options['hints'] ?? []), $profileData);
         $retrieved = $this->boundToPreparedContext($retrieved, is_array($options['prepared_context'] ?? null) ? $options['prepared_context'] : [], $subject);
-        $inputContext = ['raw_input' => trim((string) ($value['body'] ?? '')), 'title' => trim((string) ($value['title'] ?? '')), 'observations' => (array) ($value['observations'] ?? [])];
+        $inputContext = [
+            'raw_input' => trim((string) ($value['body'] ?? '')),
+            'title' => trim((string) ($value['title'] ?? '')),
+            'editorial_copy' => trim((string) ($options['editorial_copy'] ?? '')),
+            'observations' => (array) ($value['observations'] ?? []),
+            // Preserve the source adapter's declared editorial purpose across
+            // the shared enrichment boundary so downstream SEO/completeness
+            // policy evaluates the same contract as the intake request.
+            'content_purpose' => strtolower(trim((string) ($options['content_purpose'] ?? ''))),
+        ];
         $pack = $this->selector->select($retrieved, $topic, $subject, $profileData, $inputContext);
         $diagnostics = array_values(array_filter(array_map(static fn (mixed $diagnostic): string => is_scalar($diagnostic) ? trim((string) $diagnostic) : '', (array) ($retrieved['diagnostics'] ?? []))));
         if ($pack->selectedClaims === []) $diagnostics[] = 'SHARED_CONTENT_CONTEXT_SPARSE';

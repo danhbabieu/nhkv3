@@ -405,7 +405,15 @@ final class Plugin {
                     if (!$owner instanceof \NHK\Core\Domain\Authority\AuthorityEntity || !$publicEligibility->evaluate($owner)->eligible || $publicRoutes->path($owner) === null) return ['status' => 'stale', 'media_id' => $mediaId];
                     $projection = $entityMediaProjection->forEntity($type, $id);
                     $representative = is_array($projection['representative'] ?? null) ? $projection['representative'] : [];
-                    return ($representative['media_id'] ?? '') === $mediaId ? ['status' => 'verified', 'media_id' => $mediaId, 'route' => $publicRoutes->path($owner)] : ['status' => 'stale', 'media_id' => $mediaId];
+                    if (($role === \NHK\Core\Domain\Media\MediaUsageRoleRegistry::REPRESENTATIVE || $role === '') && ($representative['media_id'] ?? '') === $mediaId) {
+                        return ['status' => 'verified', 'media_id' => $mediaId, 'route' => $publicRoutes->path($owner)];
+                    }
+                    foreach ((array) ($projection['gallery'] ?? []) as $item) {
+                        if (is_array($item) && ($item['media_id'] ?? '') === $mediaId && ($item['role'] ?? '') === $role) {
+                            return ['status' => 'verified', 'media_id' => $mediaId, 'route' => $publicRoutes->path($owner)];
+                        }
+                    }
+                    return ['status' => 'stale', 'media_id' => $mediaId];
                 },
             );
             $publicCatalogue = new SpecimenCatalogueQuery($authority, $types, $graphService, $publicRoutes);
@@ -1607,7 +1615,7 @@ final class Plugin {
                         if ($existingUrls !== []) {
                             $seen = [];
                             $inputMetadata = is_array($input['metadata'] ?? null) ? $input['metadata'] : [];
-                            $media = is_array($input['media'] ?? null) ? $input['media'] : (is_array($inputMetadata['media'] ?? null) ? $inputMetadata['media'] : []);
+                            $inputMedia = is_array($input['media'] ?? null) ? $input['media'] : (is_array($inputMetadata['media'] ?? null) ? $inputMetadata['media'] : []);
                             $items = [];
                             foreach ($existingUrls as $url) {
                                 $url = trim((string) $url);
@@ -1649,7 +1657,7 @@ final class Plugin {
                                     'upload_status' => 'REUSED',
                                     'reused' => true,
                                     'media_id' => $canonicalMedia instanceof \NHK\Core\Domain\Media\Media ? $canonicalMedia->canonicalId : '',
-                                    'media_context' => $media,
+                                    'media_context' => $inputMedia,
                                     'sort_order' => count($items),
                                 ];
                             }
@@ -1815,19 +1823,19 @@ final class Plugin {
                         if (!is_array($mediaOperation)) throw new \RuntimeException('MEDIA_USAGE_OPERATION_INVALID');
                         $operation = strtolower(trim((string) ($mediaOperation['operation'] ?? '')));
                         $mediaRef = is_array($mediaOperation['media'] ?? null) ? $mediaOperation['media'] : (is_array($mediaOperation['media_ref'] ?? null) ? $mediaOperation['media_ref'] : []);
-                        $media = $mediaBindingService->resolveMediaReference($mediaRef);
+                        $mediaEntity = $mediaBindingService->resolveMediaReference($mediaRef);
                         if ($operation === 'keep') {
                             $governedMediaOperations[] = [
                                 'status' => 'PENDING_READBACK',
                                 'operation' => 'keep',
-                                'media_id' => $media->canonicalId,
+                                'media_id' => $mediaEntity->canonicalId,
                                 'usage_id' => (string) ($mediaOperation['usage_id'] ?? ''),
                             ];
                             continue;
                         }
                         if ($operation === 'update') {
-                            $expectedRevision = max(1, (int) ($mediaOperation['expected_revision'] ?? $media->revision));
-                            $payload = array_replace($mediaOperation, ['operation' => $operation, 'media' => ['id' => $media->canonicalId], 'capture_id' => (string) ($context['capture']['capture_id'] ?? ''), 'capture_fingerprint' => (string) ($context['capture_fingerprint'] ?? '')]);
+                            $expectedRevision = max(1, (int) ($mediaOperation['expected_revision'] ?? $mediaEntity->revision));
+                            $payload = array_replace($mediaOperation, ['operation' => $operation, 'media' => ['id' => $mediaEntity->canonicalId], 'capture_id' => (string) ($context['capture']['capture_id'] ?? ''), 'capture_fingerprint' => (string) ($context['capture_fingerprint'] ?? '')]);
                             $environment = defined('WP_ENVIRONMENT_TYPE') ? strtolower((string) constant('WP_ENVIRONMENT_TYPE')) : (function_exists('wp_get_environment_type') ? strtolower((string) wp_get_environment_type()) : strtolower((string) (getenv('WP_ENVIRONMENT_TYPE') ?: 'unknown')));
                             if ($environment === 'staging') {
                                 $captureRecord = $context['capture_record'] ?? null;
@@ -1835,13 +1843,13 @@ final class Plugin {
                                 $scope = $stagingScopeVerifier->issueForMediaMetadataUpdate(
                                     $captureRecord,
                                     $payload,
-                                    $media->canonicalId,
+                                    $mediaEntity->canonicalId,
                                     $expectedRevision,
                                 );
                                 $payload['staging_acceptance'] = $scope;
                             }
                             $governedMediaOperations[] = $mcpGovernance->ingestFromArguments([
-                                'operation' => 'update', 'entity_type' => 'media', 'subject_id' => $media->canonicalId,
+                                'operation' => 'update', 'entity_type' => 'media', 'subject_id' => $mediaEntity->canonicalId,
                                 'expected_revision' => $expectedRevision,
                                 'idempotency_key' => (string) ($mediaOperation['idempotency_key'] ?? ($context['capture']['capture_id'] ?? '') . ':media-metadata:' . $index),
                                 'payload' => $payload,
@@ -1855,7 +1863,7 @@ final class Plugin {
                             $target = ['type' => $resolvedTarget->entityType, 'id' => $resolvedTarget->canonicalId];
                             $targetUuid = $resolvedTarget->canonicalId;
                         }
-                        $payload = array_replace($mediaOperation, ['operation' => $operation, 'media' => ['id' => $media->canonicalId], 'target' => $target]);
+                        $payload = array_replace($mediaOperation, ['operation' => $operation, 'media' => ['id' => $mediaEntity->canonicalId], 'target' => $target]);
                         $environment = defined('WP_ENVIRONMENT_TYPE') ? strtolower((string) constant('WP_ENVIRONMENT_TYPE')) : (function_exists('wp_get_environment_type') ? strtolower((string) wp_get_environment_type()) : strtolower((string) (getenv('WP_ENVIRONMENT_TYPE') ?: 'unknown')));
                         if (in_array($operation, ['add', 'replace', 'remove'], true) && $environment === 'staging' && $stagingScopeVerifier !== null) {
                             $captureRecord = $context['capture_record'] ?? null;
@@ -1864,10 +1872,15 @@ final class Plugin {
                             $scope = $stagingScopeVerifier->issueForMediaUsageOperation($captureRecord, $payload);
                             $payload['capture_id'] = $captureRecord->captureId;
                             $payload['capture_fingerprint'] = $captureRecord->requestFingerprint;
+                            // The signed scope is authoritative for the
+                            // Capture CAS binding. Preserve its revision on
+                            // the governed proposal payload so verifier and
+                            // apply see the exact same revision.
+                            $payload['capture_revision'] = (int) ($scope['capture_revision'] ?? 0);
                             $payload['staging_acceptance'] = $scope;
                         }
                         $governedMediaOperations[] = $mcpGovernance->ingestFromArguments([
-                            'operation' => $operation, 'entity_type' => 'media', 'subject_id' => $media->canonicalId, 'target_uuid' => $targetUuid,
+                            'operation' => $operation, 'entity_type' => 'media', 'subject_id' => $mediaEntity->canonicalId, 'target_uuid' => $targetUuid,
                             'expected_revision' => null, 'idempotency_key' => (string) ($mediaOperation['idempotency_key'] ?? ($context['capture']['capture_id'] ?? '') . ':media-operation:' . $index),
                             'target' => $target, 'payload' => $payload,
                         ]);
@@ -1892,7 +1905,29 @@ final class Plugin {
                         $exact = $mediaEnrichmentExactReadback->verify((array) ($context['media_operations'] ?? []), $governedMediaOperations);
                         $usageReadback = is_array($exact['media_usage'] ?? null) ? $exact['media_usage'] : [];
                         $mediaIds = array_values(array_unique(array_filter(array_map(static fn (mixed $usage): string => is_array($usage) ? trim((string) ($usage['media_id'] ?? '')) : '', $usageReadback))));
-                        return ['status' => (string) ($exact['status'] ?? 'PARTIAL'), 'media_ids' => $mediaIds, 'media_complete' => ($exact['media_complete'] ?? false) === true, 'blockers' => (array) ($exact['blockers'] ?? []), 'media_usage' => $usageReadback, 'media_readback' => [], 'canonical_readback' => ['media_ids' => $mediaIds, 'media_usage' => $usageReadback], 'frontend_verified' => ($exact['complete'] ?? false) === true, 'binding_results' => [], 'governed_media_operations' => $governedMediaOperations, 'exact_media_operations' => true];
+                        // Exact MediaUsage operations already carry the
+                        // canonical target/usage receipt.  Expose that same
+                        // verified read-back through the shared binding
+                        // result shape consumed by final capture validation;
+                        // do not require a second typed-binding write or
+                        // manufacture a receipt.
+                        $bindingResults = [];
+                        foreach ($usageReadback as $usage) {
+                            if (!is_array($usage)) continue;
+                            $bindingResults[] = [
+                                'status' => ($usage['status'] ?? '') === 'verified' ? 'COMPLETE' : 'PARTIAL',
+                                'media_id' => (string) ($usage['media_id'] ?? ''),
+                                'readback' => $usage,
+                            ];
+                        }
+                        $mediaReadback = [];
+                        foreach ($mediaIds as $mediaId) {
+                            $canonicalMedia = $media->findByCanonicalId($mediaId);
+                            if ($canonicalMedia instanceof \NHK\Core\Domain\Media\Media) {
+                                $mediaReadback[] = ['status' => 'verified', 'media_id' => $canonicalMedia->canonicalId, 'name' => $canonicalMedia->canonicalName, 'revision' => $canonicalMedia->revision];
+                            }
+                        }
+                        return ['status' => (string) ($exact['status'] ?? 'PARTIAL'), 'media_ids' => $mediaIds, 'media_complete' => ($exact['media_complete'] ?? false) === true, 'blockers' => (array) ($exact['blockers'] ?? []), 'media_usage' => $usageReadback, 'media_readback' => $mediaReadback, 'canonical_readback' => ['media_ids' => $mediaIds, 'media_usage' => $usageReadback], 'frontend_verified' => ($exact['complete'] ?? false) === true, 'binding_results' => $bindingResults, 'bindings' => $bindingResults, 'governed_media_operations' => $governedMediaOperations, 'exact_media_operations' => true];
                     }
                     if (strtoupper(trim((string) ($context['content_intent']['intent'] ?? ''))) === 'MEDIA_ENRICHMENT') {
                         $trace('MEDIA_USAGE_RECONCILIATION', 'STARTED', ['capture_id' => (string) ($context['capture']['capture_id'] ?? '')]);
@@ -2126,7 +2161,8 @@ final class Plugin {
                                 if ($expectedIds === [] || $expectedIds !== $actualIds || count(array_filter($metadataReadback, static fn (array $item): bool => ($item['status'] ?? '') === 'verified' && trim((string) ($item['name'] ?? '')) !== '')) !== count($expectedIds)) return ['status' => 'unavailable', 'reason' => 'MEDIA_OWNER_READBACK_UNVERIFIED', 'media_readback' => $metadataReadback];
                                 return ['status' => 'verified', 'frontend_verified' => null, 'media_readback' => $metadataReadback, 'media_usage' => [], 'article_owner' => 'NOT_REQUIRED'];
                             }
-                            return $mediaFinalReadback->verify($media);
+                            $verification = $mediaFinalReadback->verify($media);
+                            return $verification;
                         }
                         $payload = ['stage' => 'CAPTURE_FINAL_CANONICAL_READBACK', 'status' => 'VERIFIED', 'capture_id' => (string) ($context['capture']['capture_id'] ?? ''), 'article_owner' => 'NOT_REQUIRED', 'media_binding_count' => count($bindingResults), 'at' => gmdate('c')];
                         if (function_exists('do_action')) { try { do_action('nhk_v3_capture_stage_trace', $payload); } catch (\Throwable) { } }
@@ -2321,7 +2357,91 @@ final class Plugin {
                 );
                 $dictionaryRuntime->configureRelationGovernance($semanticRelationGovernance, $lexicalRelationGovernance, new \NHK\Core\Application\Dictionary\DictionaryRelationFacetRegistry());
             }
-            (new McpApi(new McpTransport($mcpRead, $mcpGovernance, static fn (string $capability): bool => current_user_can($capability), static fn (string $value): bool => in_array($value, $allowedOrigins, true), $articleHandler, $videoIntake, $wordpressAttachments, $categoryGateway, $draftGateway, new CanonicalDependencyValidator($claims, $sources, $evidence), $publicUrlMaintenance, $mediaBatchUpload, $documentation, $capture, $captureContinuation, $authorityCapture, static function (): bool { return (new MigrationStatus())->runtimeSchemaReady(); }, $imageIngest, semanticWritePolicy: $semanticWritePolicy, mediaBinding: $mediaBindingService, videoSourceRefresh: $videoSourceRefresh, knowledgeRepairPreview: $knowledgeRepairPreview, videoFrontendReconciliation: $videoFrontendReconciliation, knowledgeWriterPreview: $knowledgeWriterPreview, knowledgeQualityAudit: $knowledgeQualityAuditHandler, dictionarySeedAudit: $dictionarySeedAuditHandler, dictionaryDuplicateAudit: $dictionaryDuplicateAuditHandler, dictionaryPreCreateResolver: $dictionaryRuntime?->preCreateResolver(), articleMediaLegacyAudit: $articleMediaLegacyAuditHandler, systemWideDuplicateAudit: $systemWideDuplicateAuditHandler, mediaTargetNormalizer: new \NHK\Core\Application\Media\MediaTargetNormalizer($endpoints, $types, $authority), mediaIntentCompiler: new MediaEnrichmentIntentCompiler($mediaBindingService, $usages, new MediaTargetNormalizer($endpoints, $types, $authority), new WordPressMediaTargetUrlResolver($publicRoutes, historicRoutes: new HistoricPublicRouteService($publicIdentityRepository))), dictionary: $dictionaryRuntime !== null ? new McpDictionaryHandler($dictionaryRuntime, $semanticRelationGovernance, $lexicalRelationGovernance) : null), $recoveryBinding))->register();
+            $mcpDictionary = $dictionaryRuntime !== null
+                ? new McpDictionaryHandler($dictionaryRuntime, $semanticRelationGovernance, $lexicalRelationGovernance)
+                : null;
+            $supplementalOwnerAdapters = [
+                new \NHK\Core\Application\Capture\AuthoritySupplementalPlanAdapter($authorityCapture),
+                new \NHK\Core\Application\Capture\MediaUsageSupplementalPlanAdapter(
+                    new \NHK\Core\Application\Media\GovernedMediaUsageSupplementalService(
+                        $mediaBindingService, $mcpGovernance, $stagingScopeVerifier,
+                        static fn (string $capability): bool => function_exists('current_user_can') && current_user_can($capability),
+                        static fn (): string => function_exists('get_current_user_id') ? (string) get_current_user_id() : '',
+                        static fn (string $key): ?array => $mediaBindingService->get('', $key),
+                    ),
+                    $usages,
+                ),
+                new \NHK\Core\Application\Capture\VideoSourceSupplementalPlanAdapter(
+                    $videoSourceRefresh, $videos, $mcpGovernance, $stagingScopeVerifier,
+                    static fn (string $capability): bool => function_exists('current_user_can') && current_user_can($capability),
+                    static fn (): string => function_exists('get_current_user_id') ? (string) get_current_user_id() : '',
+                    $videoIntake,
+                ),
+                new \NHK\Core\Application\Capture\KnowledgeOwnerSupplementalPlanAdapter(
+                    $mcpGovernance, $stagingScopeVerifier, $claims, $sources, $evidence,
+                    static fn (string $capability): bool => function_exists('current_user_can') && current_user_can($capability),
+                    static fn (): string => function_exists('get_current_user_id') ? (string) get_current_user_id() : '',
+                ),
+            ];
+            if ($dictionaryRuntime !== null && $mcpDictionary !== null) {
+                $supplementalOwnerAdapters[] = new \NHK\Core\Application\Capture\DictionarySupplementalPlanAdapter(
+                    static fn (string $id): ?\NHK\Core\Domain\Dictionary\DictionaryCandidate => $dictionaryRuntime->candidate($id),
+                    static fn (string $id, int $limit): array => $dictionaryRuntime->mentionsForCandidate($id, $limit),
+                    static fn (array $input): array => $mcpDictionary->review($input),
+                    static function (\NHK\Core\Domain\Dictionary\DictionaryCandidate $candidate, string $decision, array $ownerReceipt) use ($dictionaryRuntime): array {
+                        $decisionName = strtoupper(trim($decision));
+                        $ownerDecision = is_array($candidate->suggestions['review_decision'] ?? null) ? $candidate->suggestions['review_decision'] : [];
+                        $result = ['status' => 'VERIFIED', 'candidate_id' => $candidate->candidateId, 'candidate_revision' => $candidate->revision, 'candidate_state' => $candidate->state];
+                        $entryReceipt = $ownerReceipt['entry'] ?? null;
+                        $entryReceiptId = is_object($entryReceipt) ? (string) ($entryReceipt->entryId ?? '') : (is_array($entryReceipt) ? (string) ($entryReceipt['entry_id'] ?? '') : '');
+                        $entryId = trim((string) ($ownerDecision['entry_id'] ?? $entryReceiptId));
+                        if ($entryId !== '') {
+                            try { $entry = $dictionaryRuntime->entries()->curatorRead($entryId); }
+                            catch (\Throwable) { return ['status' => 'BLOCKED', 'reason' => 'DICTIONARY_ENTRY_CANONICAL_READBACK_MISSING']; }
+                            if (($entry['entry_id'] ?? '') !== $entryId || !is_int($entry['revision'] ?? null)) return ['status' => 'BLOCKED', 'reason' => 'DICTIONARY_ENTRY_CANONICAL_READBACK_INVALID'];
+                            $result['entry'] = $entry;
+                            if ($decisionName === 'CREATE_ENTRY_WITH_SENSE' && (array) ($entry['senses'] ?? []) === []) return ['status' => 'BLOCKED', 'reason' => 'DICTIONARY_SENSE_CANONICAL_READBACK_MISSING'];
+                            $senseReceipt = $ownerReceipt['sense'] ?? null;
+                            $senseId = is_object($senseReceipt) ? (string) ($senseReceipt->conceptId ?? '') : (is_array($senseReceipt) ? (string) ($senseReceipt['concept_id'] ?? $senseReceipt['id'] ?? '') : '');
+                            if ($senseId === '') $senseId = trim((string) ($ownerDecision['sense_id'] ?? ''));
+                            if ($senseId !== '' && !in_array($senseId, array_map(static fn (array $sense): string => (string) ($sense['sense_id'] ?? ''), (array) ($entry['senses'] ?? [])), true)) return ['status' => 'BLOCKED', 'reason' => 'DICTIONARY_SENSE_ENTRY_BINDING_MISMATCH'];
+                            if ($decisionName === 'ADD_FORM_TO_ENTRY' && (array) ($entry['forms'] ?? []) === []) return ['status' => 'BLOCKED', 'reason' => 'DICTIONARY_FORM_CANONICAL_READBACK_MISSING'];
+                        }
+                        $senseId = trim((string) ($ownerDecision['sense_id'] ?? ''));
+                        if ($senseId !== '' && $dictionaryRuntime->concepts()->findById($senseId) === null) return ['status' => 'BLOCKED', 'reason' => 'DICTIONARY_SENSE_CANONICAL_READBACK_MISSING'];
+                        $conceptId = trim((string) ($ownerDecision['concept_id'] ?? ''));
+                        if ($conceptId !== '' && $dictionaryRuntime->concepts()->findById($conceptId) === null) return ['status' => 'BLOCKED', 'reason' => 'DICTIONARY_CONCEPT_CANONICAL_READBACK_MISSING'];
+                        return $result;
+                    },
+                    static fn (string $capability): bool => function_exists('current_user_can') && current_user_can($capability),
+                );
+            }
+            $supplementalAdapters = new \NHK\Core\Application\Capture\SupplementalPlanAdapterRegistry($supplementalOwnerAdapters);
+            $supplementalPlan = new \NHK\Core\Application\Capture\UniversalSupplementalPlanService(
+                $captureRepository,
+                $supplementalAdapters,
+                new \NHK\Core\Application\Capture\SupplementalPlanManifest($supplementalAdapters->operationFamilies()),
+                $stagingScopeVerifier,
+                static function (\NHK\Core\Domain\Capture\CaptureRecord $captureRecord, array $manifest, array $receipts): array {
+                    $verified = [];
+                    foreach ((array) ($manifest['obligations'] ?? []) as $key => $obligation) {
+                        if (!is_array($obligation) || !in_array(strtoupper((string) ($obligation['state'] ?? '')), ['REQUIRED', 'CONDITIONAL'], true)) continue;
+                        $candidateIds = array_values(array_map('strval', (array) ($obligation['candidate_ids'] ?? [])));
+                        if ($candidateIds === []) return ['status' => 'BLOCKED', 'obligations' => $verified];
+                        $ownerReadbacks = [];
+                        foreach ($candidateIds as $candidateId) {
+                            $candidateReceipt = $receipts[$candidateId] ?? null;
+                            if (!is_array($candidateReceipt) || ($candidateReceipt['status'] ?? '') !== 'VERIFIED') return ['status' => 'BLOCKED', 'obligations' => $verified];
+                            $ownerReceipt = $candidateReceipt['receipt'] ?? null;
+                            if (!is_array($ownerReceipt) || !is_array($ownerReceipt['canonical_readback'] ?? null)) return ['status' => 'BLOCKED', 'obligations' => $verified];
+                            $ownerReadbacks[] = $ownerReceipt['canonical_readback'];
+                        }
+                        $verified[(string) $key] = ['status' => 'VERIFIED', 'candidate_ids' => $candidateIds, 'canonical_readbacks' => $ownerReadbacks];
+                    }
+                    return ['status' => 'VERIFIED', 'obligations' => $verified];
+                },
+            );
+            (new McpApi(new McpTransport($mcpRead, $mcpGovernance, static fn (string $capability): bool => current_user_can($capability), static fn (string $value): bool => in_array($value, $allowedOrigins, true), $articleHandler, $videoIntake, $wordpressAttachments, $categoryGateway, $draftGateway, new CanonicalDependencyValidator($claims, $sources, $evidence), $publicUrlMaintenance, $mediaBatchUpload, $documentation, $capture, $captureContinuation, $authorityCapture, static function (): bool { return (new MigrationStatus())->runtimeSchemaReady(); }, $imageIngest, semanticWritePolicy: $semanticWritePolicy, mediaBinding: $mediaBindingService, videoSourceRefresh: $videoSourceRefresh, knowledgeRepairPreview: $knowledgeRepairPreview, videoFrontendReconciliation: $videoFrontendReconciliation, knowledgeWriterPreview: $knowledgeWriterPreview, knowledgeQualityAudit: $knowledgeQualityAuditHandler, dictionarySeedAudit: $dictionarySeedAuditHandler, dictionaryDuplicateAudit: $dictionaryDuplicateAuditHandler, dictionaryPreCreateResolver: $dictionaryRuntime?->preCreateResolver(), articleMediaLegacyAudit: $articleMediaLegacyAuditHandler, systemWideDuplicateAudit: $systemWideDuplicateAuditHandler, mediaTargetNormalizer: new \NHK\Core\Application\Media\MediaTargetNormalizer($endpoints, $types, $authority), mediaIntentCompiler: new MediaEnrichmentIntentCompiler($mediaBindingService, $usages, new MediaTargetNormalizer($endpoints, $types, $authority), new WordPressMediaTargetUrlResolver($publicRoutes, historicRoutes: new HistoricPublicRouteService($publicIdentityRepository))), dictionary: $mcpDictionary, supplementalPlan: $supplementalPlan), $recoveryBinding))->register();
             do_action('nhk_mcp_register_tools', McpToolCatalog::tools(), $mcpRead, $mcpGovernance);
         });
         add_action('admin_menu', [AdminPage::class, 'register']);

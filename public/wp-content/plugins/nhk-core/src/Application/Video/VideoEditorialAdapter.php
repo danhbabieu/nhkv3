@@ -61,16 +61,23 @@ final class VideoEditorialAdapter
         $inputContext = [
             'raw_input' => $scope->input($userHint, $subject, (string) ($source['source_title'] ?? '')),
             'title' => trim((string) ($context['editorial_title'] ?? '')),
+            // A bounded user-provided brief is editorial context, not
+            // Evidence. Preserve it through the shared composer so concise
+            // purpose profiles (audio/movement) can satisfy their summary
+            // requirement without inventing source facts.
+            'editorial_copy' => trim((string) ($context['editorial_title'] ?? '')),
             'observations' => is_array($context['observations'] ?? null) ? $context['observations'] : [],
+            'content_purpose' => trim((string) ($context['content_purpose'] ?? 'specimen_intro')),
         ];
         $profile = ['profile' => 'video', 'result_limit' => 50];
         $shared = $this->shared?->enrich([
             'profile' => 'video', 'subject_resolution' => $resolution, 'subject' => $subject,
-            'topic' => $topic, 'retrieval_topic' => $retrievalTopic, 'raw_input' => $inputContext['raw_input'], 'title' => $inputContext['title'],
+            'topic' => $topic, 'retrieval_topic' => $retrievalTopic, 'raw_input' => $inputContext['raw_input'], 'title' => $inputContext['title'], 'editorial_copy' => $inputContext['editorial_copy'],
             'observations' => $inputContext['observations'], 'components' => (array) ($context['components'] ?? $context['semantic_components'] ?? []), 'hints' => (array) ($context['hints'] ?? []),
             'semantic_needs' => (array) ($context['semantic_needs'] ?? $context['needs'] ?? []),
             'relations' => is_array($context['relations'] ?? null) ? $context['relations'] : [],
             'comprehensive_editorial' => true,
+            'content_purpose' => $inputContext['content_purpose'],
         ]);
         $retrieved = is_array($shared['content']['retrieval'] ?? null) ? $shared['content']['retrieval'] : $this->retrieval->retrieve($subject, $topic, (array) ($context['hints'] ?? []), $profile);
         $pack = $shared['content']['pack'] ?? $this->selector->select($retrieved, $topic, $subject, $profile, $inputContext);

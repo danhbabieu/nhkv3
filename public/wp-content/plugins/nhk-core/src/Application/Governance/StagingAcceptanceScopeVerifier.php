@@ -109,6 +109,7 @@ final class StagingAcceptanceScopeVerifier
             'target' => $target,
             'capture_id' => $capture->captureId,
             'capture_fingerprint' => $capture->requestFingerprint,
+            'capture_revision' => $capture->revision,
         ]));
         $base = [
             'approved' => true, 'environment' => 'staging', 'capture_id' => $capture->captureId,
@@ -214,10 +215,13 @@ final class StagingAcceptanceScopeVerifier
         $requestFingerprint = hash('sha256', CommandCanonicalizer::canonicalize(['video_id' => $videoId, 'expected_revision' => $expectedRevision, 'expected_source_revision' => $expectedSourceRevision, 'idempotency_key' => $idempotencyKey]));
         $base = [
             'approved' => true, 'environment' => 'staging', 'capture_id' => $capture->captureId,
-            'capture_fingerprint' => $capture->requestFingerprint, 'request_fingerprint' => $requestFingerprint,
+            'capture_fingerprint' => $capture->requestFingerprint, 'capture_revision' => $capture->revision,
+            'request_fingerprint' => $requestFingerprint,
             'operation_family' => 'video_source_refresh', 'entity_type' => 'video', 'operation' => 'source_refresh',
             'writer' => 'canonical_governed', 'entrypoint' => 'nhk.video.source.refresh', 'target_uuid' => $videoId,
             'expected_revision' => $expectedRevision, 'expected_source_revision' => $expectedSourceRevision,
+            'supplemental_plan_fingerprint' => (string) ($request['supplemental_plan_fingerprint'] ?? ''),
+            'supplemental_candidate_id' => (string) ($request['supplemental_candidate_id'] ?? ''),
             'idempotency_key' => $idempotencyKey, 'issued_at' => gmdate('c'), 'expires_at' => gmdate('c', time() + max(1, $this->ttlSeconds)),
         ];
         if (!(bool) ($this->admission)($base, $capture, $request, [])) throw new \RuntimeException('STAGING_SCOPE_NOT_ADMITTED');
@@ -270,6 +274,9 @@ final class StagingAcceptanceScopeVerifier
             'plan_fingerprint' => $planFingerprint, 'proposal_command_fingerprint' => $payloadFingerprint,
             'payload_fingerprint' => $payloadFingerprint,
             'content_fingerprint' => $payloadFingerprint,
+            'supplemental_plan_fingerprint' => (string) ($plan['supplemental_plan_fingerprint'] ?? ''),
+            'supplemental_candidate_id' => (string) ($plan['supplemental_candidate_id'] ?? ''),
+            'supplemental_operation_family' => (string) ($plan['supplemental_operation_family'] ?? ''),
             'dependency_ids' => $dependencyIds,
             'dependency_revisions' => $dependencyRevisions,
             'dependency_fingerprint' => $descriptor->dependencyFingerprint,
@@ -507,6 +514,9 @@ final class StagingAcceptanceScopeVerifier
             'target_uuid' => $operation === 'update' ? $targetUuid : null, 'proposed_uuid' => $proposedUuid,
             'create_semantics' => $descriptor->createSemantics, 'expected_revision' => $expectedRevision,
             'platform' => $platform, 'external_video_id' => $externalId, 'canonical_source_url' => $sourceUrl,
+            'supplemental_plan_fingerprint' => (string) ($plan['supplemental_plan_fingerprint'] ?? ''),
+            'supplemental_candidate_id' => (string) ($plan['supplemental_candidate_id'] ?? ''),
+            'supplemental_operation_family' => (string) ($plan['supplemental_operation_family'] ?? ''),
             'subject' => ['type' => $subjectType, 'uuid' => $subjectId, 'revision' => max(0, (int) ($subjectPacket['revision'] ?? $plan['subject_revision'] ?? 0))],
             'plan_fingerprint' => $planFingerprint, 'proposal_command_fingerprint' => $proposalCommandFingerprint,
             'signed_normalized_descriptor' => $descriptor->diagnosticValue(),
@@ -517,7 +527,10 @@ final class StagingAcceptanceScopeVerifier
         ];
         $input = is_array($capture->context['planning_input'] ?? null) ? $capture->context['planning_input'] : [];
         $admissionAssets = [[ 'kind' => 'video', 'video_proposal' => ['payload' => $videoPayload] ]];
-        if (!(bool) ($this->admission)($base, $capture, $input, $admissionAssets)) throw new \RuntimeException('STAGING_SCOPE_NOT_ADMITTED');
+        if (!(bool) ($this->admission)($base, $capture, $input, $admissionAssets)) {
+            $reason = is_object($this->admission) && method_exists($this->admission, 'reason') ? (string) $this->admission->reason() : '';
+            throw new \RuntimeException('STAGING_SCOPE_NOT_ADMITTED' . ($reason !== '' ? ':' . $reason : ''));
+        }
         $fingerprint = hash('sha256', CommandCanonicalizer::canonicalize($base));
         return $base + ['fingerprint' => $fingerprint, 'signature' => hash_hmac('sha256', $fingerprint, $this->secret())];
     }
@@ -691,6 +704,8 @@ final class StagingAcceptanceScopeVerifier
         $verified = StagingOperationDescriptor::fromProposal($proposal, $scope);
         $signed = is_array($scope['signed_normalized_descriptor'] ?? null) ? $scope['signed_normalized_descriptor'] : null;
         return [
+            'SCOPE_EXPECTED_REVISION' => (int) ($scope['expected_revision'] ?? 0),
+            'PROPOSAL_EXPECTED_REVISION' => (int) ($proposal->expectedRevision ?? 0),
             'SIGNED_NORMALIZED_DESCRIPTOR' => $signed,
             'VERIFIED_NORMALIZED_DESCRIPTOR' => $verified->diagnosticValue(),
             'DESCRIPTOR_DIFF' => $signed === null ? [['path' => 'signed_normalized_descriptor', 'signed_type' => 'missing', 'verified_type' => 'object', 'signed_hash' => hash('sha256', 'missing'), 'verified_hash' => hash('sha256', CommandCanonicalizer::canonicalize($verified->diagnosticValue()))]] : self::safeDiagnosticDiff($signed, $verified->diagnosticValue()),
@@ -890,6 +905,92 @@ final class StagingAcceptanceScopeVerifier
     }
 
     private function environmentName(): string { return strtolower(trim((string) ($this->environment)())); }
+
+    /** Sign one exact Capture-owned universal plan acknowledgement. This packet approves the manifest for owner review; each owner still needs its own Governance scope and Controlled Apply lifecycle. */
+    public function issueForUniversalSupplementalPlanApproval(CaptureRecord $capture, array $manifest, string $planFingerprint, string $actor): array
+    {
+        $environment = $this->environmentName();
+        if (in_array($environment, ['production', 'prod'], true)) throw new \RuntimeException('STAGING_PRODUCTION_FORBIDDEN');
+        if ($environment !== 'staging') throw new \RuntimeException('STAGING_SCOPE_ENVIRONMENT_REQUIRED');
+        if ($this->secret() === '') throw new \RuntimeException('STAGING_SCOPE_SIGNING_KEY_REQUIRED');
+        $this->requireCapability();
+        if (is_callable($this->can) && !(bool) ($this->can)('nhk_approve_proposals')) throw new \RuntimeException('STAGING_CAPABILITY_REQUIRED:nhk_approve_proposals');
+
+        $actor = trim($actor);
+        $planFingerprint = strtolower(trim($planFingerprint));
+        $candidates = is_array($manifest['candidates'] ?? null) ? $manifest['candidates'] : [];
+        $candidateIds = array_values(array_map('strval', array_keys($candidates)));
+        sort($candidateIds, SORT_STRING);
+        if ($actor === '' || $candidateIds === []
+            || ($manifest['capture_id'] ?? '') !== $capture->captureId
+            || ($manifest['request_fingerprint'] ?? '') !== $capture->requestFingerprint
+            || (int) ($manifest['capture_revision'] ?? 0) !== $capture->revision
+            || !preg_match('/^[a-f0-9]{64}$/', $planFingerprint)
+            || !preg_match('/^[a-f0-9]{64}$/i', (string) ($manifest['outcome_plan_fingerprint'] ?? ''))) {
+            throw new \RuntimeException('SUPPLEMENTAL_APPROVAL_BINDING_INVALID');
+        }
+        $dependencies = [];
+        foreach ($candidates as $candidateId => $candidate) {
+            if (!is_array($candidate) || (string) ($candidate['candidate_id'] ?? '') !== (string) $candidateId) throw new \RuntimeException('SUPPLEMENTAL_APPROVAL_CANDIDATE_INVALID');
+            $dependencies[] = [(string) $candidateId, array_values(array_map('strval', (array) ($candidate['dependencies'] ?? [])))];
+        }
+        $dependencyFingerprint = hash('sha256', CommandCanonicalizer::canonicalize($dependencies));
+        $base = [
+            'approved' => true,
+            'environment' => 'staging',
+            'capture_id' => $capture->captureId,
+            'capture_fingerprint' => $capture->requestFingerprint,
+            'capture_revision' => $capture->revision,
+            'operation_family' => 'universal_supplemental_plan',
+            'entrypoint' => 'nhk.capture.supplemental.approve',
+            'actor' => $actor,
+            'plan_fingerprint' => $planFingerprint,
+            'manifest_fingerprint' => hash('sha256', CommandCanonicalizer::canonicalize($manifest)),
+            'dependency_fingerprint' => $dependencyFingerprint,
+            'candidate_ids' => $candidateIds,
+            'outcome_plan_fingerprint' => (string) $manifest['outcome_plan_fingerprint'],
+            'required_capabilities' => ['nhk_approve_proposals', 'nhk_internal_content_operations'],
+            'issued_at' => gmdate('c'),
+            'expires_at' => gmdate('c', time() + max(1, $this->ttlSeconds)),
+        ];
+        $fingerprint = hash('sha256', CommandCanonicalizer::canonicalize($base));
+        return $base + ['fingerprint' => $fingerprint, 'signature' => hash_hmac('sha256', $fingerprint, $this->secret())];
+    }
+
+    /** Verify the signed acknowledgement against the current persisted Capture plan and its last coordinator-owned revision. */
+    public function verifyUniversalSupplementalPlanApproval(array $scope, CaptureRecord $capture, array $manifest, string $planFingerprint, string $actor): bool
+    {
+        if (!$this->verifyPacket($scope) || ($scope['operation_family'] ?? '') !== 'universal_supplemental_plan'
+            || ($scope['entrypoint'] ?? '') !== 'nhk.capture.supplemental.approve'
+            || ($scope['capture_id'] ?? '') !== $capture->captureId
+            || ($scope['capture_fingerprint'] ?? '') !== $capture->requestFingerprint
+            || !hash_equals((string) ($scope['actor'] ?? ''), trim($actor))
+            || !hash_equals((string) ($scope['plan_fingerprint'] ?? ''), strtolower(trim($planFingerprint)))
+            || !hash_equals((string) ($scope['manifest_fingerprint'] ?? ''), hash('sha256', CommandCanonicalizer::canonicalize($manifest)))
+            || ($manifest['capture_id'] ?? '') !== $capture->captureId
+            || ($manifest['request_fingerprint'] ?? '') !== $capture->requestFingerprint
+            || (int) ($manifest['capture_revision'] ?? 0) !== (int) ($scope['capture_revision'] ?? 0)
+            || !hash_equals((string) ($scope['outcome_plan_fingerprint'] ?? ''), (string) ($manifest['outcome_plan_fingerprint'] ?? ''))) return false;
+
+        $state = $capture->context['universal_supplemental_plan'] ?? null;
+        $current = is_array($state) ? ($state['current'] ?? null) : null;
+        if (!is_array($current) || (int) ($current['last_internal_revision'] ?? 0) !== $capture->revision
+            || !hash_equals((string) ($current['fingerprint'] ?? ''), strtolower(trim($planFingerprint)))
+            || !is_array($current['approval'] ?? null)
+            || !hash_equals((string) ($current['approval']['signature'] ?? ''), (string) ($scope['signature'] ?? ''))) return false;
+
+        $candidateIds = array_values(array_map('strval', array_keys((array) ($manifest['candidates'] ?? []))));
+        sort($candidateIds, SORT_STRING);
+        $scopeIds = array_values(array_unique(array_map('strval', (array) ($scope['candidate_ids'] ?? []))));
+        sort($scopeIds, SORT_STRING);
+        if ($candidateIds !== $scopeIds) return false;
+        $dependencies = [];
+        foreach ((array) ($manifest['candidates'] ?? []) as $candidateId => $candidate) {
+            if (!is_array($candidate) || (string) ($candidate['candidate_id'] ?? '') !== (string) $candidateId) return false;
+            $dependencies[] = [(string) $candidateId, array_values(array_map('strval', (array) ($candidate['dependencies'] ?? [])))];
+        }
+        return hash_equals((string) ($scope['dependency_fingerprint'] ?? ''), hash('sha256', CommandCanonicalizer::canonicalize($dependencies)));
+    }
 
     private function secret(): string { return trim((string) ($this->signingSecret ?? '')); }
 

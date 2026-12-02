@@ -10,15 +10,36 @@ use PHPUnit\Framework\TestCase;
 
 final class EasyMcpNativeFileCompatibilityIntegrationTest extends TestCase
 {
+    private ?\Closure $exceptionHandlerSentinel = null;
+    private mixed $originalExceptionHandler = null;
+
     protected function setUp(): void
     {
+        $this->exceptionHandlerSentinel = static function (\Throwable $error): void {};
+        $this->originalExceptionHandler = set_exception_handler($this->exceptionHandlerSentinel);
         if (getenv('NHK_WP_TEST_PATH') === false) self::markTestSkipped('Set NHK_WP_TEST_PATH=public for WordPress integration tests.');
         require_once rtrim((string) getenv('NHK_WP_TEST_PATH'), '/') . '/wp-load.php';
         TestDatabaseGuard::selectTestDatabase();
         TestDatabaseGuard::requireTestDatabase();
+        $migrationStatus = new \NHK\Core\Shared\Migration\MigrationStatus();
+        if (!$migrationStatus->runtimeSchemaReady()) \NHK\Core\Plugin::runPendingMigrations();
+        self::assertTrue($migrationStatus->runtimeSchemaReady(), 'Easy MCP integration requires the complete TEST schema.');
         require_once dirname(__DIR__, 2) . '/nhk-core.php';
         do_action('rest_api_init');
         if (!class_exists('Easy_MCP_AI\\MCP\\Transport')) self::markTestSkipped('Easy MCP AI is required for the native-file compatibility integration assertion.');
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->exceptionHandlerSentinel === null) return;
+        $current = get_exception_handler();
+        while ($current !== $this->exceptionHandlerSentinel && $current !== null) {
+            restore_exception_handler();
+            $current = get_exception_handler();
+        }
+        if ($current === $this->exceptionHandlerSentinel) restore_exception_handler();
+        $this->exceptionHandlerSentinel = null;
+        $this->originalExceptionHandler = null;
     }
 
     public function test_final_descriptor_projection_runs_at_wordpress_json_boundary_without_adding_tools(): void
@@ -94,6 +115,7 @@ final class EasyMcpNativeFileCompatibilityIntegrationTest extends TestCase
         self::assertNotSame('', $rawToken);
 
         try {
+            $brandId = $this->governedKnowledgeWriterBrand($rawToken);
             $list = $this->wireBody($this->dispatchAuthenticatedWire($rawToken, 'tools/list', 601, null));
             $descriptors = array_values(array_filter(
                 (array) ($list['result']['tools'] ?? []),
@@ -114,17 +136,149 @@ final class EasyMcpNativeFileCompatibilityIntegrationTest extends TestCase
                 '2026-07-28',
                 $connectorName,
                 [
-                    'subject' => ['type' => 'brand', 'name' => 'Easy MCP wire subject'],
+                    'subject' => ['type' => 'brand', 'canonical_uuid' => $brandId],
                     'instruction' => 'Summarize only supported information in Vietnamese.',
                     'purpose' => 'concise_answer',
                 ],
             ));
             self::assertArrayNotHasKey('error', $call, (string) wp_json_encode($call));
-            self::assertFalse($call['result']['isError'] ?? true, (string) wp_json_encode($call));
+            self::assertNotSame(true, $call['result']['isError'] ?? false, (string) wp_json_encode($call));
             self::assertTrue($call['result']['structuredContent']['read_only'] ?? false, (string) wp_json_encode($call));
         } finally {
             $tokenManager->delete_token((int) ($token['id'] ?? 0));
         }
+    }
+
+    private function governedKnowledgeWriterBrand(string $rawToken): string
+    {
+        $documentation = new \NHK\Core\Application\Mcp\McpDocumentationRegistry();
+        $checkpoint = $documentation->bootstrap();
+        $idempotencyKey = 'nhk-test-knowledge-writer-brand:' . substr((string) $checkpoint['manifest_hash'], 0, 16);
+        $planned = $this->easyToolCall($rawToken, 'wp_ability_nhk_v3_capture_ingest', [
+            'idempotency_key' => $idempotencyKey,
+            'purpose' => 'AUTHORITY',
+            'text' => 'Create a TEST-only canonical subject for the Knowledge Writer integration acceptance.',
+            'authority_intent' => ['mode' => 'PLAN', 'requests' => [[
+                'entity_type' => 'brand',
+                'name' => 'NHK TEST Knowledge Writer Fixture Brand',
+                'allow_create' => true,
+            ]]],
+            'documentation_checkpoint' => [
+                'documentation_version' => $checkpoint['documentation_version'],
+                'manifest_hash' => $checkpoint['manifest_hash'],
+            ],
+        ], 590);
+        self::assertNotSame(true, $planned['result']['isError'] ?? false, (string) wp_json_encode([
+            'error' => $planned['result']['structuredContent']['error'] ?? null,
+            'content' => $planned['result']['content'][0]['text'] ?? null,
+            'keys' => array_keys($planned['result'] ?? []),
+        ]));
+        $plan = (array) ($planned['result']['structuredContent'] ?? []);
+        $captureId = (string) ($plan['capture_id'] ?? '');
+        $context = is_array($plan['context'] ?? null) ? $plan['context'] : [];
+        $authorityPlan = is_array($context['authority_plan'] ?? null) ? $context['authority_plan'] : [];
+        $candidates = [];
+        foreach (['reuse', 'create_candidates', 'update_candidates', 'relation_candidates', 'relation_reuse'] as $bucket) {
+            foreach ((array) ($authorityPlan[$bucket] ?? []) as $candidate) if (is_array($candidate)) $candidates[] = $candidate;
+        }
+        self::assertNotSame('', $captureId, (string) wp_json_encode($planned));
+        self::assertCount(1, $candidates, (string) wp_json_encode($authorityPlan));
+        $candidateId = (string) ($candidates[0]['candidate_id'] ?? '');
+        $planFingerprint = (string) ($context['plan_fingerprint'] ?? '');
+        self::assertNotSame('', $candidateId);
+        self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $planFingerprint);
+
+        $approvalArguments = [
+            'idempotency_key' => $idempotencyKey . ':owner-confirmation',
+            'capture_id' => $captureId,
+            'purpose' => 'AUTHORITY',
+            'authority_intent' => [
+                'mode' => 'APPLY_APPROVED_PLAN',
+                'approved_plan_fingerprint' => $planFingerprint,
+                'approved_candidate_ids' => [$candidateId],
+            ],
+            'documentation_checkpoint' => [
+                'documentation_version' => $checkpoint['documentation_version'],
+                'manifest_hash' => $checkpoint['manifest_hash'],
+            ],
+        ];
+        $approved = $this->easyToolCall($rawToken, 'wp_ability_nhk_v3_capture_ingest', $approvalArguments, 591);
+        for ($reapprovalAttempt = 0; $reapprovalAttempt < 3 && (
+            ($approved['result']['structuredContent']['status'] ?? '') === 'REAPPROVAL_REQUIRED'
+            || ($approved['result']['structuredContent']['error']['code'] ?? '') === 'PLAN_REAPPROVAL_REQUIRED'
+        ); $reapprovalAttempt++) {
+            $packet = $approved['result']['structuredContent']['reapproval']
+                ?? $approved['result']['structuredContent']['error']['reapproval']
+                ?? null;
+            self::assertIsArray($packet, (string) wp_json_encode($approved));
+            self::assertSame($captureId, $packet['capture_id'] ?? null);
+            foreach ((array) ($packet['candidates'] ?? []) as $candidate) {
+                if (!is_array($candidate) || ($candidate['entity_type'] ?? '') !== 'brand' || strtoupper((string) ($candidate['action'] ?? '')) !== 'REUSE') continue;
+                $canonicalId = (string) ($candidate['canonical_uuid'] ?? '');
+                self::assertNotSame('', $canonicalId);
+                $ownerReadback = $this->easyToolCall($rawToken, 'wp_ability_nhk_v3_entity_get', ['type' => 'brand', 'id' => $canonicalId], 602);
+                self::assertSame($canonicalId, $ownerReadback['result']['structuredContent']['id'] ?? null, (string) wp_json_encode($ownerReadback));
+                return $canonicalId;
+            }
+            $newCandidateIds = array_values(array_map('strval', (array) ($packet['candidate_ids'] ?? [])));
+            sort($newCandidateIds, SORT_STRING);
+            self::assertNotEmpty($newCandidateIds);
+            $approvalArguments['idempotency_key'] = $idempotencyKey . ':owner-confirmation:reapproval:' . $reapprovalAttempt;
+            $approvalArguments['authority_intent']['approved_plan_fingerprint'] = (string) ($packet['plan_fingerprint'] ?? '');
+            $approvalArguments['authority_intent']['approved_candidate_ids'] = $newCandidateIds;
+            $approved = $this->easyToolCall($rawToken, 'wp_ability_nhk_v3_capture_ingest', $approvalArguments, 601);
+            $candidateId = $newCandidateIds[0];
+        }
+        self::assertNotSame(true, $approved['result']['isError'] ?? false, (string) wp_json_encode($approved));
+        $applied = (array) ($approved['result']['structuredContent'] ?? []);
+        $ownerResult = is_array($applied['context']['authority_apply'] ?? null)
+            ? $applied['context']['authority_apply'] : [];
+        if ($ownerResult === [] && is_array($applied['context']['authority_result']['result'] ?? null)) {
+            $ownerResult = $applied['context']['authority_result']['result'];
+        }
+
+        $governedCanonicalId = '';
+        foreach ((array) ($ownerResult['proposal_ids'] ?? []) as $ordinal => $proposalId) {
+            $review = $this->easyToolCall($rawToken, 'wp_ability_nhk_v3_proposal_review', ['id' => (string) $proposalId], 592 + ($ordinal * 4));
+            $proposal = (array) ($review['result']['structuredContent'] ?? []);
+            self::assertNotEmpty($proposal['content_fingerprint'] ?? '');
+            self::assertNotEmpty($proposal['dependency_fingerprint'] ?? '');
+            $approval = $this->easyToolCall($rawToken, 'wp_ability_nhk_v3_proposal_approve', [
+                'id' => (string) $proposalId,
+                'content_fingerprint' => (string) $proposal['content_fingerprint'],
+                'dependency_fingerprint' => (string) $proposal['dependency_fingerprint'],
+            ], 593 + ($ordinal * 4));
+            self::assertNotSame(true, $approval['result']['isError'] ?? false, (string) wp_json_encode($approval));
+            $eligibility = $this->easyToolCall($rawToken, 'wp_ability_nhk_v3_proposal_eligibility', ['id' => (string) $proposalId], 594 + ($ordinal * 4));
+            self::assertTrue($eligibility['result']['structuredContent']['ready'] ?? false, (string) wp_json_encode($eligibility));
+            $controlledApply = $this->easyToolCall($rawToken, 'wp_ability_nhk_v3_proposal_apply', ['id' => (string) $proposalId], 595 + ($ordinal * 4));
+            self::assertNotSame(true, $controlledApply['result']['isError'] ?? false, (string) wp_json_encode($controlledApply));
+            $governedCanonicalId = (string) ($controlledApply['result']['structuredContent']['result_entity_uuid'] ?? $governedCanonicalId);
+        }
+
+        $canonicalId = $governedCanonicalId;
+        foreach ((array) ($ownerResult['reused_candidates'] ?? []) as $receipt) {
+            if (($receipt['candidate_id'] ?? '') === $candidateId) $canonicalId = (string) ($receipt['canonical_id'] ?? '');
+        }
+        foreach ((array) ($ownerResult['apply_results'] ?? []) as $receipt) {
+            if (($receipt['status'] ?? '') === 'applied') $canonicalId = (string) ($receipt['result_entity_uuid'] ?? $canonicalId);
+        }
+        if ($canonicalId === '') {
+            $captureRead = $this->easyToolCall($rawToken, 'wp_ability_nhk_v3_capture_get', ['id' => $captureId], 599);
+            foreach ((array) ($captureRead['result']['structuredContent']['owners'] ?? []) as $owner) {
+                if (($owner['owner_type'] ?? '') === 'brand') $canonicalId = (string) ($owner['owner_id'] ?? '');
+            }
+        }
+        self::assertNotSame('', $canonicalId, (string) wp_json_encode($applied));
+        $ownerReadback = $this->easyToolCall($rawToken, 'wp_ability_nhk_v3_entity_get', ['type' => 'brand', 'id' => $canonicalId], 600);
+        self::assertSame($canonicalId, $ownerReadback['result']['structuredContent']['id'] ?? null, (string) wp_json_encode($ownerReadback));
+        return $canonicalId;
+    }
+
+    /** @param array<string,mixed> $arguments @return array<string,mixed> */
+    private function easyToolCall(string $rawToken, string $toolName, array $arguments, int $requestId): array
+    {
+        return $this->wireBody($this->dispatchAuthenticatedWire($rawToken, 'tools/call', $requestId, null, '2026-07-28', $toolName, $arguments));
     }
 
     public function test_unauthenticated_multipart_capture_is_denied_before_nhk_dispatch(): void

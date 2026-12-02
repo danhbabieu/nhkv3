@@ -25,6 +25,7 @@ final class McpTransportIntegrationTest extends TestCase
         $migration = new \NHK\Core\Shared\Migration\MigrationStatus();
         if (!$migration->runtimeSchemaReady()) \NHK\Core\Plugin::runPendingMigrations();
         self::assertTrue($migration->runtimeSchemaReady(), 'MCP integration requires the complete canonical schema.');
+        self::assertTrue(\NHK\Core\Infrastructure\Migration\DictionaryMigration015::schemaReady($GLOBALS['wpdb']), 'MCP integration requires the complete Dictionary schema.');
         do_action('rest_api_init');
     }
 
@@ -655,6 +656,66 @@ final class McpTransportIntegrationTest extends TestCase
             unlink($assetDirectory . '/asset.jpg');
             $wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->prefix}nhk_media_assets WHERE asset_uuid=%s", \NHK\Core\Shared\Uuid\UuidCodec::toBinary($asset->assetId)));
             $wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->prefix}nhk_media WHERE canonical_uuid=%s", \NHK\Core\Shared\Uuid\UuidCodec::toBinary($media->canonicalId)));
+        }
+    }
+
+    public function test_capture_media_usage_operation_preserves_scope_capture_revision(): void
+    {
+        $users = get_users(['role' => 'administrator', 'number' => 1]);
+        self::assertNotEmpty($users);
+        $previousUser = get_current_user_id();
+        wp_set_current_user((int) $users[0]->ID);
+        global $wpdb;
+        $suffix = bin2hex(random_bytes(4));
+        $media = null;
+        $target = null;
+        try {
+            $mediaRepo = new WpdbMediaRepository($wpdb);
+            $assetRepo = new WpdbMediaAssetRepository($wpdb);
+            $usageRepo = new \NHK\Core\Infrastructure\Media\WpdbMediaUsageRepository($wpdb);
+            $media = $mediaRepo->create(new Media(\NHK\Core\Shared\Uuid\UuidCodec::newV7(), 'capture-media-' . $suffix, 'Capture media ' . $suffix, 'ready'));
+            $authority = new \NHK\Core\Infrastructure\Authority\WpdbAuthorityRepository($wpdb);
+            $types = new \NHK\Core\Domain\Authority\EntityTypeRegistry();
+            \NHK\Core\Domain\Authority\CanonicalEntityTypeCatalog::registerInto($types);
+            $authorityService = new \NHK\Core\Application\Authority\AuthorityService($authority, $types);
+            $target = $authorityService->create('specimen', 'capture-media-target-' . $suffix, 'Capture media target ' . $suffix);
+            $checkpoint = (new McpDocumentationRegistry())->bootstrap();
+            $response = $this->request('tools/call', ['id' => 901, 'params' => ['name' => 'nhk.capture.ingest', 'arguments' => [
+                'intent' => 'MEDIA_ENRICHMENT',
+                'idempotency_key' => 'capture-media-operation-' . $suffix,
+                'documentation_checkpoint' => array_intersect_key($checkpoint, array_flip(['manifest_hash', 'documentation_version'])),
+                'media_operations' => [[
+                    'operation' => 'add',
+                    'idempotency_key' => 'capture-media-operation-' . $suffix . ':usage',
+                    'media' => ['id' => $media->canonicalId],
+                    'target' => ['type' => 'specimen', 'id' => $target->canonicalId],
+                    'usage_id' => \NHK\Core\Shared\Uuid\UuidCodec::newV7(),
+                    'role' => 'gallery',
+                    'placement_key' => 'gallery:0',
+                ]],
+            ]]], ['Mcp-Name' => 'nhk.capture.ingest']);
+            $body = $response->get_data()['result'] ?? [];
+            self::assertFalse($body['isError'] ?? true, (string) wp_json_encode($response->get_data()));
+            self::assertSame('FAILED_RETRYABLE', $body['structuredContent']['status'] ?? null, (string) wp_json_encode($response->get_data()));
+            $operation = $body['structuredContent']['diagnostics']['media_enrichment']['governed_media_operations'][0] ?? [];
+            $proposalId = (string) ($operation['proposal_id'] ?? '');
+            self::assertNotSame('', $proposalId);
+            $proposal = (new WpdbProposalRepository($wpdb))->find($proposalId);
+            self::assertNotNull($proposal);
+            self::assertSame(
+                (int) ($proposal->payload['staging_acceptance']['capture_revision'] ?? 0),
+                (int) ($proposal->payload['capture_revision'] ?? 0),
+            );
+        } finally {
+            if ($target !== null) {
+                try { $authorityService->retire($target->canonicalId, $target->revision); } catch (\Throwable) {}
+            }
+            if ($media !== null) {
+                $wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->prefix}nhk_media_usages WHERE media_id=(SELECT id FROM {$wpdb->prefix}nhk_media WHERE canonical_uuid=%s)", \NHK\Core\Shared\Uuid\UuidCodec::toBinary($media->canonicalId)));
+                $wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->prefix}nhk_media_assets WHERE media_id=(SELECT id FROM {$wpdb->prefix}nhk_media WHERE canonical_uuid=%s)", \NHK\Core\Shared\Uuid\UuidCodec::toBinary($media->canonicalId)));
+                $wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->prefix}nhk_media WHERE canonical_uuid=%s", \NHK\Core\Shared\Uuid\UuidCodec::toBinary($media->canonicalId)));
+            }
+            wp_set_current_user($previousUser);
         }
     }
 

@@ -1,5 +1,356 @@
 # NHK V3 Execution State
 
+## Checkpoint — 2026-12-01 — Editorial quality gate and live supplemental preview
+
+The shared Video editorial path now carries `content_purpose` and a bounded
+editorial title through the universal enrichment boundary. Purpose profiles
+remain explicit: `specimen_intro`, `audio_experience`, `movement_demo`,
+`technical_guide` and `deep_knowledge`. Audio/movement use the concise
+title/summary contract; long-form body requirements remain for the other
+profiles. User hints remain provenance/context only and are not copied into
+public editorial output. A regression also covers create-owner candidate
+identity: a new Video uses a deterministic candidate key until a canonical
+UUID/revision exists, while existing owners retain canonical endpoint binding.
+
+The isolated TEST acceptance Capture
+`01a22fe9-583e-74e3-a6c2-fe36f2c2932b` was reused. Its governed Video
+Supplemental PLAN preview now succeeds at revision **197** with fingerprint
+`4816cf1feec631682fcaf5646ac3b60a110e1c4981ac37fcd80ae6381365ea74` and
+status `READY_FOR_OWNER_APPROVAL`. The plan is not approved or applied by this
+session; owner confirmation remains a human gate. YouTube metadata remains
+explicitly unavailable because `NHK_YOUTUBE_API_KEY` is not configured, so no
+Video owner or public projection was created.
+
+Regression subprocess identity was verified against the dedicated
+`staging / nhk_v3_regression / http://nhk-v3-regression.local / nhk-v3`
+runtime. The earlier bootstrap error was Unix-socket permission from the
+restricted runner, not database mixing; the authorized isolated run completed
+**4,014 tests / 27,461 assertions**, 0 failures, 0 errors, with 30 warnings,
+74 regular deprecations and 70 PHPUnit deprecations. The duplicate external
+Video warning is an existing fail-closed recovery fixture signal. Focused
+quality/adapter/enrichment coverage is green (**73 tests / 243 assertions**).
+
+No commit, push, Demo deployment, Controlled Apply or production mutation was
+performed. SYSTEM/DESIGN acceptance and release remain **NO-GO** until the
+owner approves the exact live fingerprint and the resulting canonical Video,
+Graph/Evidence and frontend read-backs are verified.
+
+The read-only deployment verifier was intentionally not allowed to treat this
+dirty implementation worktree as a release candidate and returned
+`WORKTREE_NOT_CLEAN`; no `--pull`, commit or publish was attempted.
+
+## Checkpoint — 2026-12-01 — Acceptance approval and fail-closed apply
+
+The owner-approved fingerprint
+`4816cf1feec631682fcaf5646ac3b60a110e1c4981ac37fcd80ae6381365ea74` was
+recorded through `nhk.capture.supplemental.approve` on ACCEPTANCE TEST only.
+The server issued a signed approval bound to Capture revision 197, candidate
+set, dependency fingerprint and `wp-user:1`; the persisted Capture revision
+advanced to 198.
+
+Controlled Apply then exposed and fixed a shared admission gap: supplemental
+Video commands now carry their plan/candidate binding into the signed scope,
+and the staging admission chain allows that exact bound Video operation while
+retaining the normal Video policy, duplicate audit, revision and Governance
+checks. The retry reached Governance but remained **PARTIAL** at
+`SUPPLEMENTAL_VIDEO_GOVERNANCE_INELIGIBLE`; no Video owner was created and the
+Capture advanced only to revision 199 with a blocked owner receipt.
+
+The remaining eligibility blockers are the previously reported
+`YOUTUBE_API_NOT_CONFIGURED`/`SOURCE_UNAVAILABLE`, `NO_SEMANTIC_ATTACHMENT`
+and `CONTENT_NEEDS_REVIEW`. No API key exists in the TEST process, protected
+runtime files or Keychain. A key must be provisioned through the approved
+secret mechanism; if the resulting source metadata changes the payload, this
+plan must be superseded and re-approved. No demo/production mutation,
+commit, push or deployment was performed.
+
+## Checkpoint — 2026-12-01 — YouTube credential audit
+
+The tracked configuration contract and the external demo deployment INI were
+audited. Demo uses the external PHP bootstrap/PHP-FPM secret layer; the INI
+contains only non-secret identity (`staging`, `demo.1945.vn`, operational DB)
+and no API key. Acceptance TEST reports
+`{"configured":false,"source":"none"}` from `YouTubeApiConfiguration`; no
+TEST env file, protected runtime file or Keychain item supplied a credential.
+No remote secret was fetched, printed, logged or written. The next permitted
+step is owner provisioning of a TEST-scoped YouTube Data API v3 key through the
+untracked PHP-FPM environment or untracked WordPress bootstrap, followed by a
+metadata-only connectivity check and plan supersession if its payload changes.
+
+## Checkpoint — 2026-12-01 — Acceptance runtime restored
+
+The Acceptance MySQL process had stopped while its socket file remained. The
+existing `nhk_v3_test` datadir was restarted in place with its dedicated Unix
+socket, no network listener, and no reset/down migration. MCP bootstrap then
+passed again and read-back confirmed Capture
+`01a22fe9-583e-74e3-a6c2-fe36f2c2932b` remains at revision **199** with the
+previous plan fingerprint and `PARTIAL` status; no new mutation occurred.
+
+Demo DNS is unavailable from the current runtime, and the TEST YouTube
+credential remains absent. No demo credential was copied or changed.
+
+## Checkpoint — 2026-12-01 — Acceptance Capture continuation audit
+
+The isolated Acceptance runtime remains `staging / nhk_v3_test /
+http://nhk-v3-test.local / nhk-v3`. Existing Capture
+`01a22fe9-583e-74e3-a6c2-fe36f2c2932b` was reused; no additional Capture was
+created. Its six native Media identities and six governed MediaUsage receipts
+remain canonical and idempotent. The MCP read projection now reconciles the
+verified public receipts from `final_read_back` while keeping frontend
+acceptance blocked until an explicit frontend receipt exists. A regression
+covers this distinction.
+
+The existing Dictionary continuation applied and read back an Entry/Sense,
+but its addendum retained a prior fail-closed Media binding failure; no new
+idempotency key was used. Video ingest for the supplied YouTube URL was
+attempted through the governed route and failed closed at
+`VIDEO_EDITORIAL_QUALITY_BLOCKED`; no Video owner was created. The existing
+Capture schema does not permit adding a first Video asset as a later addendum.
+A governed Video supplemental adapter now registers `video:create`,
+`video:update`, `video:reuse` and the existing `video:source_refresh` family,
+reusing VideoIntakeService, signed Video scope, Governance and canonical
+read-back. Planning the supplied YouTube source still fails closed before
+persistence; no Video owner or plan fingerprint was created.
+
+Root-cause hardening added generic reuse of verified Media enrichment on
+semantic continuations with no new Media operations, and guarded the shared
+editorial composer against empty knowledge traces. The focused Video,
+Supplemental and MCP read suites pass; the Unit suite passes **3,857 tests /
+25,680 assertions** with existing warnings/deprecations. A subsequent full
+regression attempt hit a TEST database connection failure before PHPUnit
+could complete, so no regression PASS is claimed. No commit, push, Demo
+deployment or production mutation was performed. SYSTEM and DESIGN
+acceptance remain NO-GO pending quality-complete source content, a live plan
+fingerprint and owner approval.
+
+The shared Video quality review subsequently added explicit content-purpose
+profiles (`specimen_intro`, `audio_experience`, `movement_demo`,
+`technical_guide`, `deep_knowledge`). Audio and movement videos no longer
+inherit a long-article/body-length requirement, while source identity,
+summary, embed validity, semantic attachment and Governance gates remain
+mandatory. Unit regression covers this distinction without fabricating
+transcripts or metadata. The isolated regression MySQL instance was restored
+on its dedicated socket/data directory and accepts connections; the complete
+suite still encounters a WordPress bootstrap database-error path in an
+integration subprocess, so no full regression PASS is claimed yet.
+
+## Checkpoint — 2026-11-30 — TEST end-to-end fixture and release gate
+
+The isolated TEST runtime was restored and migrations were brought to schema
+26/26 using the guarded additive migration path (`staging / nhk_v3_test /
+http://nhk-v3-test.local / nhk-v3`). A synthetic Capture was created through
+the canonical Capture → Authority plan → owner confirmation → Proposal review →
+Approval → Eligibility → Controlled Apply flow:
+
+* Capture `01a22cf4-dfd3-7225-9746-b1a5b99fa3af`, revision 19 after continuation;
+  plan fingerprint `7b81f03cf60d6bfa6dd0415834be14315b48293789fdaf5566eb2df55eba1ae1`.
+* Brand, Model, Variant, Movement, Music, Specimen and Product all have
+  canonical UUIDs and verified owner read-backs. Classification remained
+  fail-closed with `CLASSIFICATION_FAMILY_REQUIRED`; no invented family was
+  applied.
+* Six synthetic TEST images were materialized through native multipart
+  `nhk.media.upload-batch` (6/6 verified, WebP derivatives, attachment
+  read-back) and linked to the same Capture via the canonical asset follow-up.
+  No URL, base64 or direct database write was used.
+* A Capture-owned MediaUsage continuation was exercised. Its current result is
+  `PARTIAL`/`SYSTEM_BLOCKED` with `PROPOSAL_IDEMPOTENCY_CONFLICT` on the
+  existing operation identity; the canonical reconciler correctly kept the
+  Capture fail-closed and did not fabricate receipts.
+
+The full PHPUnit regression was rerun with the exact guarded TEST environment
+and 512 MB limit: **4,001 tests / 27,423 assertions, 0 failures, 0 errors, 0
+skips**. Warnings and deprecations remain visible (30 warnings, 74 regular
+deprecations, 70 PHPUnit deprecations). Focused Universal Supplemental PLAN
+coverage remains green (82 tests / 1,312 assertions); Easy MCP native
+compatibility integration remains green (8 tests / 158 assertions).
+
+The fixture is not yet a complete acceptance record: MediaUsage canonical
+read-back is partial, Video/Knowledge/Source/Evidence/Dictionary/Graph and
+frontend receipts were not applied on this Capture, and `PRIMARY_SUBJECT_NOT_RESOLVED`
+remains in the synthetic text path. Therefore SYSTEM ACCEPTANCE and DESIGN
+ACCEPTANCE are **NO-GO**; no detail-page screenshots, commit, push, Demo
+deployment, or live supplemental plan was claimed.
+
+## Checkpoint — 2026-11-30 — TEST runtime restored; release gates remain open
+
+On `/tmp/nhk-phase4-current`, the pre-existing isolated TEST data directory was
+preserved and brought up with a dedicated Unix socket, no TCP listener and
+MySQL X disabled. The earlier startup failure was a collision with another
+local MySQL process on the default socket/ports, not a damaged InnoDB data
+directory. Runtime identity was verified as `staging / nhk_v3_test /
+http://nhk-v3-test.local / nhk-v3`; WordPress and NHK core bootstrap succeed,
+and canonical UP migrations restored schema readiness to 26/26. No other
+database was used and no reset, DOWN migration or direct SQL write was run.
+
+The TEST-only Easy MCP AI connector had the four registered Supplemental PLAN
+abilities disabled. They were enabled through its WordPress configuration and
+read back as 4/4 enabled. With the TEST signing key loaded from its protected
+file without printing it, current regression results are: Unit 3,848 tests /
+25,660 assertions; Contract 6 / 48; Integration 147 / 1,715; all with zero
+failures, errors or skips. PHP/PHPUnit warnings and deprecations remain
+visible. The guarded read-only deployment preflight passes 11/11. Changed PHP
+files pass lint, `git diff --check` passes, and the focused secret-pattern scan
+returned no matches. A replay regression verifies the persisted owner receipt
+without applying the candidate twice.
+
+The TEST HTML renderer was also recovered: its WordPress theme setting pointed
+to `twentytwentyfive`, which is not installed in this runtime. The TEST site was
+switched with WP-CLI to the installed `nhk-v3` theme. A loopback-only PHP
+router/proxy now serves static assets and routes HTML to the same TEST
+WordPress identity. The browser rendered the homepage at 1440, 768 and 390 px;
+document/body scroll widths matched each viewport. These are homepage checks
+only. The public Specimen catalogue read-back reports `total: 0`, so no eligible
+Specimen/Product detail fixture exists to verify the Shared Detail Design
+Contract, gallery, or video layout. A cross-owner Supplemental PLAN has not
+been applied end-to-end against one Capture, and Outcome Completion for such a
+Capture remains unverified. No detail-page screenshots were produced.
+
+The canonical adapters and MCP PLAN/APPROVE/APPLY/read-back routes are
+registered, and their owner-specific/unit and transport integration coverage
+passes. The lack of an eligible full-data TEST Capture prevents asserting the
+requested end-to-end owner read-backs and visual acceptance from those results.
+No commit, push, deployment, Demo mutation or production action was performed.
+Release remains NO-GO until a canonical full-data TEST Capture is available and
+passes SYSTEM and DESIGN acceptance; only then can a unified live plan be
+prepared for owner approval.
+
+## Checkpoint — 2026-11-30 — Universal supplemental replay guard
+
+On `/tmp/nhk-phase4-current`, the first implementation checkpoint now has
+Knowledge/Source/Evidence and Dictionary adapters registered alongside
+Authority/Graph, MediaUsage and VideoSource refresh. MCP PLAN, APPROVE, APPLY
+and canonical read-back routes are registered behind internal capability
+checks; adapters retain canonical owner workflows, signed Governance scopes,
+revision/dependency bindings and owner read-back. VideoSource refresh remains
+an update of an existing canonical Video; ordinary Video ingestion continues
+through Capture's existing governed lifecycle.
+
+A new regression exposed that replaying an approved supplemental APPLY passed
+the Capture receipt wrapper to owner adapters instead of the original owner
+receipt. The orchestrator now unwraps that packet before canonical replay
+verification. A regression confirms replay verifies the owner receipt without
+applying the operation twice. An outdated media-scope unit fixture was also
+completed with its required Capture fingerprint, revision and idempotency
+bindings so wrong-target assertions reach the intended guard.
+
+Verification: the complete Unit suite passes 3,848 tests / 25,660 assertions;
+29 warnings and 68 deprecations (plus 69 PHPUnit deprecations) remain visible.
+Changed PHP files pass `php -l`; `git diff --check` and a secret-pattern scan
+pass. The prior focused TEST Integration result recorded below predates this
+checkpoint and is not evidence for the current code. The current isolated TEST
+MySQL service was unavailable; starting its existing TEST datadir crashed
+`mysqld` with SIGSEGV in `init_server_components` before it accepted a
+connection. WordPress consequently returned its database-connection error,
+so current Integration, full TEST E2E, browser screenshots, preflight and live
+Supplemental PLAN acceptance could not run. No other database was substituted.
+
+Release remains NO-GO. No commit, push, deployment or live Capture mutation was
+performed. The original workspace was not edited; all prior changes in this
+worktree remain preserved.
+
+## Checkpoint — 2026-11-30 — MediaUsage and VideoSource adapters
+
+Work remains isolated in `/tmp/nhk-phase4-current`; the original workspace is
+untouched and all prior dirty/untracked files are preserved. The existing
+MediaUsage supplemental adapter no longer writes through `MediaBindingService`
+directly. A narrow coordinator creates and submits the canonical Media
+Proposal, issues the Capture-bound signed scope, requires internal/approve/apply
+capabilities, checks Governance eligibility, invokes Controlled Apply, and
+verifies both the canonical Media result and the MediaBinding operation receipt
+by idempotency key. Unit coverage exercises the lifecycle and fail-closed
+capability boundary.
+
+VideoSource now has a read-only frozen YouTube source preview and a registered
+supplemental adapter. It binds the source snapshot, Video/source revisions,
+Capture revision, approval fingerprint, candidate and idempotency key; then it
+uses the existing Proposal lifecycle, Eligibility and Controlled Apply. Its
+canonical read-back verifies the Video and frozen source snapshot. Unit tests
+cover write-free planning, no refetch during apply, verified scope use and
+idempotent replay. Focused VideoSource/MediaUsage/Authority/plan unit coverage
+passed 57 tests / 205 assertions.
+
+Focused unit tests: 17 tests / 69 assertions, no failures or errors. Focused
+TEST integration: 25 tests / 620 assertions, no failures or errors; one risky
+test remains because an existing MCP transport test leaves an exception
+handler installed. Easy MCP reported the four newly registered supplemental
+abilities as `ABILITY_NOT_ENABLED`; this is connector configuration, distinct
+from schema validation or handler failure.
+
+After the adapter change, full TEST regression passed 3,991 tests / 27,382
+assertions with 0 failures, errors or skips; 30 warnings, 74 deprecations and
+70 PHPUnit deprecations remain visible. The suite left TEST migration state at
+12/26, so the guarded canonical `Plugin::runPendingMigrations()` UP workflow
+was run only after confirming `staging / nhk_v3_test /
+http://nhk-v3-test.local`; schema returned to 26/26. Read-only deployment
+preflight then passed 11/11. `git diff --check`, changed-file PHP lint and a
+secret-pattern review passed.
+
+This is a partial implementation checkpoint only. Registered owner adapters
+currently cover Authority/Graph, MediaUsage and VideoSource refresh. Native
+Video creation, Knowledge, Source, Evidence and Dictionary adapters, aggregate
+Capture E2E, and browser acceptance/screenshots remain incomplete.
+Release and live supplemental-plan readiness remain NO-GO. No commit, push or
+deployment was performed.
+
+## Checkpoint — 2026-11-29 — TEST loopback browser routing diagnosis
+
+On `/tmp/nhk-phase4-current`, a local Apache vhost was added for the isolated
+TEST tree. It binds only to `127.0.0.1`, uses `Require local`, and serves the
+worktree whose bootstrap has the TEST database/site identity. Apache config
+syntax passed and graceful reload succeeded. TEST login/static routes return
+HTTP 200. The homepage returns an empty body, so there is no populated
+homepage/detail design surface to accept. Browser DNS still fails because
+`/etc/hosts` rejected the current process write; the IAB can reach loopback but
+showed a blank document and could not capture a screenshot. No viewport
+acceptance was completed.
+
+Universal Supplemental PLAN remains incomplete: registry has no canonical
+owner adapters; MCP transport/Plugin do not expose PLAN/APPROVE/APPLY; no
+cross-owner Capture flow or required-owner read-back was executed. Full
+end-to-end and design acceptance remain NO-GO. No source changes from this
+checkpoint were made beyond execution documentation and no release action was
+taken. Original workspace remains untouched.
+
+## Checkpoint — 2026-11-29 — Easy MCP connector and guarded TEST regression
+
+TEST identity was verified as `staging / nhk_v3_test /
+http://nhk-v3-test.local / nhk-v3`. The TEST-only Easy MCP AI 1.7.18 plugin
+was provisioned/activated and the 107 registered NHK abilities enabled. No
+connector configuration was changed on Demo. The database was at migration
+12 while this code requires 26; canonical maintenance `migration-up` advanced
+it to 26/26. No DOWN/reset or direct SQL mutation was used for that repair.
+
+The former 12 Easy MCP and two Post 55 skips now execute. Full Integration
+passed 147 tests / 1,700 assertions with no skips, failures, errors or risky
+tests. Unit passed 3,827 / 25,297 with a 512 MiB process limit; the first
+default-limit run stopped at 3,477 tests after PHP exhausted its 128 MiB
+limit while constructing the deliberate 50 MiB payload fixture. Contract
+passed 6 / 48. Existing PHP/Easy MCP warnings and deprecations are visible and
+were not suppressed. Post-suite guarded `migration-up` restored 26/26 and the
+read-only deployment preflight passed 11/11.
+
+The authenticated Knowledge Writer integration fixture now uses the canonical
+Brand identity returned by the server plan and verifies `entity_get` before
+preview. Easy MCP success responses may omit `isError`; the fixture now treats
+only explicit `isError=true` as an error. `McpAbilityRegistration` preserves
+the exact validated server-issued reapproval packet as a structured,
+non-mutating result so an owner can review a changed plan. Two unit tests
+cover complete packet preservation and fail-closed malformed packets.
+
+Frontend design acceptance was not run: the existing TEST browser tab fails
+with `DNS_PROBE_FINISHED_NXDOMAIN`. WP-CLI and the guarded preflight can reach
+the local WordPress instance, but browser route verification/screenshots at
+1440/768/390 were not available. No full-data Capture was exercised.
+
+RELEASE: NO-GO. `UniversalSupplementalPlanService` and manifest foundation
+remain uncomposed: no canonical owner adapters are registered, no
+MCP PLAN/APPROVE/APPLY route persists server-signed Governance approval, and
+no all-owner end-to-end read-back or outcome completion receipts exist.
+Design acceptance is also open. Therefore no live plan fingerprint is ready
+for approval and no commit, push or Demo deployment was performed. The
+original workspace remains untouched; all edits are confined to
+`/tmp/nhk-phase4-current`.
+
 ## 2026-11-28 — Homepage collecting copy
 
 Reworded homepage introductions, headings and lookup hints for collectors. The existing sections, queries and links retain their behavior.
@@ -27477,3 +27828,367 @@ are selected ahead of native homepage/category fallbacks.
 ### Shared catalogue detail · demo release candidate
 
 Specimen and Product share the image-led catalogue layout. Gallery, on-object video, observations and related knowledge follow the existing public dossier. Theme-only release for demo; no semantic mutation.
+
+### Phase 4 — universal supplemental plan foundation (isolated worktree)
+
+Work is isolated from the dirty intake workspace and based on
+`36e6571fe49fb17bdf25abbdbb58d7d5931fbf7c`, matching the deployed MCP
+`source_revision`. The revision 33→34 change was a separate Authority-only
+Product supplemental plan; it did not create/apply Product or a cross-owner
+plan. Capture read-back remains revision 34, `SEMANTICS_RECONCILED`,
+`PARTIAL`, with no Video and outstanding owner/public/frontend read-backs.
+
+An initial shared manifest, Capture-owned persistence service, and read-only
+Capture projection are implemented in this isolated worktree. They bind the
+plan fingerprint to normalized operations, endpoints, dependency revisions,
+provenance, execution order, and read-back obligations, and retain superseded
+plan history. Unit tests cover deterministic ordering/fingerprinting,
+revision/idempotency/history, and Capture read-back. Full PHPUnit Unit suite
+passes (3811 tests, 25258 assertions); Contract suite passes (6 tests, 48
+assertions); PHP lint and `git diff --check` pass.
+
+The live unified-plan gate remains NO-GO. The current slice has no canonical
+owner adapters or MCP planning/approval/apply route, and does not issue or
+persist an owner-approvable plan. It therefore cannot supply a live fingerprint
+or approval packet and has not changed Capture or demo data. Isolated
+deployment preflight fails WordPress/core bootstrap and dependent schema/REST
+checks because this worktree is not the deployed TEST runtime; this is not
+evidence of a runtime regression. No commit, push, or deployment was made.
+
+The isolated coordinator records owner confirmation bound to the manifest
+fingerprint, Capture revision, actor and full candidate set. This is an
+orchestration confirmation only; it is not a server signature, Governance
+Approval, Eligibility decision or permission to mutate. Owner-specific
+canonical adapters and the MCP capability boundary must still enforce each
+existing Governance lifecycle before this code can be safely connected.
+Focused service tests pass. The isolated Unit suite passes (3815 tests,
+25271 assertions, with 29 warnings and 68 test deprecations); the Contract
+suite passes (6 tests, 48 assertions).
+
+The full combined suite cannot be run safely in this worktree: WordPress
+Integration requires `NHK_WP_TEST_PATH=public` and a `TestDatabaseGuard`
+connection to the Constitution's exact TEST tuple (`staging`,
+`erourxcg_nhkv3`, `https://demo.1945.vn`, project `nhk-v3`). The only local
+`wp-config.php` is configured for a different database/environment/site and
+was not used. The current request also prohibits PHPUnit against staging or
+production. That conflicts with the Constitution's sole authorized TEST
+identity; this work did not alter the guard or use demo as a test database.
+MCP bootstrap confirms the deployed staging runtime but this connector does
+not provide a PHPUnit runner. Integration remains unverified pending a
+constitutionally approved isolated TEST identity/runner or a policy decision.
+
+Owner-specific canonical planner/apply adapters and the MCP PLAN/APPROVE/APPLY
+route are still absent. The current code does not call Governance and cannot be
+treated as an approvable or apply-ready plan. No live unified packet or
+fingerprint has been generated; the revision-34 Authority-only plan remains
+unmodified. No semantic data, commit, push, or deployment has occurred.
+
+### Phase 4 — isolated PHPUnit TEST identity amendment (2026-11-29)
+
+The NHK V3 Owner approved a Constitution amendment to prevent PHPUnit from
+using the Demo or production database. The isolated test identity is
+`staging / nhk_v3_test / http://nhk-v3-test.local / nhk-v3`; the staging
+environment marker preserves staging-specific Governance guard paths while
+the WordPress/MySQL installation is local and isolated. The exact Demo
+staging tuple remains separately represented and can authorize only the
+existing deployment-path UP migration policy, never TestDatabaseGuard or
+destructive PHPUnit operations.
+
+`TestRuntimeIdentityPolicy` now describes only the isolated TEST tuple;
+`StagingRuntimeIdentityPolicy` retains the exact staging identity for migration
+UP checks, and `StagingReleasePolicy` no longer derives its deployment identity
+from the PHPUnit policy. Focused regressions cover exact identity acceptance,
+Demo rejection by the PHPUnit policy, and the independent staging migration UP
+path. A fresh local-only MySQL datadir was initialized under `/private/tmp`,
+WordPress core was installed there, and NHK Core activation completed guarded
+UP migrations. The first Integration run passed TestDatabaseGuard against this
+database and exposed 3 failing assertions plus 14 skips; setup also logged
+missing Dictionary table errors. No Demo or production database was used.
+
+### Phase 4 — isolated TEST runtime verification and remaining universal-plan gate (2026-11-29)
+
+The isolated TEST runtime was restored without using the Demo database. The
+verified WordPress identity is `staging / nhk_v3_test /
+http://nhk-v3-test.local / nhk-v3`; WordPress and NHK Core bootstrap succeed.
+Canonical pending UP migrations were run only after setting
+`NHK_AUTHORIZED_MIGRATION_DATABASE=nhk_v3_test` for the local process. Schema
+and Dictionary readiness both read back `true`. No semantic fixture or live
+Capture was created or changed.
+
+The initial all-suite PHPUnit invocation was not a valid release result: it
+crossed Unit and WordPress Integration in one PHP process, so global WordPress
+database state leaked between suites; the default memory limit also stopped a
+large payload unit test. The supported suites were rerun independently with an
+adequate memory limit. Unit passes 3,821 tests / 25,278 assertions (29
+warnings, 68 test deprecations and 69 PHPUnit deprecations). Contract passes
+6 tests / 48 assertions. Guarded Integration passes 147 tests / 1,496
+assertions with 14 skips and no errors/failures. The skips are 12 external
+Easy MCP AI connector checks and 2 checks requiring the separately published
+Post 55 fixture; they do not replace an owner adapter or a live connector
+acceptance.
+
+The Integration run first exposed missing test-process migration
+authorization: guarded canonical UP migrations were rejected, leaving
+Dictionary schema absent and causing dependent setup failures. Supplying the
+exact TEST database authorization allowed pending migrations and the isolated
+Integration suite to pass; no guard was weakened. MySQL 9.7 also crashed once
+while the full mixed suite was run, so the private TEST server was restarted
+and the identity/schema were reverified before the passing suite run.
+
+RELEASE STATUS: NO-GO. Universal Supplemental PLAN remains a persistence and
+manifest foundation only. Its `confirm` method records orchestration-level
+confirmation, not server-signed owner Approval; the adapter registry is not
+wired to canonical owner services; no Capture PLAN/APPROVE/APPLY MCP tools or
+owner read-back receipt lifecycle exist. Consequently there is no safe live
+fingerprint, no end-to-end Capture acceptance, and no release candidate for
+commit/push/deployment. Existing Capture revision 34 and Demo runtime were not
+mutated. No frontend design acceptance was performed on a full-data fixture.
+
+Final checkpoint: the canonical documentation snapshot was regenerated and
+read-only deployment preflight passes 11/11 checks on the isolated TEST
+runtime. Full PHP lint and `git diff --check` pass; the changed diff contains
+no detected API-key, GitHub-token, or private-key material. Documentation
+snapshot source revision remains the deployed base commit because this
+worktree has not been committed.
+
+After canonical documentation bootstrap, live MCP read-back succeeded for the
+existing Capture: revision 34, `SEMANTICS_RECONCILED`, `PARTIAL`,
+`TERMINALLY_BLOCKED`, six verified Media records, no canonical Video, no
+Article, and missing Media owner read-back plus canonical/public/frontend
+verification blockers. The MCP environment reports staging, PHP 8.4.28 and
+WordPress 7.1. The live read was read-only; no supplemental plan exists in the
+deployed runtime and no Capture or Demo state was changed.
+
+### Phase 4 — Post 55 fixture removal and aggregate regression recovery (2026-11-29)
+
+The two Integration tests that previously skipped for a published Post 55 now
+create a temporary published native Post through WordPress APIs on the guarded
+TEST runtime. The fixture is read back, used for Article reconciliation and
+native-root routing assertions, then deleted through WordPress APIs after an
+exact TestDatabaseGuard identity check. The routing fixture sets and restores
+the TEST site's pretty-permalink setting through WordPress APIs. Both tests
+pass and no longer depend on a specific post ID or existing live editorial
+record.
+
+The aggregate failure between Unit and Integration was traced to
+`DictionaryAdminRegistrationIdempotencyTest` replacing `$GLOBALS['wpdb']` with
+an anonymous unit stub without restoring it. Its teardown now restores or
+unsets the original global and removes its test globals. The frontend
+projection acceptance test also isolates/restores route query variables,
+WordPress query objects and public context globals when rendering its fixture.
+These changes address fixture isolation; they do not weaken assertions.
+
+Full single-process PHPUnit regression now passes 3,974 tests / 26,843
+assertions with 30 warnings, 70 test deprecations, 70 PHPUnit deprecations,
+and 12 skips. All 12 skips require Easy MCP AI 1.7.18 and its authenticated
+connector runtime, which are not present in isolated TEST. No skip was
+disabled. After the suite, canonical pending UP migrations restored ledger
+26/26 and read-only preflight passed 11/11 checks.
+
+Phase 4 implementation remains incomplete: no canonical owner adapter set is
+registered for the universal manifest, no MCP PLAN/APPROVE/APPLY route
+persists server-signed Governance approval, and there is no end-to-end Capture
+completion receipt chain. The TEST plugin inventory contains NHK Core and the
+NHK ChatGPT file-transport MU plugin only; authenticated Easy MCP AI is absent.
+No full-data Capture or design acceptance at 1440/768/390 has been performed.
+No commit, push or deployment is authorized by these test results alone.
+# Checkpoint — 2026-12-01 — Generic proposal replay binding
+
+- Traced the Capture → MediaUsage proposal path. The conflict was caused by
+  comparing the expiring signed `staging_acceptance` envelope as if it were
+  domain payload; continuation regenerated that envelope and falsely collided
+  with the original idempotency key.
+- Added shared replay canonicalization in `CommandCanonicalizer`, and applied
+  it in both `GovernanceService` and `WpdbProposalRepository`. Subject,
+  operation, target UUID, expected revision, dependency fingerprint and all
+  non-envelope payload remain binding; changed commands still fail closed.
+- Regression evidence: GovernanceCore 27 tests / 54 assertions (including
+  refreshed-envelope replay and changed-target conflict); P4 controlled-apply
+  integration 6 tests / 25 assertions (one existing risky exception-handler
+  warning, no failures). PHP lint and `git diff --check` pass.
+- Existing Capture `01a22cf4-dfd3-7225-9746-b1a5b99fa3af` and six canonical
+  Media were reused. Six existing Capture-bound MediaUsage proposals were
+  approved through Governance. A subsequent Capture route attempt returned
+  `REQUIRED_SCHEMA_NOT_READY` before canonical read-back; no release or
+  deployment is authorized. SYSTEM/DESIGN acceptance remain NO-GO.
+- The canonical TEST UP-migration routine restored the guarded migration
+  option from 12 to 26. The next Capture retry passed schema readiness but
+  remained `FAILED_RETRYABLE` with six MediaUsage operations awaiting review;
+  after the destructive regression environment cycle, the TEST proposal table
+  no longer contains those rows. This is an infrastructure/test-isolation
+  blocker, not evidence of completed MediaUsage or Outcome Completion.
+
+# Checkpoint — 2026-12-01 — Separated regression and acceptance runtimes
+
+- Established two physical TEST identities. Regression uses database
+  `nhk_v3_regression`, its own MySQL data directory and socket, and the
+  `NHK_TEST_RUNTIME_ROLE=regression` guard. Acceptance uses `nhk_v3_test`, a
+  separate data directory/socket, and the default acceptance role. The local
+  role selector is ignored and remains uncommitted; no staging or production
+  database was used.
+- Canonical migration checks restored both isolated schemas to ledger 26/26.
+  The destructive regression suite was run only against the regression
+  identity: 4,003 tests, 27,427 assertions, 0 failures, 0 errors and 0 skips
+  (30 warnings and 74 deprecations). Acceptance retained 87 Capture rows
+  after that run, proving the destructive suite no longer targets it.
+- Acceptance read-back of Capture
+  `01a22cf4-dfd3-7225-9746-b1a5b99fa3af` is revision 41 before recovery and
+  remains `FAILED_RETRYABLE`/`RECOVERABLE_INTERRUPTED`. Its six attachment
+  records are still verified, but canonical MediaUsage is empty and required
+  owner read-back is unavailable. Read-only inventory shows the six referenced
+  Media rows and the previously approved proposal rows were lost during the
+  earlier destructive cycle; the current database contains only system
+  placeholder Media. No fake receipt or direct database repair was performed.
+- A canonical continuation was attempted after the isolation split. It
+  failed closed with `MEDIA_BINDING_MEDIA_NOT_FOUND`, confirming that the
+  missing Media entities must be recovered through an owner-authorized,
+  auditable workflow or supplied from an authoritative backup. SYSTEM and
+  DESIGN acceptance, Outcome Completion, release, push and deployment remain
+  NO-GO until that human/infrastructure gate is resolved.
+
+# Checkpoint — 2026-12-01 — Acceptance runtime and YouTube credential gate
+
+- Rechecked the isolated Acceptance runtime without resetting its data
+  directory. The existing MySQL 9.7.1 instance is unstable: a restart emits
+  an InnoDB lock conflict and a prior launch has a reproducible SIGSEGV during
+  server-component initialization. No database reset, destructive migration,
+  or direct data repair was performed.
+- The last successful canonical MCP read-back remains Capture
+  `01a22fe9-583e-74e3-a6c2-fe36f2c2932b`, revision 199, supplemental plan
+  fingerprint `4816cf1feec631682fcaf5646ac3b60a110e1c4981ac37fcd80ae6381365ea74`,
+  status `PARTIAL`, with no canonical Video owner and completion `PENDING`.
+- Acceptance configuration inspection found no `NHK_YOUTUBE_API_KEY` in the
+  approved runtime/configuration sources or process environment. Demo DNS is
+  also unavailable from this environment, so the previously working demo
+  credential mechanism cannot be inspected remotely. YouTube metadata and
+  Controlled Apply therefore remain blocked by an external credential/runtime
+  gate; no secret was logged or committed.
+
+# Checkpoint — 2026-12-01 — TEST YouTube credential and replanned Video
+
+- Created the dedicated Google Cloud TEST project `lofty-helix-516414-i2`
+  (`NHK V3 Acceptance Test`) in the signed-in owner account and enabled
+  YouTube Data API v3. Created a TEST-only API key named `NHK V3 Acceptance
+  TEST` with an API restriction to YouTube Data API v3. Application/IP
+  restriction remains unset because the Acceptance egress IP is not known;
+  adding an incorrect IP restriction would fail closed at runtime. The key is
+  stored only in the untracked local Acceptance secret file with mode 0600;
+  its value was not written to source, logs, or execution evidence.
+- With the key loaded through the runtime environment, the canonical YouTube
+  adapter resolved `R0WQ55i9D5s`: source/channel metadata, 372-second
+  duration, embeddable `true`, public availability, canonical YouTube URL,
+  and thumbnail selection were returned. The source URL was not modified.
+- A new canonical supplemental plan was created from Capture revision 199;
+  the server advanced it to revision 200 and returned fingerprint
+  `30c3c642113739f3dce70a045d89b8d09b15aaac5ed61cf2f114097548694441` with
+  status `READY_FOR_OWNER_APPROVAL`. The plan includes the Video candidate,
+  source identity, subject binding and read-back obligation. Controlled Apply
+  has not been run against this new fingerprint.
+- Remaining plan diagnostics are semantic/editorial (`CONTENT_NEEDS_REVIEW`
+  and `NO_SEMANTIC_ATTACHMENT`); no YouTube API configuration blocker
+  remains. Owner approval of the new fingerprint is required before the
+  signed Controlled Apply can proceed.
+
+# Checkpoint — 2026-12-01 — Supplemental Video binding fix
+
+- Signed apply of the approved revision-200 plan was replayed through
+  Governance and correctly failed closed. Eligibility exposed the shared
+  root cause: the Video supplemental adapter issued a scope without copying
+  the Proposal `subject_id` and `idempotency_key`, so the signed descriptor
+  and verified descriptor differed (`STAGING_EXPECTED_REVISION_SCOPE_MISMATCH`).
+- Fixed the generic adapter to bind both fields when issuing a supplemental
+  Video scope. Focused regression evidence: 33 tests / 110 assertions pass;
+  PHP lint and `git diff --check` pass.
+- The old approved Proposal is immutable and retains its stale signed scope;
+  it was not rewritten. A fresh canonical plan was created from the current
+  Capture revision 203, persisted as revision 204, with fingerprint
+  `e0483269d770207040d9397324518684e88c8f41044f2be3d3fe3eccf2c6eb9f` and
+  candidate `video-video:create-39f7ab9ee12223a8c0bc8583f217b4cd190d769c2a0697e7459cf916993e8bee`.
+- The fresh plan still truthfully reports `CONTENT_NEEDS_REVIEW` and
+  `NO_SEMANTIC_ATTACHMENT`; no fake semantic relation/evidence was created.
+  Owner approval of the new fingerprint is required before another Controlled
+  Apply. Release, deployment and Outcome Completion remain NO-GO.
+
+# Checkpoint — 2026-12-02 — Approved Video apply and create-revision normalization
+
+- The owner-approved Acceptance TEST plan fingerprint
+  `1fc3379e3547cebb44d9f25ec99168bc9b405a919a007432fa9fc116d8bcca61` was
+  recorded at revision 207 and signed Controlled Apply was replayed only after
+  the server-side eligibility check passed. The apply completed `APPLIED` at
+  Capture revision 211; canonical read-back verified YouTube Video
+  `R0WQ55i9D5s`, revision 2, with the canonical watch URL and source metadata.
+- Root cause of the remaining eligibility failure was generic Proposal
+  hydration: a CREATE/INGEST proposal with no canonical owner revision was
+  reloaded as revision `1`, while the server-issued signed scope correctly
+  used the CREATE sentinel `0`. `StagingAcceptanceScope::assertProposal()` now
+  normalizes only governed Video CREATE/INGEST to `0`; positive revisions for
+  UPDATE/retire remain exact CAS checks. The diagnostic now reports bounded
+  scope/proposal revision values without payloads or secrets.
+- Focused regression remains green: 33 tests / 110 assertions; PHP lint and
+  `git diff --check` pass. The Capture read-back truthfully remains PARTIAL:
+  required Dictionary candidate curation has no governed review candidate,
+  and frontend receipts are empty (`FRONTEND_READBACK_NOT_VERIFIED`). No
+  dictionary content, semantic attachment, receipt or UI result was invented.
+- Release, push, deployment and real-item continuation remain NO-GO until a
+  governed Dictionary plan/approval (if required by the owner) and actual
+  frontend receipt are available.
+
+# Checkpoint — 2026-12-02 — Phase 4 implementation checkpoint branch
+
+- The verified Phase 4 implementation and tests were committed and pushed to
+  branch `codex/phase4-checkpoint` at commit `062c3c03`. Secret review found no
+  API key, private key, environment file, dump or temporary runtime file in
+  the commit; local `.nhk-private-media/` remains untracked and excluded.
+- Dictionary continuation was read-only audited for the Acceptance Capture.
+  Candidate `video trải nghiệm` was matched to its Capture mention and a new
+  Capture-owned Dictionary supplemental plan was persisted at revision 212 with
+  fingerprint `ebe7d1836d6174114a91249dd89cc0ad2508526423597481a28e9b9c46997907`.
+  It is `READY_FOR_OWNER_APPROVAL`; no lexical mutation was applied.
+- A local-only PHP HTTP runtime booted on loopback and homepage returned HTTP
+  200. Specimen/Product detail paths currently fall back to the homepage with
+  the homepage canonical URL, so no frontend receipt was accepted. The runtime
+  was stopped after the smoke check. Design acceptance and release remain
+  blocked until route identity is served correctly and owner approves the new
+  Dictionary fingerprint.
+
+# Checkpoint — 2026-12-02 — Dictionary approval retry and TEST route recovery
+
+- Acceptance MySQL stopped unexpectedly with the previously observed MySQL
+  9.7.1 SIGSEGV. The existing data directory was preserved; the instance was
+  restarted successfully with the stable `--no-defaults --skip-networking`
+  invocation and canonical approval then recorded at Capture revision 213.
+- Controlled Apply of fingerprint
+  `ebe7d1836d6174114a91249dd89cc0ad2508526423597481a28e9b9c46997907`
+  failed closed with `DICTIONARY_PREFERRED_LABEL_REQUIRED`. No lexical data
+  was written. A corrected plan was created at revision 214 with the
+  source-backed preferred label `Video trải nghiệm`; its new fingerprint is
+  `9693fd0cb9bad24d0e6fd36f48fe70774d3fea4b37e1fd7164e78bee626ee626` and it
+  requires owner approval before apply.
+- TEST permalink structure was empty, causing WordPress detail routes to
+  fallback to the homepage. Restoring the canonical `/%postname%/` structure
+  and flushing rewrites made both Specimen and Product routes return HTTP 200
+  with their own canonical URLs and H1s in a local-only runtime. The runtime
+  was stopped after verification; no frontend receipt was fabricated.
+
+# Checkpoint — 2026-12-02 — Dictionary apply and route acceptance follow-up
+
+- Owner approval for corrected Dictionary fingerprint
+  `9693fd0cb9bad24d0e6fd36f48fe70774d3fea4b37e1fd7164e78bee626ee626` was
+  recorded at revision 215. Controlled Apply completed `APPLIED` at revision
+  217 and canonical read-back verified the `video trải nghiệm` candidate at
+  revision 2 with a new DRAFT concept. No duplicate candidate was created.
+- The aggregate Capture remains `FAILED_RETRYABLE` at revision 221. Its
+  Dictionary obligation is still the pre-existing DRAFT concept
+  `01a23020-d28b-7841-b169-941f09cf5b76`, which has no destination/sense
+  read-back; the new curation receipt is valid but does not silently replace
+  that historical obligation. Frontend remains `BLOCKED` because no explicit
+  receipt is persisted. No false completion was recorded.
+- Acceptance routes are now independently verified after restoring the TEST
+  permalink structure: Specimen and Product each return HTTP 200 with their
+  own canonical URL and H1. Final visual receipt and Outcome Completion remain
+  pending the historical Dictionary owner binding and an actual browser/read-
+  back receipt.
+- Regression MySQL was restored, but the PHPUnit Integration harness still
+  fails during WordPress bootstrap in the subprocess; the isolated Unit suite
+  remains the only completed final regression evidence. Merge to main and
+  deployment remain NO-GO until these gates are green.

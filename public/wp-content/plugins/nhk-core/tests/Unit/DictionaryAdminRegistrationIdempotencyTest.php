@@ -49,13 +49,26 @@ use PHPUnit\Framework\TestCase;
 
 final class DictionaryAdminRegistrationIdempotencyTest extends TestCase
 {
+    private bool $hadWpdb = false;
+    private mixed $originalWpdb = null;
+
     protected function setUp(): void
     {
         parent::setUp();
+        $this->hadWpdb = array_key_exists('wpdb', $GLOBALS);
+        $this->originalWpdb = $GLOBALS['wpdb'] ?? null;
         $GLOBALS['nhk_dictionary_test_actions'] = [];
         $GLOBALS['nhk_dictionary_test_submenus'] = [];
         $GLOBALS['nhk_dictionary_test_options'] = [];
         $GLOBALS['nhk_dictionary_test_option_updates'] = [];
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->hadWpdb) $GLOBALS['wpdb'] = $this->originalWpdb;
+        else unset($GLOBALS['wpdb']);
+        unset($GLOBALS['nhk_dictionary_test_actions'], $GLOBALS['nhk_dictionary_test_submenus'], $GLOBALS['nhk_dictionary_test_options'], $GLOBALS['nhk_dictionary_test_option_updates']);
+        parent::tearDown();
     }
 
     public function test_repeated_registration_produces_one_dictionary_submenu_each_and_preserves_other_menus(): void

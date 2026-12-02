@@ -591,4 +591,28 @@ final class GovernanceCoreTest extends TestCase
         $this->expectException(ProposalIdempotencyConflict::class);
         $service->create(new Proposal('p7c', 'entity-1', 'rekey', ['old_stable_key' => 'odo', 'new_stable_key' => 'nhk:brand:odo-2'], 'content-b', 1, 'deps-a', ProposalState::DRAFT, null, null, null, 'key-7', 1, null, null, '018f0f4e-7b4d-7c72-9b18-5c2b3f3d6f11', 'brand'));
     }
+
+    public function test_replay_reuses_receipt_when_only_signed_staging_envelope_changes(): void
+    {
+        $service = new GovernanceService(new InMemoryProposalRepository());
+        $mediaId = UuidCodec::newV7();
+        $specimenId = UuidCodec::newV7();
+        $payload = [
+            'operation' => 'add',
+            'media' => ['id' => $mediaId],
+            'target' => ['type' => 'specimen', 'id' => $specimenId],
+            'capture_id' => 'capture-1',
+            'capture_fingerprint' => str_repeat('a', 64),
+            'staging_acceptance' => ['nonce' => 'first', 'expires_at' => '2026-12-01T10:00:00Z'],
+        ];
+        $first = $service->create(new Proposal('p-replay-1', $mediaId, 'add', $payload, str_repeat('a', 64), null, str_repeat('b', 64), idempotencyKey: 'replay-media-1', entityType: 'media', targetUuid: $specimenId));
+        $payload['staging_acceptance'] = ['nonce' => 'refreshed', 'expires_at' => '2026-12-01T10:05:00Z'];
+        $replayed = $service->create(new Proposal('p-replay-2', $mediaId, 'add', $payload, str_repeat('c', 64), null, str_repeat('b', 64), idempotencyKey: 'replay-media-1', entityType: 'media', targetUuid: $specimenId));
+        self::assertSame($first->id, $replayed->id);
+
+        $otherSpecimenId = UuidCodec::newV7();
+        $payload['target']['id'] = $otherSpecimenId;
+        $this->expectException(ProposalIdempotencyConflict::class);
+        $service->create(new Proposal('p-replay-3', $mediaId, 'add', $payload, str_repeat('d', 64), null, str_repeat('b', 64), idempotencyKey: 'replay-media-1', entityType: 'media', targetUuid: $otherSpecimenId));
+    }
 }

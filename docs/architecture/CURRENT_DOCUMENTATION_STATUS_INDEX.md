@@ -1,5 +1,89 @@
 # NHK V3 Current Documentation Status Index
 
+## 0.1.4 Local browser route diagnosis — 2026-11-29
+
+The TEST hostname had no local hosts entry or Apache virtual host. A dedicated
+Apache vhost was added for `nhk-v3-test.local`, bound only to `127.0.0.1` and
+restricted with `Require local`, with its document root set to the isolated
+`/tmp/nhk-phase4-current/public` tree. Apache syntax validation passed and a
+graceful reload activated it. The TEST login and static asset routes return
+HTTP 200. The homepage response is empty (`Content-Length: 0`), so it does not
+provide populated design acceptance. Writing `/etc/hosts` was denied by the
+operating system; Chrome still reports DNS failure for the TEST hostname. An
+in-app browser reached the loopback IP, but the page was blank and screenshot
+capture was unavailable. No responsive screenshots or full-data detail review
+were completed.
+
+Universal Supplemental PLAN remains uncomposed: no canonical owner adapters
+are registered and no MCP PLAN/APPROVE/APPLY routes are wired. No end-to-end
+Capture acceptance was run. Release remains NO-GO; no commit, push or Demo
+deployment occurred. The original repository workspace was not edited.
+
+## 0.1.3 Easy MCP TEST integration and release-gate status — 2026-11-29
+
+Easy MCP AI 1.7.18 was installed and activated only in the isolated TEST
+runtime; the registered connector abilities were enabled there. The two
+Post-55-dependent integration checks now use temporary native WordPress
+fixtures. Integration passes 147 tests / 1,700 assertions with no skips,
+errors, failures or risky tests. Unit passes 3,827 / 25,297 and Contract
+passes 6 / 48 in separate processes. Unit needs a 512 MiB PHP process limit;
+the default 128 MiB limit exhausts memory in a deliberate 50 MiB transfer
+fixture. Existing warnings/deprecations remain visible.
+
+Guarded TEST `migration-up` advanced schema from 12 to 26; post-suite
+deployment preflight passes 11/11. The Easy MCP adapter now preserves a
+server-issued `PLAN_REAPPROVAL_REQUIRED` packet as a structured non-mutating
+response, covered by focused unit tests. The authenticated Knowledge Writer
+fixture resolves a Brand returned by the current plan and verifies canonical
+read-back rather than inventing a UUID.
+
+Phase 4 remains NO-GO. Universal Supplemental PLAN has no registered
+canonical owner adapter set or MCP PLAN/APPROVE/APPLY route, and no complete
+Capture outcome or full-data Shared Detail Design acceptance was performed.
+The TEST browser hostname currently returns `DNS_PROBE_FINISHED_NXDOMAIN`, so
+no desktop/tablet/mobile screenshots were captured. No commit, push or demo
+deployment occurred.
+
+## 0.1.2 Aggregate TEST regression and remaining Phase 4 runtime gate — 2026-11-29
+
+The combined PHPUnit run now passes 3,974 tests / 26,843 assertions in one
+process. The two tests previously dependent on a pre-existing Post 55 now use
+temporary guarded native WordPress fixtures. A leaked unit `$wpdb` stub and
+frontend query state were fixed through test teardown/isolation, without
+removing assertions. Twelve Integration skips remain because authenticated
+Easy MCP AI 1.7.18 is absent from isolated TEST. Post-suite canonical UP
+migrations restore schema ledger 26/26; read-only preflight passes 11/11.
+Universal Supplemental PLAN owner adapters, server-signed Governance approval,
+MCP PLAN/APPROVE/APPLY and end-to-end completion receipts remain unimplemented.
+No complete Capture or visual acceptance was performed, and no deployment has
+occurred.
+
+## 0.1.1 Isolated TEST runtime acceptance and Phase 4 release gate — 2026-11-29
+
+The separately approved TEST runtime is available and verified as
+`staging / nhk_v3_test / http://nhk-v3-test.local / nhk-v3`; guarded canonical
+UP migrations, schema readiness, and Dictionary readiness pass. Unit (3,821 /
+25,278), Contract (6 / 48), and Integration (147 / 1,496) suites pass when run
+in separate PHPUnit processes. Integration has 14 skips: 12 require the Easy
+MCP AI connector and 2 require a published Post 55 fixture. Read-only
+deployment preflight passes 11/11 checks on the isolated runtime. This is not
+a live release gate: Universal Supplemental PLAN still lacks canonical owner
+adapters, server-signed Approval, MCP PLAN/APPROVE/APPLY, and owner read-back
+receipt integration. No live Capture change, commit, push, or deployment was
+made; Phase 4 remains NO-GO.
+
+## 0.1.0 Isolated PHPUnit TEST runtime policy amendment — 2026-11-29
+
+The NHK V3 Owner approved a separate TEST identity for destructive PHPUnit
+integration work: `staging / nhk_v3_test / http://nhk-v3-test.local / nhk-v3`.
+The staging environment marker retains guarded staging policy paths; its
+WordPress/MySQL installation is local and physically isolated.
+Demo/staging (`staging / erourxcg_nhkv3 / https://demo.1945.vn / nhk-v3`)
+remains independently governed and is never a PHPUnit database. The amendment
+is recorded in the Constitution; runtime bootstrap and guarded Integration
+acceptance remain pending until an isolated local WordPress/MySQL environment is
+available. This policy update does not authorize demo or production data writes.
+
 ## 0.0.11 Dictionary curator Entry CRUD local implementation — 2026-10-10
 
 The local source now exposes bounded `nhk.dictionary.entry.get` read-back and

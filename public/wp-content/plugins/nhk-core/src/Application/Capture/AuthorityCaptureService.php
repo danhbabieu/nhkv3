@@ -88,6 +88,110 @@ final class AuthorityCaptureService
         ));
     }
 
+    /** Build the canonical Authority/Graph supplemental owner plan without persisting a second Capture plan. */
+    public function previewSupplement(string $captureId, array $input): array
+    {
+        $record = $this->captures->findById($captureId);
+        if (!$record instanceof CaptureRecord) throw new \InvalidArgumentException('CAPTURE_NOT_FOUND');
+        $expectedRevision = (int) ($input['authority_intent']['expected_capture_revision'] ?? 0);
+        $operations = $input['relationship_operations'] ?? [];
+        $requests = $input['authority_intent']['requests'] ?? [];
+        $authorityTypes = array_column(CanonicalEntityTypeCatalog::definitions(), 'type');
+        foreach ($requests as $request) {
+            if (!is_array($request) || !in_array($request['entity_type'] ?? '', $authorityTypes, true)) {
+                throw new \InvalidArgumentException('AUTHORITY_SUPPLEMENTAL_TYPE_UNREGISTERED');
+            }
+            if (!empty($request['payload_delta']) && !($request['allow_create'] ?? false)
+                && !UuidCodec::isValid((string) ($request['canonical_uuid'] ?? ''))) {
+                throw new \InvalidArgumentException('AUTHORITY_SUPPLEMENTAL_EXACT_UPDATE_REQUIRED');
+            }
+        }
+        if (($record->context['purpose'] ?? '') !== CapturePurpose::MIXED->value
+            || empty($record->context['authority_result']['approved_candidate_ids'])
+            || trim((string) ($input['idempotency_key'] ?? '')) === ''
+            || ($operations === [] && $requests === [])) {
+            throw new \InvalidArgumentException('AUTHORITY_SUPPLEMENTAL_PLAN_INVALID');
+        }
+        foreach ($operations as $operation) {
+            if (!is_array($operation) || ($operation['relationship_kind'] ?? 'graph') !== 'graph' || ($operation['operation'] ?? '') !== 'ADD'
+                || !in_array($operation['predicate'] ?? '', ['specimen_of', 'lists_specimen'], true)
+                || empty($operation['evidence_refs']) || empty($operation['provenance'])) {
+                throw new \InvalidArgumentException('AUTHORITY_SUPPLEMENTAL_GRAPH_ADD_REQUIRED');
+            }
+        }
+        if ($expectedRevision !== $record->revision) throw new \InvalidArgumentException('AUTHORITY_SUPPLEMENTAL_REVISION_STALE');
+
+        $planningInput = [
+            'purpose' => CapturePurpose::MIXED->value,
+            'authority_intent' => ['mode' => 'PLAN'] + ($requests !== [] ? ['requests' => $requests] : []),
+            'relationship_operations' => $operations,
+            'documentation_checkpoint' => $input['documentation_checkpoint'] ?? [],
+        ];
+        $plan = $this->buildSupplement($record, $planningInput, $record->revision + 1);
+        $resolvedAuthority = count($plan['reuse'] ?? []) + count($plan['create_candidates'] ?? []) + count($plan['update_candidates'] ?? []);
+        foreach ((array) ($plan['update_candidates'] ?? []) as $candidate) {
+            $target = (string) ($candidate['canonical_uuid'] ?? '');
+            if (!UuidCodec::isValid($target) || (int) ($candidate['expected_revision'] ?? 0) < 1
+                || !in_array($target, array_column($requests, 'canonical_uuid'), true)) {
+                throw new \InvalidArgumentException('AUTHORITY_SUPPLEMENTAL_EXACT_UPDATE_REQUIRED');
+            }
+        }
+        if (($plan['blockers'] ?? []) !== [] || ($plan['ambiguities'] ?? []) !== []
+            || $resolvedAuthority < count($requests)
+            || count($plan['relation_candidates'] ?? []) + count($plan['relation_reuse'] ?? []) < count($operations)) {
+            return ['status' => 'BLOCKED', 'supplemental_plan' => $this->reapprovalPacket($record, $plan)];
+        }
+        return [
+            'status' => 'PLANNED', 'capture_id' => $record->captureId,
+            'source_revision' => $record->revision, 'planned_capture_revision' => $record->revision + 1,
+            'input' => $planningInput, 'plan' => $plan,
+            'supplemental_plan' => $this->reapprovalPacket($record, $plan),
+        ];
+    }
+
+    /** Apply a frozen owner plan after aggregate approval, retaining the native Authority/Graph Governance path. */
+    public function applyUniversalSupplement(
+        string $captureId,
+        int $expectedCurrentRevision,
+        int $plannedCaptureRevision,
+        array $planningInput,
+        array $frozenPlan,
+        array $approvedCandidateIds,
+    ): array {
+        $record = $this->captures->findById($captureId);
+        if (!$record instanceof CaptureRecord) throw new \InvalidArgumentException('CAPTURE_NOT_FOUND');
+        if ($record->revision !== $expectedCurrentRevision) throw new \InvalidArgumentException('AUTHORITY_SUPPLEMENTAL_REVISION_STALE');
+        if (($record->context['purpose'] ?? '') !== CapturePurpose::MIXED->value || $plannedCaptureRevision < 1) {
+            throw new \InvalidArgumentException('AUTHORITY_SUPPLEMENTAL_PLAN_INVALID');
+        }
+        $currentPlan = $this->buildSupplement($record, $planningInput, $plannedCaptureRevision);
+        $frozenFingerprint = trim((string) ($frozenPlan['plan_fingerprint'] ?? ''));
+        if ($frozenFingerprint === '' || !hash_equals($frozenFingerprint, (string) ($currentPlan['plan_fingerprint'] ?? ''))) {
+            throw new PlanReapprovalRequired($this->reapprovalPacket($record, $currentPlan));
+        }
+        $packet = $this->reapprovalPacket($record, $currentPlan);
+        if (!$this->sameIds($packet['candidate_ids'], $approvedCandidateIds)) {
+            throw new \InvalidArgumentException('AUTHORITY_SUPPLEMENTAL_APPROVAL_INCOMPLETE');
+        }
+        if (!is_callable($this->applyPlan)) throw new \RuntimeException('AUTHORITY_PLAN_EXECUTOR_UNAVAILABLE');
+        $scope = is_callable($this->scopeIssuer) && $this->requiresMutationScope($currentPlan, $approvedCandidateIds)
+            ? ($this->scopeIssuer)($record, $currentPlan, $approvedCandidateIds)
+            : null;
+        $ownerResult = $scope === null
+            ? ($this->applyPlan)($record, $currentPlan, $approvedCandidateIds)
+            : ($this->applyPlan)($record, $currentPlan, $approvedCandidateIds, $scope);
+        $children = $this->completionChildren($currentPlan, $approvedCandidateIds, is_array($ownerResult) ? $ownerResult : []);
+        $verified = $children !== [];
+        foreach ($children as $child) if (($child['dependency_state'] ?? '') !== 'COMPLETE') { $verified = false; break; }
+        if (!in_array(strtoupper((string) ($ownerResult['status'] ?? '')), ['APPLIED', 'READ_BACK_VERIFIED'], true)) $verified = false;
+        return [
+            'status' => $verified ? 'VERIFIED' : 'PARTIAL',
+            'owner_plan_fingerprint' => $frozenFingerprint,
+            'canonical_readback' => $verified ? ['capture_id' => $captureId, 'owners' => $children] : null,
+            'owner_receipt' => $ownerResult,
+        ];
+    }
+
     /** Persist exact Authority and Graph requests beside the original Capture plan. */
     public function planSupplement(string $captureId, array $input): array
     {
@@ -251,10 +355,13 @@ final class AuthorityCaptureService
         $approvedIds = array_values(array_unique(array_filter(array_map('strval', (array) ($intent['approved_candidate_ids'] ?? [])))));
         if (!preg_match('/^[a-f0-9]{64}$/i', $approvedFingerprint) || $approvedIds === []) throw new \InvalidArgumentException('AUTHORITY_APPROVAL_PACKET_INVALID');
         $supplement = $record->context['authority_supplemental_plan'] ?? null;
+        if ($supplement === null && isset($intent['expected_capture_revision'])
+            && (int) $intent['expected_capture_revision'] !== $record->revision) {
+            throw new \InvalidArgumentException('AUTHORITY_SUPPLEMENTAL_REVISION_STALE');
+        }
         if (is_array($supplement) && ($supplement['plan']['plan_fingerprint'] ?? '') === $approvedFingerprint) {
             return $this->approveSupplement($record, $supplement, $intent, $approvedIds);
         }
-        if (isset($intent['expected_capture_revision'])) throw new \InvalidArgumentException('AUTHORITY_SUPPLEMENTAL_APPROVAL_UNKNOWN');
         $previous = is_array($record->context['authority_result'] ?? null) ? $record->context['authority_result'] : [];
         // A completed apply is replay-safe. Pending/review results must be
         // replanned so policy, registry and documentation changes can force
@@ -276,7 +383,11 @@ final class AuthorityCaptureService
         $outcome = (array) ($record->context['outcome_obligations'] ?? []);
         if (isset($outcome['owner_bindings'])) {
             $currentOutcome = $this->compileOutcome($record, $purpose, $planningInput, $plan, $record->articleId);
-            if (!hash_equals((string) $outcome['fingerprint'], $currentOutcome['fingerprint'])) {
+            $revisionBoundApproval = isset($intent['expected_capture_revision'])
+                && (int) $intent['expected_capture_revision'] === $record->revision
+                && hash_equals($approvedFingerprint, $currentFingerprint);
+            if (!hash_equals((string) $outcome['fingerprint'], $currentOutcome['fingerprint'])
+                && !$revisionBoundApproval) {
                 throw new PlanReapprovalRequired($this->reapprovalPacket($record, $plan));
             }
         }

@@ -8,11 +8,23 @@ use NHK\Core\Domain\Video\{VideoEditorialEnrichmentContext, VideoEditorialQualit
 /** Deterministic gate for useful Video editorial projection. */
 final class VideoEditorialQualityPolicy
 {
+    private const PURPOSES = ['specimen_intro', 'audio_experience', 'movement_demo', 'technical_guide', 'deep_knowledge'];
+
+    public static function supportsPurpose(string $purpose): bool
+    {
+        return in_array(strtolower(trim($purpose)), self::PURPOSES, true);
+    }
+
     /** @param array<string,mixed> $editorial */
     public function evaluate(array $editorial, ?VideoEditorialEnrichmentContext $context = null): VideoEditorialQuality
     {
         $blockers = [];
-        foreach (['title', 'summary', 'body', 'why_this_matters'] as $field) {
+        $purpose = $this->purpose($editorial, $context);
+        $required = match ($purpose) {
+            'audio_experience', 'movement_demo' => ['title', 'summary'],
+            default => ['title', 'summary', 'body'],
+        };
+        foreach ($required as $field) {
             if (trim((string) ($editorial[$field] ?? '')) === '') $blockers[] = 'EDITORIAL_' . strtoupper($field) . '_MISSING';
         }
 
@@ -23,7 +35,7 @@ final class VideoEditorialQualityPolicy
         $words = preg_split('/\s+/u', $body, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         if ($summary !== '' && in_array($summary, [$title, $body], true)) $blockers[] = 'EDITORIAL_SUMMARY_TRIVIAL';
         if ($body !== '' && in_array($body, [$title, $summary], true)) $blockers[] = 'EDITORIAL_BODY_TRIVIAL';
-        if ($body !== '' && count($words) < 30) $blockers[] = 'EDITORIAL_BODY_TRIVIAL';
+        if ($body !== '' && in_array($purpose, ['specimen_intro', 'technical_guide', 'deep_knowledge'], true) && count($words) < 30) $blockers[] = 'EDITORIAL_BODY_TRIVIAL';
         if ($why !== '' && $why === $title) $blockers[] = 'EDITORIAL_WHY_THIS_MATTERS_TRIVIAL';
         if ($this->containsUnsupportedUniversal((string) ($editorial['body'] ?? '') . ' ' . (string) ($editorial['summary'] ?? ''))) $blockers[] = 'UNSUPPORTED_UNIVERSAL_CLAIM';
 
@@ -35,6 +47,12 @@ final class VideoEditorialQualityPolicy
         if ($context->relatedEntities !== [] && (array) ($editorial['related_entities'] ?? []) === []) $blockers[] = 'RELATED_ENTITIES_NOT_ATTACHED';
         $blockers = array_values(array_unique($blockers));
         return new VideoEditorialQuality($blockers === [] ? VideoEditorialQuality::COMPLETE : VideoEditorialQuality::NEEDS_REVIEW, $blockers);
+    }
+
+    private function purpose(array $editorial, ?VideoEditorialEnrichmentContext $context): string
+    {
+        $value = strtolower(trim((string) ($editorial['content_purpose'] ?? '')));
+        return in_array($value, self::PURPOSES, true) ? $value : 'specimen_intro';
     }
 
     private function containsUnsupportedUniversal(string $value): bool

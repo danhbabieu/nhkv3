@@ -14,6 +14,16 @@ final class MigrationDatabaseGuardTest extends TestCase
         self::assertFalse(MigrationDatabaseGuard::isUpAllowed('nhk_v3_test', null, null, null));
     }
 
+    public function test_isolated_test_database_requires_its_exact_local_identity(): void
+    {
+        self::assertTrue(MigrationDatabaseGuard::isUpAllowed(
+            'nhk_v3_test', 'nhk_v3_test', 'isolated-test', 'staging', 'http://nhk-v3-test.local', 'nhk-v3', 'nhk-v3',
+        ));
+        self::assertFalse(MigrationDatabaseGuard::isUpAllowed(
+            'nhk_v3_test', 'nhk_v3_test', 'staging', 'staging', 'https://demo.1945.vn', 'nhk-v3', 'nhk-v3',
+        ));
+    }
+
     public function test_authorized_demo_staging_database_is_allowed(): void
     {
         self::assertTrue(MigrationDatabaseGuard::isUpAllowed('erourxcg_nhkv3', 'erourxcg_nhkv3', 'staging', 'staging', 'https://demo.1945.vn', 'nhk-v3', 'nhk-v3'));

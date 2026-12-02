@@ -32,13 +32,16 @@ final class SemanticSeoPlanner
         (new PublicEditorialCopyGuard())->assertSafe($h1);
         (new PublicEditorialCopyGuard())->assertSafe($meta);
 
+        $contentPurpose = strtolower(trim((string) ($editorialPlan->inputContext['content_purpose'] ?? '')));
+        $contentSufficient = trim($draft->body) !== ''
+            || (in_array($contentPurpose, ['audio_experience', 'movement_demo'], true) && trim($draft->summary) !== '');
         $readinessResult = (new SeoReadinessPolicy())->evaluate([
             'runtime_available' => ($context['runtime_available'] ?? true) === true,
             'applicable' => in_array($profile, self::PROFILES, true),
             'public_identity' => $canonical !== '' && $canonicalIdentity,
             'canonical_identity' => $canonicalIdentity,
             'canonical_url' => $canonical,
-            'content_sufficient' => trim($draft->body) !== '',
+            'content_sufficient' => $contentSufficient,
             'public_eligible' => $publicEligible,
             'compliance' => 'PASS',
             'structured_data_applicable' => ($context['structured_data_applicable'] ?? true) === true,
@@ -63,7 +66,7 @@ final class SemanticSeoPlanner
             'semantic_context_only' => ($claim['semantic_context_only'] ?? false) === true,
             'editorial_role' => (string) ($claim['editorial_role'] ?? ''),
         ], array_filter($claims, 'is_array')));
-        $diagnostics = ['cannibalization' => $cannibalization, 'profile' => $profile, 'selected_claim_count' => count($trace), 'selected_public_unit_count' => count($pack->knowledgeUnits), 'public_material_source' => 'final_validated_reader_package', 'projection_only' => true, 'policy_version' => 'semantic-seo-v1', 'topic_fulfillment' => $fulfillment, 'title_narrowed' => $topic !== $pack->topic, 'semantic_cluster_sources' => $this->clusterSources($cluster, $topic, $claims, (array) ($context['dictionary_terms'] ?? []))];
+        $diagnostics = ['cannibalization' => $cannibalization, 'profile' => $profile, 'content_purpose' => $contentPurpose, 'content_sufficient' => $contentSufficient, 'selected_claim_count' => count($trace), 'selected_public_unit_count' => count($pack->knowledgeUnits), 'public_material_source' => 'final_validated_reader_package', 'projection_only' => true, 'policy_version' => 'semantic-seo-v1', 'topic_fulfillment' => $fulfillment, 'title_narrowed' => $topic !== $pack->topic, 'semantic_cluster_sources' => $this->clusterSources($cluster, $topic, $claims, (array) ($context['dictionary_terms'] ?? []))];
         if ($profile === '' || !in_array($profile, self::PROFILES, true)) $readinessResult = new \NHK\Core\Domain\Seo\SeoReadinessResult(SeoReadinessResult::NOT_APPLICABLE, ['PROFILE_UNSUPPORTED']);
         return new SemanticSeoPlan($readinessResult->status(), $profile, $intent, $pack->primarySubject, $pack->topic, $cluster, $title, $h1, $meta, $canonicalUrl, ['title' => $title, 'description' => $meta, 'canonical' => $canonicalUrl], $links, $dictionary, $structured, $trace, $diagnostics, $readinessResult->reasons());
     }

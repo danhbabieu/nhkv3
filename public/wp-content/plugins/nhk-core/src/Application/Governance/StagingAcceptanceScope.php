@@ -79,7 +79,13 @@ final class StagingAcceptanceScope
                 || (string) ($scope['operation'] ?? '') !== 'source_refresh'
                 || (string) ($scope['target_uuid'] ?? '') !== (string) ($proposal->targetUuid ?? $proposal->subjectId)
                 || (int) ($scope['expected_revision'] ?? -1) !== (int) $proposal->expectedRevision
-                || !hash_equals((string) ($scope['request_fingerprint'] ?? ''), (string) ($proposal->payload['request_fingerprint'] ?? ''))) {
+                || !hash_equals((string) ($scope['request_fingerprint'] ?? ''), (string) ($proposal->payload['request_fingerprint'] ?? ''))
+                || !hash_equals((string) ($scope['capture_fingerprint'] ?? ''), (string) ($proposal->payload['capture_fingerprint'] ?? ''))
+                || (int) ($scope['capture_revision'] ?? 0) !== (int) ($proposal->payload['capture_revision'] ?? 0)
+                || ($scope['expected_source_revision'] ?? null) !== ($proposal->payload['expected_source_revision'] ?? null)
+                || ($scope['supplemental_plan_fingerprint'] ?? '') !== ($proposal->payload['supplemental_plan_fingerprint'] ?? '')
+                || ($scope['supplemental_candidate_id'] ?? '') !== ($proposal->payload['supplemental_candidate_id'] ?? '')
+                || !hash_equals((string) ($scope['idempotency_key'] ?? ''), $proposal->idempotencyKey)) {
                 throw new \RuntimeException('STAGING_VIDEO_SOURCE_REFRESH_SCOPE_MISMATCH');
             }
             return;
@@ -94,6 +100,14 @@ final class StagingAcceptanceScope
             if ($scopeTarget !== (string) ($proposal->targetUuid ?? $proposal->subjectId)) throw new \RuntimeException('STAGING_TARGET_SCOPE_MISMATCH');
             $scopeRevision = (int) ($scope['expected_revision'] ?? 0);
             $proposalRevision = (int) ($proposal->expectedRevision ?? 0);
+            // Proposal persistence historically hydrates a missing create revision
+            // as `1`; governed Video CREATE/INGEST has no canonical owner CAS and
+            // is represented by the signed packet sentinel `0`. Normalize only
+            // this create semantic here; UPDATE/retire remain exact positive CAS.
+            if (($scope['create_semantics'] ?? '') === 'ingest'
+                && in_array((string) $proposal->operation, ['create', 'ingest'], true)) {
+                $proposalRevision = 0;
+            }
             if ($scopeRevision !== $proposalRevision) throw new \RuntimeException('STAGING_EXPECTED_REVISION_SCOPE_MISMATCH');
             foreach (['platform', 'external_video_id', 'canonical_source_url', 'plan_fingerprint'] as $field) {
                 if (!array_key_exists($field, $scope)) continue;
@@ -150,6 +164,18 @@ final class StagingAcceptanceScope
         }
 
         if (in_array($expectedFamily, ['source_evidence_reconciliation', 'knowledge_delta'], true)) {
+            $supplementalPlan = (string) ($scope['supplemental_plan_fingerprint'] ?? '');
+            $supplementalCandidate = (string) ($scope['supplemental_candidate_id'] ?? '');
+            $supplementalFamily = (string) ($scope['supplemental_operation_family'] ?? '');
+            if ($supplementalPlan !== '' || $supplementalCandidate !== '' || $supplementalFamily !== '') {
+                if (!preg_match('/^[a-f0-9]{64}$/i', $supplementalPlan)
+                    || $supplementalCandidate === '' || $supplementalFamily === ''
+                    || !hash_equals($supplementalPlan, (string) ($proposal->payload['supplemental_plan_fingerprint'] ?? ''))
+                    || !hash_equals($supplementalCandidate, (string) ($proposal->payload['supplemental_candidate_id'] ?? ''))
+                    || !hash_equals($supplementalFamily, (string) ($proposal->payload['supplemental_operation_family'] ?? ''))) {
+                    throw new \RuntimeException('STAGING_SUPPLEMENTAL_PLAN_BINDING_MISMATCH');
+                }
+            }
             if (!hash_equals($captureId, (string) ($proposal->payload['capture_id'] ?? ''))
                 || (string) ($scope['entity_type'] ?? '') !== $proposal->entityType
                 || (string) ($scope['operation'] ?? '') !== $proposal->operation
@@ -210,6 +236,11 @@ final class StagingAcceptanceScope
         $mediaIds = array_values(array_map('strval', $mediaIds));
         foreach ($mediaIds as $mediaId) if (!UuidCodec::isValid($mediaId)) throw new \RuntimeException('STAGING_MEDIA_SCOPE_INVALID');
         if (count(array_unique($mediaIds)) !== count($mediaIds) || !in_array($proposal->subjectId, $mediaIds, true)) throw new \RuntimeException('STAGING_MEDIA_SCOPE_MISMATCH');
+        if (!hash_equals((string) ($scope['capture_fingerprint'] ?? ''), (string) ($proposal->payload['capture_fingerprint'] ?? ''))
+            || (int) ($scope['capture_revision'] ?? 0) !== (int) ($proposal->payload['capture_revision'] ?? 0)
+            || !hash_equals((string) ($scope['idempotency_key'] ?? ''), $proposal->idempotencyKey)) {
+            throw new \RuntimeException('STAGING_MEDIA_CAPTURE_BINDING_MISMATCH');
+        }
         $bindingMediaId = trim((string) (($proposal->payload['binding']['media']['id'] ?? $proposal->payload['media']['id'] ?? $proposal->payload['media_id'] ?? $proposal->subjectId)));
         if ($bindingMediaId !== $proposal->subjectId || !in_array($bindingMediaId, $mediaIds, true)) throw new \RuntimeException('STAGING_MEDIA_SCOPE_MISMATCH');
 

@@ -16,6 +16,9 @@ final class VideoStagingAdmission
     public function __invoke(bool $admitted, array $scope, CaptureRecord $capture, array $input, array $assets): bool
     {
         if ($admitted) return true;
+        $supplemental = trim((string) ($scope['supplemental_plan_fingerprint'] ?? '')) !== ''
+            && trim((string) ($scope['supplemental_candidate_id'] ?? '')) !== ''
+            && trim((string) ($scope['supplemental_operation_family'] ?? '')) !== '';
         $policy = (new GovernedOperationPolicyRegistry())->find('video', (string) ($scope['operation'] ?? ''));
         if ($policy === null || !$policy->captureStagingAllowed
             || ($scope['approved'] ?? false) !== true
@@ -28,7 +31,7 @@ final class VideoStagingAdmission
             || (($scope['entrypoint'] ?? $scope['canonical_entrypoint'] ?? '') !== 'nhk.capture.ingest')
             || ($scope['capture_id'] ?? '') !== $capture->captureId
             || ($scope['capture_fingerprint'] ?? '') !== $capture->requestFingerprint
-            || !CaptureVideoIntent::matches($capture, $input)
+            || (!$supplemental && !CaptureVideoIntent::matches($capture, $input))
             || !preg_match('/^[a-f0-9]{64}$/i', (string) ($scope['plan_fingerprint'] ?? ''))
             || !preg_match('/^[a-f0-9]{64}$/i', (string) ($scope['proposal_command_fingerprint'] ?? ''))) return false;
         if (array_key_exists('capture_revision', $scope) && (int) $scope['capture_revision'] !== $capture->revision) return false;

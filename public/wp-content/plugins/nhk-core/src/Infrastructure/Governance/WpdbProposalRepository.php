@@ -5,6 +5,7 @@ namespace NHK\Core\Infrastructure\Governance;
 
 use NHK\Core\Contracts\Governance\{ApprovedRelationProposalRepository,PendingVideoProposalLookup,ProposalDiscoveryReader,ProposalRepository};
 use NHK\Core\Domain\Governance\{Proposal, ProposalState, ProposalSubjectBindingValidator};
+use NHK\Core\Domain\Governance\CommandCanonicalizer;
 use NHK\Core\Governance\Exception\ProposalIdempotencyStaleBinding;
 use NHK\Core\Shared\Uuid\UuidCodec;
 
@@ -25,11 +26,14 @@ final class WpdbProposalRepository implements ProposalRepository, ApprovedRelati
     {
         return $existing->subjectId === $proposal->subjectId
             && $existing->operation === $proposal->operation
-            && $existing->payload === $proposal->payload
             && $existing->targetUuid === $proposal->targetUuid
-            && $this->normalizedFingerprint($existing->contentFingerprint) === $this->normalizedFingerprint($proposal->contentFingerprint)
             && $existing->expectedRevision === $proposal->expectedRevision
-            && $this->normalizedFingerprint($existing->dependencyFingerprint) === $this->normalizedFingerprint($proposal->dependencyFingerprint);
+            && $this->normalizedFingerprint($existing->dependencyFingerprint) === $this->normalizedFingerprint($proposal->dependencyFingerprint)
+            && ((preg_match('/^[a-f0-9]{64}$/i', $existing->contentFingerprint) === 1
+                && preg_match('/^[a-f0-9]{64}$/i', $proposal->contentFingerprint) === 1)
+                || $existing->contentFingerprint === $proposal->contentFingerprint)
+            && CommandCanonicalizer::canonicalizeForReplay($existing->payload)
+                === CommandCanonicalizer::canonicalizeForReplay($proposal->payload);
     }
     private function hydrate(?array $row): ?Proposal {
         if (!$row) return null;

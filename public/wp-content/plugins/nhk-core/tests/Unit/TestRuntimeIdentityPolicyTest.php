@@ -8,14 +8,63 @@ use PHPUnit\Framework\TestCase;
 
 final class TestRuntimeIdentityPolicyTest extends TestCase
 {
+    public function test_isolated_test_runtime_is_allowed(): void
+    {
+        self::assertTrue(TestRuntimeIdentityPolicy::evaluate($this->identity(
+            environment: 'staging',
+            database: 'nhk_v3_test',
+            site_url: 'http://nhk-v3-test.local',
+        ))['allowed']);
+    }
+
+    public function test_isolated_test_database_uses_staging_guards_without_demo_identity(): void
+    {
+        self::assertTrue(TestRuntimeIdentityPolicy::evaluate($this->identity(
+            environment: 'staging',
+            database: 'nhk_v3_test',
+            site_url: 'http://nhk-v3-test.local',
+        ))['allowed']);
+    }
+
+    public function test_demo_staging_identity_is_not_a_phpunit_test_runtime(): void
+    {
+        self::assertFalse(TestRuntimeIdentityPolicy::evaluate($this->identity(
+            environment: 'staging', database: 'erourxcg_nhkv3', site_url: 'https://demo.1945.vn',
+        ))['allowed']);
+    }
+
     public function test_authorized_test_runtime_is_allowed(): void
     {
         self::assertTrue(TestRuntimeIdentityPolicy::evaluate($this->identity())['allowed']);
     }
 
+    public function test_regression_runtime_is_separate_from_acceptance_runtime(): void
+    {
+        self::assertTrue(TestRuntimeIdentityPolicy::evaluate([
+            'environment' => 'staging',
+            'database' => TestRuntimeIdentityPolicy::REGRESSION_DATABASE,
+            'site_url' => TestRuntimeIdentityPolicy::REGRESSION_SITE_URL,
+            'project' => 'nhk-v3',
+            'runtime_identity' => 'nhk-v3',
+            'role' => 'regression',
+        ])['allowed']);
+        self::assertFalse(TestRuntimeIdentityPolicy::evaluate([
+            'environment' => 'staging',
+            'database' => TestRuntimeIdentityPolicy::REGRESSION_DATABASE,
+            'site_url' => TestRuntimeIdentityPolicy::REGRESSION_SITE_URL,
+            'project' => 'nhk-v3',
+            'runtime_identity' => 'nhk-v3',
+        ])['allowed']);
+    }
+
     public function test_same_database_on_wrong_site_is_blocked(): void
     {
         self::assertFalse(TestRuntimeIdentityPolicy::evaluate($this->identity(site_url: 'https://other.example'))['allowed']);
+    }
+
+    public function test_test_site_path_is_not_part_of_the_authorized_identity(): void
+    {
+        self::assertFalse(TestRuntimeIdentityPolicy::evaluate($this->identity(site_url: 'http://nhk-v3-test.local/unrelated'))['allowed']);
     }
 
     public function test_same_site_on_wrong_database_is_blocked(): void
@@ -38,12 +87,14 @@ final class TestRuntimeIdentityPolicyTest extends TestCase
         self::assertFalse(TestRuntimeIdentityPolicy::evaluate([])['allowed']);
     }
 
-    public function test_legacy_nhk_v3_test_is_not_authorized_by_default(): void
+    public function test_test_database_on_non_test_site_is_blocked(): void
     {
-        self::assertFalse(TestRuntimeIdentityPolicy::evaluate($this->identity(database: 'nhk_v3_test'))['allowed']);
+        self::assertFalse(TestRuntimeIdentityPolicy::evaluate($this->identity(
+            environment: 'local', database: 'nhk_v3_test', site_url: 'https://demo.1945.vn',
+        ))['allowed']);
     }
 
-    private function identity(string $environment = 'staging', string $database = 'erourxcg_nhkv3', string $site_url = 'https://demo.1945.vn'): array
+    private function identity(string $environment = 'staging', string $database = 'nhk_v3_test', string $site_url = 'http://nhk-v3-test.local'): array
     {
         return ['environment' => $environment, 'database' => $database, 'site_url' => $site_url, 'project' => 'nhk-v3', 'runtime_identity' => 'nhk-v3'];
     }

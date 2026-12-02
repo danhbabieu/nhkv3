@@ -538,11 +538,15 @@ final class ConversationalAuthorityCaptureTest extends TestCase
         $original = $service->continueWithApproval($original->captureId, ['authority_intent' => [
             'mode' => 'APPLY_APPROVED_PLAN', 'approved_candidate_ids' => ['original-candidate'], 'approved_plan_fingerprint' => str_repeat('a', 64),
         ]]);
-        $packet = $service->planSupplement($original->captureId, [
+        $supplementInput = [
             'idempotency_key' => 'supplement', 'authority_intent' => ['expected_capture_revision' => $original->revision],
             'relationship_operations' => [['operation' => 'ADD', 'predicate' => 'lists_specimen',
                 'provenance' => 'EXPLICIT_USER_KNOWLEDGE', 'evidence_refs' => [['evidence_id' => \NHK\Core\Shared\Uuid\UuidCodec::newV7()]]]],
-        ]);
+        ];
+        $preview = $service->previewSupplement($original->captureId, $supplementInput);
+        self::assertSame($original->revision, $captures->findById($original->captureId)?->revision, 'Owner preview must not persist a second Capture plan.');
+        $packet = $service->planSupplement($original->captureId, $supplementInput);
+        self::assertSame($preview['supplemental_plan']['plan_fingerprint'], $packet['supplemental_plan']['plan_fingerprint']);
         $approval = ['authority_intent' => ['mode' => 'APPLY_APPROVED_PLAN', 'expected_capture_revision' => $packet['capture_revision'],
             'approved_plan_fingerprint' => $packet['supplemental_plan']['plan_fingerprint'], 'approved_candidate_ids' => ['edge-a']]];
         $applied = $service->continueWithApproval($original->captureId, $approval);
@@ -553,6 +557,34 @@ final class ConversationalAuthorityCaptureTest extends TestCase
         self::assertSame($original->requestFingerprint, $applied->requestFingerprint);
         self::assertSame($original->context['authority_result'], $applied->context['authority_result']);
         self::assertSame('APPLIED', $applied->context['authority_supplemental_plan']['result']['status']);
+    }
+
+    public function test_initial_authority_approval_accepts_matching_capture_revision_guard(): void
+    {
+        $captures = new AuthorityCaptureRepository();
+        $service = new AuthorityCaptureService(
+            $captures,
+            static fn (): array => ['create_candidates' => [['candidate_id' => 'candidate-revision']], 'plan_fingerprint' => str_repeat('c', 64)],
+            null,
+            static fn (): array => ['status' => 'APPLIED'],
+        );
+        $planned = $service->execute([
+            'purpose' => 'AUTHORITY',
+            'idempotency_key' => 'revision-bound-approval',
+            'authority_intent' => ['mode' => 'PLAN'],
+        ]);
+
+        $applied = $service->continueWithApproval($planned->captureId, [
+            'authority_intent' => [
+                'mode' => 'APPLY_APPROVED_PLAN',
+                'expected_capture_revision' => $planned->revision,
+                'approved_plan_fingerprint' => str_repeat('c', 64),
+                'approved_candidate_ids' => ['candidate-revision'],
+            ],
+        ]);
+
+        self::assertSame('APPLIED', $applied->status);
+        self::assertSame($planned->revision + 1, $applied->revision);
     }
 
     public function test_same_approval_is_replanned_when_pending_policy_contract_changes(): void

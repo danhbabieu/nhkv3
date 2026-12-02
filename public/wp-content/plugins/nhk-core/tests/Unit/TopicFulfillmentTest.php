@@ -58,6 +58,15 @@ final class TopicFulfillmentTest extends TestCase
         self::assertStringContainsString('A useful topic.', $draft->body);
     }
 
+    public function test_empty_video_knowledge_trace_uses_input_as_safe_summary_seed(): void
+    {
+        $pack = new EditorialContextPack('review', [], '', ['profile' => 'video'], 'review', [], [], ['raw_input' => 'Nguồn YouTube cần owner xác minh.']);
+        $draft = (new SharedEditorialComposer())->compose((new ReaderJourneyPlanner())->plan($pack));
+
+        self::assertSame('sparse_input', $draft->status);
+        self::assertStringContainsString('Nguồn YouTube', $draft->summary);
+    }
+
     public function test_comparison_requires_both_sides_and_comparison_language(): void
     {
         $evaluator = new TopicFulfillment();

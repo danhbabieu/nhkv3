@@ -20,6 +20,7 @@ final class EditorialQualityGate
 
     public function evaluate(EditorialContextPack $pack, EditorialPlan $plan, EditorialDraft $draft, SemanticSeoPlan $seo, bool $allowDeferredSeoIdentity = false, int $round = 0, ?string $packageFingerprint = null, string $attemptId = '', int $attemptNo = 0): EditorialQualityReport
     {
+        $contentPurpose = trim((string) ($plan->inputContext['content_purpose'] ?? ''));
         $profile = $this->profile($pack, $plan, $draft, $seo);
         $dimensions = [];
         $blockers = [];
@@ -181,7 +182,7 @@ final class EditorialQualityGate
                 'remediation_class' => $ruleMeta[$code]['remediation'],
             ];
         }
-        return new EditorialQualityReport($readiness, $profile, $dimensions, $blockers, $warnings, $informational, ['gate' => 'shared_editorial_quality', 'opaque_score' => false, 'quality_findings' => $qualityFindings, 'structured_diagnostics' => $structured, 'evaluation' => ['round' => $round, 'package_fingerprint' => $packageFingerprint ?? $this->packageFingerprint($draft, $seo), 'attempt_id' => $attemptId, 'attempt_no' => $attemptNo]]);
+        return new EditorialQualityReport($readiness, $profile, $dimensions, $blockers, $warnings, $informational, ['gate' => 'shared_editorial_quality', 'opaque_score' => false, 'content_purpose' => $contentPurpose, 'quality_findings' => $qualityFindings, 'structured_diagnostics' => $structured, 'evaluation' => ['round' => $round, 'package_fingerprint' => $packageFingerprint ?? $this->packageFingerprint($draft, $seo), 'attempt_id' => $attemptId, 'attempt_no' => $attemptNo]]);
     }
 
     /** @param array<string,array<string,mixed>> $dimensions @param list<string> $names @return array<string,mixed> */

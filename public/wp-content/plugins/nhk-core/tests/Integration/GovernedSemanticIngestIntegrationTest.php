@@ -43,6 +43,7 @@ final class GovernedSemanticIngestIntegrationTest extends TestCase
         (new GovernanceMigration003())->up();
         (new KnowledgeMigration005())->up();
         (new KnowledgeEvidenceMetadataMigration007())->up();
+        self::assertTrue(\NHK\Core\Infrastructure\Migration\DictionaryMigration015::schemaReady($GLOBALS['wpdb']), 'Governed semantic integration requires the canonical Dictionary schema.');
         do_action('rest_api_init');
         $this->prefix = 'governed-ingest-' . bin2hex(random_bytes(5));
     }

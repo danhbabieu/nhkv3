@@ -5,6 +5,36 @@ namespace NHK\Core\Domain\Governance;
 
 final class CommandCanonicalizer
 {
+    /**
+     * Canonical form used when replaying a governed command.
+     *
+     * Staging acceptance is a signed, expiring execution envelope. It is
+     * intentionally regenerated when a Capture resumes, so it must not make
+     * an otherwise identical domain command look different. The command
+     * payload, endpoint bindings and revision guards remain part of the
+     * replay identity.
+     */
+    public static function canonicalizeForReplay(array $command): string
+    {
+        $strip = static function (mixed $value) use (&$strip): mixed {
+            if (!is_array($value)) return $value;
+            if (array_is_list($value)) return array_map($strip, $value);
+            $normalized = [];
+            foreach ($value as $key => $item) {
+                // Capture revision is an execution CAS binding carried by the
+                // freshly issued scope. A resumed Capture may advance its
+                // own revision while replaying the same domain operation;
+                // the signed scope verifier still checks the current revision
+                // before apply, so excluding it here does not weaken
+                // authorization or stale-scope rejection.
+                if (in_array((string) $key, ['staging_acceptance', 'capture_revision'], true)) continue;
+                $normalized[$key] = $strip($item);
+            }
+            return $normalized;
+        };
+        return self::canonicalize($strip($command));
+    }
+
     public static function canonicalize(array $command): string
     {
         $normalize = static function (mixed $value) use (&$normalize): mixed {

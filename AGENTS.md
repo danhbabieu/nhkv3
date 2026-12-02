@@ -93,16 +93,21 @@ after the Constitution.
 
 
 
-- Development database is `nhk_v3`. The authorized NHK V3 TEST RUNTIME is an
-  explicit identity tuple: `WP_ENVIRONMENT_TYPE=staging`, database
-  `erourxcg_nhkv3`, site/home URL `https://demo.1945.vn` and runtime/project
-  identity `nhk-v3`.
+- Development database is `nhk_v3`. The authorized isolated NHK V3 TEST
+  RUNTIME is an explicit identity tuple: `WP_ENVIRONMENT_TYPE=staging`,
+  database `nhk_v3_test`, site/home URL `http://nhk-v3-test.local` and
+  runtime/project identity `nhk-v3`. This database/site are locally isolated;
+  the staging environment marker preserves staging-specific Governance guards.
 - nhk_v3 permits health, smoke checks, schema inspection, non-destructive
   additions and UP migrations only. Never run DOWN, DROP, TRUNCATE or reset
   there.
 - Destructive integration operations are allowed only on that exact TEST
   RUNTIME identity, guarded by TestDatabaseGuard. Environment-only or
   arbitrary staging authorization is forbidden.
+- The separate Demo/staging identity is `staging / erourxcg_nhkv3 /
+  https://demo.1945.vn / nhk-v3`; it is never a PHPUnit database and never
+  permits destructive tests, DOWN, DROP, TRUNCATE or reset. Its own staging
+  release policy remains exact.
 - Never seed entities, backfill Graph edges, repair identity, assign public
   slugs or alter semantic records unless the separately governed contract and
   user-authorized task explicitly allow it.
