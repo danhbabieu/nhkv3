@@ -28132,3 +28132,21 @@ No commit, push or deployment is authorized by these test results alone.
 - Release, push, deployment and real-item continuation remain NO-GO until a
   governed Dictionary plan/approval (if required by the owner) and actual
   frontend receipt are available.
+
+# Checkpoint — 2026-12-02 — Phase 4 implementation checkpoint branch
+
+- The verified Phase 4 implementation and tests were committed and pushed to
+  branch `codex/phase4-checkpoint` at commit `062c3c03`. Secret review found no
+  API key, private key, environment file, dump or temporary runtime file in
+  the commit; local `.nhk-private-media/` remains untracked and excluded.
+- Dictionary continuation was read-only audited for the Acceptance Capture.
+  Candidate `video trải nghiệm` was matched to its Capture mention and a new
+  Capture-owned Dictionary supplemental plan was persisted at revision 212 with
+  fingerprint `ebe7d1836d6174114a91249dd89cc0ad2508526423597481a28e9b9c46997907`.
+  It is `READY_FOR_OWNER_APPROVAL`; no lexical mutation was applied.
+- A local-only PHP HTTP runtime booted on loopback and homepage returned HTTP
+  200. Specimen/Product detail paths currently fall back to the homepage with
+  the homepage canonical URL, so no frontend receipt was accepted. The runtime
+  was stopped after the smoke check. Design acceptance and release remain
+  blocked until route identity is served correctly and owner approves the new
+  Dictionary fingerprint.
