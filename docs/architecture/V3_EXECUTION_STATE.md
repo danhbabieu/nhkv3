@@ -1,5 +1,35 @@
 # NHK V3 Execution State
 
+## Checkpoint — 2026-12-02 — Live route verification after generic rewrite flush
+
+The deployed route registry was corrected generically by advancing the
+WordPress rewrite registry version from 12 to 13, causing newly registered
+public entity/editorial routes to flush on the next runtime bootstrap. Commit
+`6daff3861ebd3c6a0a0e46e73a042bf17b22aa4d` is on `main` and the deployment
+verifier reports PASS with matching source/runtime revision.
+
+Read-only live checks now return HTTP 200 with self-canonical URLs for `/`,
+`/hien-vat/`, `/san-pham/`, `/tri-thuc/`, and the real Specimen detail route
+`/hien-vat/dong-ho-odo-24-phien-ban-1954-10-con-10-bua/`. The live Product
+archive route is available but currently has no eligible Product detail row;
+this is a governed data/projection gap, not a routing fallback. The legacy
+labels `/catalogue/` and `/luu-tru/` are not registered NHK V3 public routes
+and remain 404 rather than inventing non-contractual aliases.
+
+Capture `01a221b7-b4bf-7a8f-a104-3fb63ceeae67` remains revision 34,
+`TERMINALLY_BLOCKED`/`PARTIAL`: the canonical Specimen exists, six Media are
+stored and six Article usages are verified, but MediaUsage on the Specimen,
+Product projection, Video relation and required-owner/frontend read-backs are
+not complete. No direct database write or fake receipt was used. The existing
+MCP supplemental-plan endpoint correctly rejects direct planning with
+`DIRECT_WRITE_BLOCKED: USE_CANONICAL_CAPTURE_FLOW`; continuation must use
+`nhk.capture.ingest` and a fresh owner-approved packet.
+
+Unit regression passes **3,860 tests / 25,689 assertions**, with 29 warnings,
+68 regular deprecations and 69 PHPUnit deprecations. SYSTEM/DESIGN acceptance
+and semantic completion remain **NO-GO** pending the canonical Capture
+continuation and owner approval of its exact plan fingerprint.
+
 ## Checkpoint — 2026-12-01 — Editorial quality gate and live supplemental preview
 
 The shared Video editorial path now carries `content_purpose` and a bounded

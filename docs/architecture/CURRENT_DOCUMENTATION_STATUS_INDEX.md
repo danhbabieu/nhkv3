@@ -1,5 +1,16 @@
 # NHK V3 Current Documentation Status Index
 
+## 0.1.5 Live public-route verification — 2026-12-02
+
+Public entity/editorial routes are now flushed generically on deploy through
+rewrite registry version 13. The current `main` deployment serves the
+homepage, Specimen/Product archives, Tri thức archive and the real Specimen
+detail route with HTTP 200 and self-canonical URLs. Product detail remains
+data-gated until an eligible governed Product owner exists; `/catalogue/` and
+`/luu-tru/` are not registered NHK V3 contracts and are intentionally not
+invented as aliases. The real Capture remains PARTIAL/TERMINALLY_BLOCKED with
+missing governed MediaUsage/Product/Video and required frontend read-backs.
+
 ## 0.1.4 Local browser route diagnosis — 2026-11-29
 
 The TEST hostname had no local hosts entry or Apache virtual host. A dedicated
