@@ -28169,3 +28169,26 @@ No commit, push or deployment is authorized by these test results alone.
   and flushing rewrites made both Specimen and Product routes return HTTP 200
   with their own canonical URLs and H1s in a local-only runtime. The runtime
   was stopped after verification; no frontend receipt was fabricated.
+
+# Checkpoint — 2026-12-02 — Dictionary apply and route acceptance follow-up
+
+- Owner approval for corrected Dictionary fingerprint
+  `9693fd0cb9bad24d0e6fd36f48fe70774d3fea4b37e1fd7164e78bee626ee626` was
+  recorded at revision 215. Controlled Apply completed `APPLIED` at revision
+  217 and canonical read-back verified the `video trải nghiệm` candidate at
+  revision 2 with a new DRAFT concept. No duplicate candidate was created.
+- The aggregate Capture remains `FAILED_RETRYABLE` at revision 221. Its
+  Dictionary obligation is still the pre-existing DRAFT concept
+  `01a23020-d28b-7841-b169-941f09cf5b76`, which has no destination/sense
+  read-back; the new curation receipt is valid but does not silently replace
+  that historical obligation. Frontend remains `BLOCKED` because no explicit
+  receipt is persisted. No false completion was recorded.
+- Acceptance routes are now independently verified after restoring the TEST
+  permalink structure: Specimen and Product each return HTTP 200 with their
+  own canonical URL and H1. Final visual receipt and Outcome Completion remain
+  pending the historical Dictionary owner binding and an actual browser/read-
+  back receipt.
+- Regression MySQL was restored, but the PHPUnit Integration harness still
+  fails during WordPress bootstrap in the subprocess; the isolated Unit suite
+  remains the only completed final regression evidence. Merge to main and
+  deployment remain NO-GO until these gates are green.
