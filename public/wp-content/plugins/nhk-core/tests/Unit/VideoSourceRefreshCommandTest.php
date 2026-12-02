@@ -16,6 +16,22 @@ use PHPUnit\Framework\TestCase;
 
 final class VideoSourceRefreshCommandTest extends TestCase
 {
+    public function testSupplementalPreviewFreezesSourceSnapshotWithoutCreatingGovernanceProposal(): void
+    {
+        $id = UuidCodec::newV7();
+        $repo = new RefreshVideoRepository(new Video($id, 'youtube', 'abc12345678', 'https://www.youtube.com/watch?v=abc12345678', 'NHK title', [
+            'source' => ['platform' => 'youtube', 'external_video_id' => 'abc12345678', 'canonical_source_url' => 'https://www.youtube.com/watch?v=abc12345678', 'source_revision' => 2],
+        ]));
+        $proposals = new RefreshProposalRepository();
+        $command = new VideoSourceRefreshCommand($repo, new GovernanceService($proposals), static fn (): array => ['source_title' => 'Frozen source', 'availability' => 'available']);
+        $preview = $command->preview($id, 1, 2, 'refresh-frozen');
+        self::assertSame('READY', $preview['status']);
+        self::assertSame(2, $preview['payload']['expected_source_revision']);
+        self::assertSame('Frozen source', $preview['payload']['source_snapshot']['source_title']);
+        self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $preview['proposal_fingerprint']);
+        self::assertCount(0, $proposals->items);
+    }
+
     public function testCreatesBoundedProposalAndReplaysIt(): void
     {
         $id = UuidCodec::newV7();
@@ -111,9 +127,20 @@ final class VideoSourceRefreshCommandTest extends TestCase
         self::assertCount(0, $proposals->items);
         $proposal = new Proposal(UuidCodec::newV7(), $id, 'source_refresh', [
             'capture_id' => $scope['capture_id'], 'capture_fingerprint' => $scope['capture_fingerprint'],
+            'capture_revision' => $scope['capture_revision'], 'expected_source_revision' => $scope['expected_source_revision'],
+            'supplemental_plan_fingerprint' => $scope['supplemental_plan_fingerprint'],
+            'supplemental_candidate_id' => $scope['supplemental_candidate_id'],
             'request_fingerprint' => $scope['request_fingerprint'], 'staging_acceptance' => $scope,
         ], 'content', 1, 'dependency', ProposalState::APPROVED, idempotencyKey: 'refresh-valid', entityType: 'video');
         self::assertTrue($verifier->verifyProposal($scope, $proposal));
+        $changedRevision = new Proposal(UuidCodec::newV7(), $id, 'source_refresh', [
+            'capture_id' => $scope['capture_id'], 'capture_fingerprint' => $scope['capture_fingerprint'],
+            'capture_revision' => $scope['capture_revision'] + 1, 'expected_source_revision' => $scope['expected_source_revision'],
+            'supplemental_plan_fingerprint' => $scope['supplemental_plan_fingerprint'],
+            'supplemental_candidate_id' => $scope['supplemental_candidate_id'],
+            'request_fingerprint' => $scope['request_fingerprint'], 'staging_acceptance' => $scope,
+        ], 'changed-content', 1, 'dependency', ProposalState::APPROVED, idempotencyKey: 'refresh-valid', entityType: 'video');
+        self::assertFalse($verifier->verifyProposal($scope, $changedRevision));
     }
 
     public function testApplyChangesOnlySourceMetadataAndKeepsIdentityAndEditorialState(): void

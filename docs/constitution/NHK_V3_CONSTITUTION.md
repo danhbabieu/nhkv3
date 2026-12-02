@@ -6,6 +6,54 @@
 public projection, WordPress editorial boundary, MCP/Admin, frontend, health và
 deployment. Văn bản này không cấp quyền thay đổi dữ liệu.
 
+## Amendment record — 2026-11-29 — Isolated PHPUnit TEST Runtime
+
+**WHY:** PHPUnit integration tests must run against an isolated disposable test
+database and must never use the Demo/staging or production database. The prior
+TEST identity pointed at the Demo deployment's database and could not satisfy
+that separation requirement.
+
+**WHAT LAW CHANGES:** The sole destructive PHPUnit TEST RUNTIME identity is now
+`WP_ENVIRONMENT_TYPE=staging`, database `nhk_v3_test`, site/home URL
+`http://nhk-v3-test.local`, and project/runtime identity `nhk-v3`. The
+`staging` environment marker preserves staging-specific Governance guard paths;
+the database and WordPress site are a fresh local-only TEST installation and
+are physically distinct from Demo. All fields must match the shared runtime
+identity policy before TestDatabaseGuard permits destructive integration work.
+The Demo/staging identity remains
+`staging / erourxcg_nhkv3 / https://demo.1945.vn / nhk-v3` for its separately
+governed release and bounded acceptance roles; it is never an integration test
+database. Staging may receive only explicitly authorized deployment-path UP
+migrations and bounded governed acceptance; PHPUnit, destructive tests, DOWN,
+DROP, TRUNCATE and reset are prohibited there. Development `nhk_v3` remains
+non-destructive and UP-only.
+
+**AFFECTED SUBSYSTEMS:** TestDatabaseGuard, TestRuntimeIdentityPolicy,
+MigrationDatabaseGuard, staging release identity, PHPUnit bootstrap/configuration,
+integration environment documentation and CI/runtime provisioning.
+
+**COMPATIBILITY:** `nhk_v3_test` is re-authorized only with the complete local
+test tuple above. Its database name alone, an environment marker alone, the
+Demo identity, other staging databases and production never authorize test
+operations. Staging release identity remains independently exact and cannot
+authorize TestDatabaseGuard.
+
+**DATA, MIGRATION AND ROLLOUT:** The test database must be provisioned as a
+separate empty TEST datastore. No staging/production snapshot, credential or
+semantic data may be copied into it. PHPUnit destructive setup and cleanup
+remain guarded by TestDatabaseGuard. This amendment does not authorize semantic
+acceptance writes, production cutover or deployment.
+
+**GOVERNANCE, TEST AND DEPLOYMENT IMPLICATIONS:** Add regression coverage for
+the exact local TEST tuple, rejection of Demo/staging by TestDatabaseGuard,
+separate exact staging UP-migration identity, and rejection of unknown and
+production identities. A local MySQL/WordPress bootstrap and guarded Integration
+suite must pass before claiming runtime verification. Staging deployment
+preflight continues to use its independent staging identity policy.
+
+**DECISION OWNER / EFFECTIVE DATE:** NHK V3 Owner approval in the Phase 4
+runtime-integration session, 2026-11-29.
+
 ## Amendment record — 2026-09-09 — Canonical Documentation Runtime Projection
 
 **WHY:** Operators and mutation-capable MCP actors must receive the governing
@@ -2094,10 +2142,13 @@ configuration contract, schema compatibility và bootstrap verification. Compose
 dependency completeness là deployment invariant. Read-only preflight phải fail
 trước traffic nếu dependency, bootstrap, migration state, Authority hydration hoặc
 REST initialization không đạt. nhk_v3 chỉ được health/smoke/schema addition/
-UP migration; destructive integration chỉ được trên explicit allowlisted TEST
-RUNTIME identity qua guard: environment `staging`, database
-`erourxcg_nhkv3`, site `https://demo.1945.vn` và runtime identity `nhk-v3`.
-Production và mọi staging/database identity khác bị từ chối.
+UP migration. Destructive integration chỉ được trên explicit allowlisted
+isolated TEST RUNTIME identity qua TestDatabaseGuard:
+`staging / nhk_v3_test / http://nhk-v3-test.local / nhk-v3`. Demo/staging
+`staging / erourxcg_nhkv3 / https://demo.1945.vn / nhk-v3` is a separate
+release/acceptance identity and is never eligible for PHPUnit, destructive
+tests, DOWN, DROP, TRUNCATE or reset. Production and every unknown identity fail
+closed.
 
 ## 22. Frontend UX law
 

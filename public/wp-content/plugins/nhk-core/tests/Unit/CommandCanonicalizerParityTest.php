@@ -44,4 +44,23 @@ final class CommandCanonicalizerParityTest extends TestCase
         $this->expectException(\JsonException::class);
         CommandCanonicalizer::canonicalize(['x' => INF]);
     }
+
+    public function testCaptureRevisionIsExecutionBindingDuringReplayNotASecondDomainCommand(): void
+    {
+        $first = ['operation' => 'add', 'capture_id' => 'capture-1', 'capture_revision' => 44, 'media' => ['id' => 'media-1'], 'role' => 'gallery'];
+        $continued = $first;
+        $continued['capture_revision'] = 56;
+
+        self::assertSame(
+            CommandCanonicalizer::canonicalizeForReplay($first),
+            CommandCanonicalizer::canonicalizeForReplay($continued),
+        );
+
+        $changed = $continued;
+        $changed['role'] = 'technical_detail';
+        self::assertNotSame(
+            CommandCanonicalizer::canonicalizeForReplay($first),
+            CommandCanonicalizer::canonicalizeForReplay($changed),
+        );
+    }
 }

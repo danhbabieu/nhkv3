@@ -41,6 +41,18 @@ final class UniversalEnrichmentCoreTest extends TestCase
         self::assertSame('NOT_REQUESTED', $pack->toArray()['relations']['status']);
     }
 
+    public function test_content_purpose_survives_shared_enrichment_boundary(): void
+    {
+        $core = $this->core();
+        $pack = $core->enrich(UniversalInputEnvelope::fromArray([
+            'owner_or_source_type' => 'video',
+            'raw_input' => 'Trải nghiệm âm thanh thực tế của hiện vật.',
+            'subject_resolution' => ['primary' => ['id' => 'subject-1', 'type' => 'specimen']],
+        ]), ['profile' => 'video', 'topic' => 'Hiện vật NHK', 'content_purpose' => 'audio_experience']);
+
+        self::assertSame('audio_experience', $pack->toArray()['content']['pack']->toArray()['input_context']['content_purpose']);
+    }
+
     public function test_model_and_future_owner_profiles_use_shared_enrichment_without_editorial_composer(): void
     {
         $core = $this->core();

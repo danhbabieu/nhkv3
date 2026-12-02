@@ -18,7 +18,7 @@ final class CaptureDependencyStagingAdmissionTest extends TestCase
 
         $admission = new CaptureDependencyStagingAdmission();
 
-        self::assertTrue($admission(false, $scope, $capture, [], []));
+        self::assertTrue($admission(false, $scope, $capture, [], []), $admission->reason());
         self::assertSame('ADMITTED', $admission->reason());
     }
 
@@ -123,6 +123,44 @@ final class CaptureDependencyStagingAdmissionTest extends TestCase
 
         self::assertTrue($admission(false, $scope, $capture, [], []));
         self::assertSame('ADMITTED', $admission->reason());
+    }
+
+    public function test_mixed_capture_requires_current_approved_supplemental_candidate_for_dependency_admission(): void
+    {
+        $candidateId = 'semantic-evidence-candidate';
+        $planFingerprint = str_repeat('d', 64);
+        $capture = new CaptureRecord(UuidCodec::newV7(), 'mixed', hash('sha256', 'mixed'), 'SEMANTICS_RECONCILED', 'IN_PROGRESS', context: [
+            'purpose' => 'MIXED',
+            'content_intent' => ['intent' => 'CATALOGUE'],
+            'universal_supplemental_plan' => ['current' => [
+                'status' => 'OWNER_CONFIRMED',
+                'fingerprint' => $planFingerprint,
+                'owner_confirmation' => ['plan_fingerprint' => $planFingerprint],
+                'manifest' => ['candidates' => [$candidateId => [
+                    'owner_adapter' => 'knowledge',
+                    'operation_family' => 'knowledge:evidence_ingest',
+                ]]],
+            ]],
+        ], revision: 8);
+        $scope = [
+            'approved' => true, 'environment' => 'staging', 'semantic_write_policy' => 'PROJECT_BUILD',
+            'entrypoint' => 'nhk.capture.ingest', 'capture_id' => $capture->captureId,
+            'capture_fingerprint' => $capture->requestFingerprint, 'capture_revision' => $capture->revision,
+            'operation_family' => 'source_evidence_reconciliation', 'entity_type' => 'evidence',
+            'operation' => 'ingest', 'plan_fingerprint' => str_repeat('a', 64),
+            'proposal_command_fingerprint' => str_repeat('b', 64), 'payload_fingerprint' => str_repeat('c', 64),
+            'expected_revision' => 0, 'supplemental_plan_fingerprint' => $planFingerprint,
+            'supplemental_candidate_id' => $candidateId, 'supplemental_operation_family' => 'knowledge:evidence_ingest',
+        ];
+
+        $admission = new CaptureDependencyStagingAdmission();
+        $admitted = $admission(false, $scope, $capture, [], []);
+        self::assertTrue($admitted, $admission->reason());
+        self::assertSame('ADMITTED', $admission->reason());
+
+        $scope['supplemental_candidate_id'] = 'another-candidate';
+        self::assertFalse($admission(false, $scope, $capture, [], []));
+        self::assertSame('SUPPLEMENTAL_CANDIDATE_BINDING_INVALID', $admission->reason());
     }
 
     /** @return iterable<string,array{0:string}> */

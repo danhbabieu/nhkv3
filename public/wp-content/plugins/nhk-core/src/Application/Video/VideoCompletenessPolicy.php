@@ -23,7 +23,9 @@ final class VideoCompletenessPolicy
         if (($source['embeddable'] ?? true) === false) $blockers[] = 'SOURCE_NOT_EMBEDDABLE';
         if (!VideoSourceRights::isValid((string) ($package['source_rights'] ?? ''))) $blockers[] = 'SOURCE_RIGHTS_UNRESOLVED';
         $editorial = is_array($package['editorial'] ?? null) ? $package['editorial'] : [];
-        foreach (['title', 'summary', 'body'] as $field) if (trim((string) ($editorial[$field] ?? '')) === '') $blockers[] = 'EDITORIAL_INCOMPLETE';
+        $requiredEditorial = in_array(strtolower(trim((string) ($package['content_purpose'] ?? $editorial['content_purpose'] ?? ''))), ['audio_experience', 'movement_demo'], true)
+            ? ['title', 'summary'] : ['title', 'summary', 'body'];
+        foreach ($requiredEditorial as $field) if (trim((string) ($editorial[$field] ?? '')) === '') $blockers[] = 'EDITORIAL_INCOMPLETE';
         if (!$this->isValidEmbedUrl($package)) $blockers[] = 'INVALID_EMBED_URL';
         return array_values(array_unique($blockers));
     }
@@ -55,7 +57,9 @@ final class VideoCompletenessPolicy
         if (($source['embeddable'] ?? true) === false) $blockers[] = 'SOURCE_NOT_EMBEDDABLE';
         if (!VideoSourceRights::isValid((string) ($package['source_rights'] ?? ''))) $blockers[] = 'SOURCE_RIGHTS_UNRESOLVED';
         $editorial = is_array($package['editorial'] ?? null) ? $package['editorial'] : [];
-        foreach (['title', 'summary', 'body'] as $field) if (trim((string) ($editorial[$field] ?? '')) === '') $blockers[] = 'EDITORIAL_INCOMPLETE';
+        $requiredEditorial = in_array(strtolower(trim((string) ($package['content_purpose'] ?? $editorial['content_purpose'] ?? ''))), ['audio_experience', 'movement_demo'], true)
+            ? ['title', 'summary'] : ['title', 'summary', 'body'];
+        foreach ($requiredEditorial as $field) if (trim((string) ($editorial[$field] ?? '')) === '') $blockers[] = 'EDITORIAL_INCOMPLETE';
         if (array_key_exists('content_quality', $package)) {
             $quality = is_array($package['content_quality']) ? (string) ($package['content_quality']['status'] ?? '') : (string) $package['content_quality'];
             if ($quality !== 'CONTENT_COMPLETE') $blockers[] = 'CONTENT_NEEDS_REVIEW';

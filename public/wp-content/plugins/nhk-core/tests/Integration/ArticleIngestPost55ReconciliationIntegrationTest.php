@@ -17,29 +17,42 @@ use NHK\Core\Infrastructure\Media\{WpdbMediaRepository, WpdbMediaAssetRepository
 use NHK\Core\Infrastructure\Video\WpdbVideoRepository;
 use NHK\Core\Shared\Uuid\UuidCodec;
 use NHK\Tests\Support\TestDatabaseGuard;
+use NHK\Tests\Support\NativePublishedPostFixture;
 use PHPUnit\Framework\TestCase;
 
 final class ArticleIngestPost55ReconciliationIntegrationTest extends TestCase
 {
+    private array $fixture = [];
+    private $previousExceptionHandler = null;
+
     protected function setUp(): void
     {
+        $this->previousExceptionHandler = set_exception_handler(static function (\Throwable $error): void {});
+        set_exception_handler($this->previousExceptionHandler);
         if (getenv('NHK_WP_TEST_PATH') === false) self::markTestSkipped('Set NHK_WP_TEST_PATH=public.');
         require_once rtrim((string) getenv('NHK_WP_TEST_PATH'), '/') . '/wp-load.php';
         TestDatabaseGuard::selectTestDatabase();
         TestDatabaseGuard::requireTestDatabase();
+        $this->fixture = NativePublishedPostFixture::create();
     }
 
     protected function tearDown(): void
     {
         global $wpdb;
-        if (isset($wpdb) && is_object($wpdb)) $wpdb->query('DELETE FROM ' . $wpdb->prefix . 'nhk_article_operations');
+        try {
+            if (isset($wpdb) && is_object($wpdb)) $wpdb->query('DELETE FROM ' . $wpdb->prefix . 'nhk_article_operations');
+            NativePublishedPostFixture::delete((int) ($this->fixture['id'] ?? 0));
+        } finally {
+            set_exception_handler($this->previousExceptionHandler);
+        }
     }
 
-    public function test_existing_published_post_55_is_reconciled_without_editorial_mutation(): void
+    public function test_existing_published_native_post_is_reconciled_without_editorial_mutation(): void
     {
         $reader = new WpEditorialStateReader();
-        $before = $reader->read(55);
-        if ($before === null || $before->status !== 'publish') self::markTestSkipped('Authorized test runtime has no existing published Post 55 fixture.');
+        $postId = (int) $this->fixture['id'];
+        $before = $reader->read($postId);
+        self::assertNotNull($before);
 
         global $wpdb;
         $types = new EntityTypeRegistry(); CanonicalEntityTypeCatalog::registerInto($types);
@@ -68,10 +81,10 @@ final class ArticleIngestPost55ReconciliationIntegrationTest extends TestCase
             'operation_id' => UuidCodec::newV7(),
             'idempotency_key' => $key,
             'intent' => 'reconcile',
-            'target_wp_post' => ['endpoint_type' => 'wp_post', 'endpoint_key' => get_current_blog_id() . ':55'],
+            'target_wp_post' => ['endpoint_type' => 'wp_post', 'endpoint_key' => get_current_blog_id() . ':' . $postId],
             'semantic_bundle' => ['commands' => []],
         ]);
-        $after = $reader->read(55);
+        $after = $reader->read($postId);
 
         self::assertSame('COMPLETED', $receipt->outcome->value);
         self::assertNotNull($after);

@@ -163,6 +163,9 @@ final class GovernanceAutomationExpansionTest extends TestCase
         $scope = array_replace([
             'approved' => true,
             'capture_id' => $captureId,
+            'capture_fingerprint' => hash('sha256', 'capture-request'),
+            'capture_revision' => 4,
+            'idempotency_key' => 'representative-bind',
             'operation_family' => 'media_usage_reconciliation',
             'entity_type' => 'media',
             'operation' => 'representative_bind',
@@ -174,6 +177,8 @@ final class GovernanceAutomationExpansionTest extends TestCase
             'binding' => ['media' => ['id' => $mediaId], 'target' => ['type' => 'classification', 'id' => $targetId], 'role' => 'representative'],
             'media_revision' => 1,
             'target_revision' => 1,
+            'capture_fingerprint' => hash('sha256', 'capture-request'),
+            'capture_revision' => 4,
             'project_build_audit' => ['capture_id' => $captureId],
             'staging_acceptance' => $scope,
         ], $payloadOverrides);

@@ -146,7 +146,13 @@ final class TrustedProvidedFileMaterializerTest extends TestCase
                 static function (string $url, string $path, int $remaining): array {
                     $handle = fopen($path, 'wb');
                     self::assertIsResource($handle);
-                    fwrite($handle, str_repeat('x', $remaining + 1));
+                    $written = 0;
+                    while ($written <= $remaining) {
+                        $chunk = str_repeat('x', min(1024 * 1024, $remaining + 1 - $written));
+                        $count = fwrite($handle, $chunk);
+                        self::assertSame(strlen($chunk), $count);
+                        $written += $count;
+                    }
                     fclose($handle);
                     return ['status' => 200];
                 },

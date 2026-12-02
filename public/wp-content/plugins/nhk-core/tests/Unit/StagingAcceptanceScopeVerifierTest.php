@@ -212,6 +212,7 @@ final class StagingAcceptanceScopeVerifierTest extends TestCase
             'target' => ['type' => 'wp_post', 'id' => '1:617'],
             'capture_id' => $capture->captureId,
             'capture_fingerprint' => $capture->requestFingerprint,
+            'capture_revision' => $capture->revision,
             'staging_acceptance' => $scope,
         ]);
         $proposal = new Proposal(UuidCodec::newV7(), $mediaId, 'replace', $payload, 'content', null, 'dependency', ProposalState::APPROVED, idempotencyKey: $operation['idempotency_key'], targetUuid: null, entityType: 'media');
@@ -243,6 +244,7 @@ final class StagingAcceptanceScopeVerifierTest extends TestCase
             'target' => ['type' => 'wp_post', 'id' => '1:618'],
             'capture_id' => $capture->captureId,
             'capture_fingerprint' => $capture->requestFingerprint,
+            'capture_revision' => $capture->revision,
             'staging_acceptance' => $scope,
         ]);
 
@@ -291,7 +293,7 @@ final class StagingAcceptanceScopeVerifierTest extends TestCase
         $verifier = new StagingAcceptanceScopeVerifier(static fn (): string => 'staging', 'test-secret', static fn (): bool => true, can: static fn (): bool => true, targetNormalizer: $normalizer);
         $scope = $verifier->issueForMediaUsageOperation($capture, $operation);
         $canonicalOperation = $verifier->canonicalizeMediaUsageOperation($operation);
-        $payload = $canonicalOperation + ['capture_id' => $capture->captureId, 'capture_fingerprint' => $capture->requestFingerprint, 'staging_acceptance' => $scope];
+        $payload = $canonicalOperation + ['capture_id' => $capture->captureId, 'capture_fingerprint' => $capture->requestFingerprint, 'capture_revision' => $capture->revision, 'staging_acceptance' => $scope];
         $proposal = new Proposal(UuidCodec::newV7(), $mediaId, 'replace', $payload, 'content', null, 'dependency', ProposalState::APPROVED, idempotencyKey: $operation['idempotency_key'], targetUuid: null, entityType: 'media');
 
         self::assertSame($scope['target'], $canonicalOperation['target']);

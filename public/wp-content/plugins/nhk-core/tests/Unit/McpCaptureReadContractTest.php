@@ -20,6 +20,121 @@ use PHPUnit\Framework\TestCase;
 
 final class McpCaptureReadContractTest extends TestCase
 {
+    public function test_capture_get_exposes_current_universal_supplemental_manifest_for_owner_review(): void
+    {
+        $id = UuidCodec::newV7();
+        $manifest = [
+            'fingerprint' => str_repeat('c', 64),
+            'manifest' => ['capture_id' => $id, 'capture_revision' => 3, 'candidates' => ['candidate-a' => ['owner_adapter' => 'media']]],
+        ];
+        $record = new CaptureRecord($id, 'supplemental-read', hash('sha256', 'supplemental-read'), 'PLANNED', 'PARTIAL',
+            context: ['universal_supplemental_plan' => ['current' => $manifest]]);
+        $captures = new class($record) implements CaptureRepository {
+            public function __construct(private CaptureRecord $record) {}
+            public function findByIdempotencyKey(string $key): ?CaptureRecord { return null; }
+            public function findById(string $captureId): ?CaptureRecord { return $captureId === $this->record->captureId ? $this->record : null; }
+            public function create(CaptureRecord $record): CaptureRecord { return $record; }
+            public function save(CaptureRecord $record): CaptureRecord { return $record; }
+        };
+        $read = new McpReadHandler(
+            $this->createMock(AuthorityRepository::class), new EntityTypeRegistry(),
+            $this->createMock(MediaRepository::class), $this->createMock(MediaAssetRepository::class), $this->createMock(MediaUsageRepository::class),
+            $this->createMock(VideoRepository::class), $this->createMock(KnowledgeRepository::class), $this->createMock(EvidenceRepository::class),
+            captures: $captures,
+        );
+
+        $projection = $read->captureGet($id);
+
+        self::assertSame($manifest, $projection['supplemental_plan']);
+    }
+
+    public function test_capture_get_exposes_supplemental_receipt_status_without_signed_scope_secrets(): void
+    {
+        $id = UuidCodec::newV7();
+        $current = [
+            'status' => 'PARTIAL', 'fingerprint' => str_repeat('d', 64), 'capture_revision' => 8,
+            'manifest' => ['capture_id' => $id, 'capture_revision' => 4, 'candidates' => []],
+            'candidate_receipts' => ['candidate-a' => [
+                'status' => 'VERIFIED', 'verified_at' => '2026-11-29T10:00:00Z',
+                'receipt' => ['canonical_readback' => ['status' => 'verified', 'owner_id' => 'owner-1', 'url' => '/specimens/one/', 'signature' => 'must-not-leak']],
+            ]],
+            'completion_receipt' => ['status' => 'BLOCKED', 'reason' => 'SUPPLEMENTAL_REQUIRED_OBLIGATION_UNVERIFIED', 'obligation' => 'frontend', 'verified_at' => '2026-11-29T10:00:00Z'],
+            'approval' => ['signature' => 'must-not-leak'],
+        ];
+        $record = new CaptureRecord($id, 'supplemental-receipt-read', hash('sha256', 'supplemental-receipt-read'), 'PLANNED', 'PARTIAL', context: ['universal_supplemental_plan' => ['current' => $current]]);
+        $captures = new class($record) implements CaptureRepository {
+            public function __construct(private CaptureRecord $record) {}
+            public function findByIdempotencyKey(string $key): ?CaptureRecord { return null; }
+            public function findById(string $captureId): ?CaptureRecord { return $captureId === $this->record->captureId ? $this->record : null; }
+            public function create(CaptureRecord $record): CaptureRecord { return $record; }
+            public function save(CaptureRecord $record): CaptureRecord { return $record; }
+        };
+        $read = new McpReadHandler(
+            $this->createMock(AuthorityRepository::class), new EntityTypeRegistry(),
+            $this->createMock(MediaRepository::class), $this->createMock(MediaAssetRepository::class), $this->createMock(MediaUsageRepository::class),
+            $this->createMock(VideoRepository::class), $this->createMock(KnowledgeRepository::class), $this->createMock(EvidenceRepository::class),
+            captures: $captures,
+        );
+
+        $plan = $read->captureGet($id)['supplemental_plan'];
+
+        self::assertSame('PARTIAL', $plan['status']);
+        self::assertSame('VERIFIED', $plan['candidate_receipts']['candidate-a']['status']);
+        self::assertSame('owner-1', $plan['candidate_receipts']['candidate-a']['canonical_readback']['owner_id']);
+        self::assertSame('/specimens/one/', $plan['candidate_receipts']['candidate-a']['canonical_readback']['url']);
+        self::assertSame('BLOCKED', $plan['completion_receipt']['status']);
+        self::assertArrayNotHasKey('approval', $plan);
+        self::assertStringNotContainsString('must-not-leak', json_encode($plan, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_mixed_capture_projection_reconciles_verified_public_receipts_without_faking_frontend_acceptance(): void
+    {
+        $id = UuidCodec::newV7();
+        $mediaId = UuidCodec::newV7();
+        $fingerprint = hash('sha256', 'mixed-public-receipt');
+        $record = new CaptureRecord(
+            $id, 'mixed-public-receipt', $fingerprint, 'SEMANTICS_RECONCILED', 'COMPLETE', null, null, [],
+            ['purpose' => 'MIXED', 'outcome_obligations' => [
+                'capture_id' => $id, 'request_fingerprint' => $fingerprint,
+                'owner_types' => ['media'], 'owner_bindings' => [],
+            ]],
+            [
+                'completion' => [
+                    'status' => 'COMPLETE',
+                    'blockers' => ['PUBLIC_ELIGIBILITY_NOT_VERIFIED', 'FRONTEND_READBACK_NOT_VERIFIED'],
+                    'required_owners' => [['owner_type' => 'media', 'owner_id' => $mediaId]],
+                    'children' => [[
+                        'owner_type' => 'media', 'owner_id' => $mediaId,
+                        'current_outcome' => true, 'public_eligible' => false, 'frontend_verified' => false,
+                    ]],
+                ],
+                'final_read_back' => [
+                    'status' => 'verified',
+                    'public' => [['status' => 'verified', 'target_type' => 'media', 'target_id' => $mediaId]],
+                    'frontend' => [],
+                ],
+            ],
+        );
+        $captures = new class($record) implements CaptureRepository {
+            public function __construct(private CaptureRecord $record) {}
+            public function findByIdempotencyKey(string $key): ?CaptureRecord { return null; }
+            public function findById(string $captureId): ?CaptureRecord { return $captureId === $this->record->captureId ? $this->record : null; }
+            public function create(CaptureRecord $record): CaptureRecord { return $record; }
+            public function save(CaptureRecord $record): CaptureRecord { return $record; }
+        };
+        $read = new McpReadHandler(
+            $this->createMock(AuthorityRepository::class), new EntityTypeRegistry(),
+            $this->createMock(MediaRepository::class), $this->createMock(MediaAssetRepository::class), $this->createMock(MediaUsageRepository::class),
+            $this->createMock(VideoRepository::class), $this->createMock(KnowledgeRepository::class), $this->createMock(EvidenceRepository::class),
+            captures: $captures,
+        );
+
+        $projection = $read->captureGet($id);
+
+        self::assertNotContains('PUBLIC_ELIGIBILITY_NOT_VERIFIED', $projection['blockers']);
+        self::assertContains('FRONTEND_READBACK_NOT_VERIFIED', $projection['blockers']);
+    }
+
     public function test_capture_get_projects_lifecycle_and_retry_from_one_current_decision(): void
     {
         $id = '11111111-1111-4111-8111-111111111111';

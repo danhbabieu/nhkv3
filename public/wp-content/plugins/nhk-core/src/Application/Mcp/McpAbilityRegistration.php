@@ -41,6 +41,10 @@ final class McpAbilityRegistration
         'nhk-v3/proposal-approve',
         'nhk-v3/proposal-apply',
         'nhk-v3/capture-recover',
+        'nhk-v3/capture-supplemental-plan',
+        'nhk-v3/capture-supplemental-approve',
+        'nhk-v3/capture-supplemental-apply',
+        'nhk-v3/capture-supplemental-read',
         // These direct semantic boundaries are explicit admin continuations,
         // not normal new-submission entry points. They remain opt-in and
         // capability-gated; marking them discoverable lets an authorized
@@ -374,6 +378,7 @@ final class McpAbilityRegistration
 
     /** @var array<string,string> */
     private const CAPABILITY_GATED_READ_TOOL_MAP = [
+        'nhk.capture.supplemental.read' => 'nhk-v3/capture-supplemental-read',
         'nhk.proposal.eligibility' => 'nhk-v3/proposal-eligibility',
         'nhk.proposal.review' => 'nhk-v3/proposal-review',
         'nhk.proposal.discover' => 'nhk-v3/proposal-discover',
@@ -401,6 +406,9 @@ final class McpAbilityRegistration
         'nhk.article.ingest' => 'nhk-v3/article-ingest',
         'nhk.capture.ingest' => 'nhk-v3/capture-ingest',
         'nhk.capture.recover' => 'nhk-v3/capture-recover',
+        'nhk.capture.supplemental.plan' => 'nhk-v3/capture-supplemental-plan',
+        'nhk.capture.supplemental.approve' => 'nhk-v3/capture-supplemental-approve',
+        'nhk.capture.supplemental.apply' => 'nhk-v3/capture-supplemental-apply',
         'nhk.category.create' => 'nhk-v3/category-create',
         'nhk.category.update' => 'nhk-v3/category-update',
         'nhk.category.assign' => 'nhk-v3/category-assign',
@@ -776,10 +784,27 @@ final class McpAbilityRegistration
         if (!is_array($result)) return new \WP_Error('nhk_mcp_invalid_response', 'NHK V3 MCP returned no result.', ['status' => 502]);
         if (($result['isError'] ?? false) === true) {
             $diagnostic = is_array($result['structuredContent']['error'] ?? null) ? $result['structuredContent']['error'] : [];
+            $reapproval = self::preservePlanReapproval($diagnostic);
+            if ($reapproval !== null) return $reapproval;
             $code = (string) ($diagnostic['code'] ?? 'operation_error');
             return new \WP_Error('nhk_mcp_' . strtolower($code), (string) (($result['content'][0]['text'] ?? 'NHK V3 MCP call failed.')), ['status' => 422, 'reason_code' => $code, 'diagnostic' => $diagnostic]);
         }
         return $result['structuredContent'] ?? null;
+    }
+
+    /** Preserve a server-issued revised plan so connectors can obtain fresh owner confirmation. */
+    public static function preservePlanReapproval(array $diagnostic): ?array
+    {
+        if (($diagnostic['code'] ?? '') !== 'PLAN_REAPPROVAL_REQUIRED') return null;
+        $packet = $diagnostic['reapproval'] ?? null;
+        if (!is_array($packet)
+            || trim((string) ($packet['capture_id'] ?? '')) === ''
+            || !preg_match('/^[a-f0-9]{64}$/i', (string) ($packet['plan_fingerprint'] ?? ''))
+            || !is_array($packet['candidate_ids'] ?? null)
+            || !is_array($packet['candidates'] ?? null)
+            || !is_array($packet['dependencies'] ?? null)
+            || !is_array($packet['blockers'] ?? null)) return null;
+        return ['status' => 'REAPPROVAL_REQUIRED', 'reapproval' => $packet];
     }
 
     /** @return array<string,mixed> */
@@ -829,10 +854,10 @@ final class McpAbilityRegistration
         if (function_exists('current_user_can') && !current_user_can('read')) return false;
         if (SingleEntryPointPolicy::isInternalOnly($tool) && (!function_exists('current_user_can') || !current_user_can(SingleEntryPointPolicy::INTERNAL_CAPABILITY))) return false;
         $capability = match ($tool) {
-            'nhk.article.ingest', 'nhk.capture.ingest', 'nhk.capture.recover', 'nhk.category.create', 'nhk.category.update', 'nhk.category.assign', 'nhk.category.unassign', 'nhk.category.delete', 'nhk.article.draft.create', 'nhk.article.draft.update', 'nhk.article.publish', 'nhk.article.publish.review', 'nhk.article.publish.approve', 'nhk.article.trash', 'nhk.article.restore' => 'nhk_ingest_articles',
+            'nhk.article.ingest', 'nhk.capture.ingest', 'nhk.capture.recover', 'nhk.capture.supplemental.plan', 'nhk.capture.supplemental.approve', 'nhk.capture.supplemental.apply', 'nhk.category.create', 'nhk.category.update', 'nhk.category.assign', 'nhk.category.unassign', 'nhk.category.delete', 'nhk.article.draft.create', 'nhk.article.draft.update', 'nhk.article.publish', 'nhk.article.publish.review', 'nhk.article.publish.approve', 'nhk.article.trash', 'nhk.article.restore' => 'nhk_ingest_articles',
             'nhk.proposal.submit' => 'nhk_submit_proposals',
             'nhk.proposal.approve', 'nhk.proposal.reject' => 'nhk_approve_proposals',
-            'nhk.proposal.eligibility' => 'nhk_view_governance',
+            'nhk.proposal.eligibility', 'nhk.capture.supplemental.read' => 'nhk_view_governance',
             'nhk.knowledge.quality-audit' => 'nhk_view_governance',
             'nhk.article.media-legacy-audit', 'nhk.article.media-legacy-repair-plan', 'nhk.article.media-subject-reconciliation-audit', 'nhk.article.media-subject-reconciliation-plan' => 'nhk_view_governance',
             'nhk.dictionary.seed-audit' => 'nhk_view_governance',

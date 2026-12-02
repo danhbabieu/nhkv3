@@ -46,4 +46,25 @@ final class GovernedSemanticIngestOrchestratorTest extends TestCase
         $this->expectExceptionMessage('DEPENDENCY_NOT_VERIFIED');
         $runner->run([['operation' => 'ingest', 'entity_type' => 'evidence', 'dependency_ids' => [$proposal->id], 'payload' => []]]);
     }
+
+    public function test_replay_of_an_already_applied_proposal_returns_receipt_without_reentering_governance(): void
+    {
+        $proposal = new Proposal(UuidCodec::newV7(), 'media', 'add', [], 'content', null, 'dependency', ProposalState::APPLIED, idempotencyKey: 'media-replay');
+        $governance = $this->createMock(GovernedLifecycle::class);
+        $governance->expects(self::once())->method('createFromArguments')->willReturn($proposal);
+        $governance->expects(self::never())->method('submit');
+        $governance->expects(self::never())->method('review');
+        $governance->expects(self::never())->method('approve');
+        $governance->expects(self::never())->method('eligibility');
+        $runner = new GovernedSemanticIngestOrchestrator(
+            $governance,
+            static fn (array $review): bool => true,
+            static fn (string $id): array => ['canonical_readback' => ['entity_type' => 'media', 'canonical_id' => 'media-1', 'active' => true, 'revision' => 2, 'snapshot' => ['id' => $id]], 'idempotent' => true],
+        );
+
+        $result = $runner->run([['operation' => 'add', 'entity_type' => 'media', 'payload' => []]])[0];
+        self::assertSame('applied', $result['status']);
+        self::assertSame('applied', $result['proposal_state']);
+        self::assertTrue($result['apply']['idempotent']);
+    }
 }

@@ -21,6 +21,59 @@ final class VideoSourceRefreshCommand
     {
     }
 
+    /** Prepare a deterministic, read-only source refresh snapshot for a universal owner plan. */
+    public function preview(string $videoId, int $expectedRevision, ?int $expectedSourceRevision, string $idempotencyKey): array
+    {
+        if (!UuidCodec::isValid($videoId)) throw new VideoException('VIDEO_ID_INVALID');
+        if ($expectedRevision < 1) throw new VideoException('VIDEO_REVISION_REQUIRED');
+        if (trim($idempotencyKey) === '') throw new VideoException('IDEMPOTENCY_KEY_REQUIRED');
+        $video = $this->videos->findByCanonicalId($videoId);
+        if ($video === null) throw new VideoException('VIDEO_NOT_FOUND');
+        if ($video->revision !== $expectedRevision) throw new VideoException('VIDEO_REVISION_CONFLICT');
+        if ($video->platform !== 'youtube') throw new VideoException('VIDEO_SOURCE_PLATFORM_UNSUPPORTED');
+
+        $sourceKey = is_array($video->metadata['source_snapshot'] ?? null) ? 'source_snapshot' : 'source';
+        $currentSource = is_array($video->metadata[$sourceKey] ?? null) ? $video->metadata[$sourceKey] : [];
+        $currentSourceRevision = max(0, (int) ($currentSource['source_revision'] ?? $video->metadata['source_revision'] ?? 0));
+        $expectedSourceRevision ??= $currentSourceRevision;
+        if ($expectedSourceRevision !== $currentSourceRevision) throw new VideoException('SOURCE_REVISION_CONFLICT');
+
+        try {
+            $data = ($this->fetch)(new YouTubeVideoIdentity('youtube', $video->externalVideoId, $video->canonicalUrl));
+            if (!is_array($data)) throw new VideoException('SOURCE_RESPONSE_INVALID');
+            $data['platform'] = 'youtube';
+            $data['external_video_id'] = $video->externalVideoId;
+            $data['canonical_source_url'] = $video->canonicalUrl;
+            $snapshot = YouTubeSourceSnapshot::fromArray($data);
+        } catch (VideoException $error) {
+            return ['status' => 'SOURCE_UNAVAILABLE', 'mutated' => false, 'reason' => $error->getMessage(), 'video_id' => $videoId];
+        } catch (\Throwable) {
+            return ['status' => 'SOURCE_UNAVAILABLE', 'mutated' => false, 'reason' => 'SOURCE_FETCH_FAILED', 'video_id' => $videoId];
+        }
+
+        $comparison = (new VideoSyncService())->compare($video, $snapshot);
+        $source = $snapshot->toArray();
+        $source['source_revision'] = $currentSourceRevision + ($comparison->status === 'NO_CHANGE' ? 0 : 1);
+        $source['source_snapshot_hash'] = $snapshot->hash();
+        $requestBinding = ['video_id' => $videoId, 'expected_revision' => $expectedRevision,
+            'expected_source_revision' => $expectedSourceRevision];
+        $payload = [
+            'request_binding' => $requestBinding,
+            'request_fingerprint' => hash('sha256', CommandCanonicalizer::canonicalize([
+                'video_id' => $videoId, 'expected_revision' => $expectedRevision,
+                'expected_source_revision' => $expectedSourceRevision, 'idempotency_key' => $idempotencyKey,
+            ])),
+            'source_key' => $sourceKey, 'expected_source_revision' => $expectedSourceRevision,
+            'source_snapshot' => $source, 'comparison_status' => $comparison->status,
+            'changed_fields' => $comparison->changedFields, 'no_op' => $comparison->status === 'NO_CHANGE',
+        ];
+        return ['status' => 'READY', 'mutated' => false, 'video_id' => $videoId,
+            'expected_revision' => $expectedRevision, 'expected_source_revision' => $expectedSourceRevision,
+            'idempotency_key' => $idempotencyKey, 'payload' => $payload,
+            'proposal_fingerprint' => hash('sha256', CommandCanonicalizer::canonicalize($payload)),
+            'comparison_status' => $comparison->status];
+    }
+
     /** @return array<string,mixed> */
     public function prepare(string $videoId, int $expectedRevision, ?int $expectedSourceRevision, string $idempotencyKey, ?array $stagingAcceptance = null): array
     {

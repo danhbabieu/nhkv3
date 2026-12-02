@@ -381,6 +381,53 @@ final class McpToolCatalog
                 ]],
             ], ['idempotency_key', 'documentation_checkpoint'], true, ['openai/fileParams' => ['files']]),
             self::tool('nhk.capture.get', 'Read one existing Capture by canonical UUID, including bounded subject, owner, Media, readiness and retry diagnostics without exposing request secrets.', ['id' => self::uuidField()], ['id']),
+            self::tool('nhk.capture.supplemental.read', 'Re-read a persisted supplemental plan and verify its owner receipts against canonical owners without mutating the Capture.', [
+                'capture_id' => self::uuidField(),
+                'fingerprint' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$'],
+                'documentation_checkpoint' => ['type' => 'object', 'properties' => [
+                    'manifest_hash' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$'],
+                    'documentation_version' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$'],
+                ], 'required' => ['manifest_hash', 'documentation_version'], 'additionalProperties' => false],
+            ], ['capture_id', 'fingerprint', 'documentation_checkpoint']),
+            self::tool('nhk.capture.supplemental.plan', 'Build and persist one Capture-owned cross-owner plan from registered canonical owner planners. Planning does not mutate semantic owners.', [
+                'capture_id' => self::uuidField(),
+                'expected_revision' => ['type' => 'integer', 'minimum' => 1],
+                'idempotency_key' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 191],
+                'operations' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 100, 'items' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'owner_adapter' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 100],
+                        'operation_family' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 100],
+                        'input' => ['type' => 'object'],
+                    ],
+                    'required' => ['owner_adapter', 'operation_family', 'input'],
+                    'additionalProperties' => false,
+                ]],
+                'documentation_checkpoint' => ['type' => 'object', 'properties' => [
+                    'manifest_hash' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$'],
+                    'documentation_version' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$'],
+                ], 'required' => ['manifest_hash', 'documentation_version'], 'additionalProperties' => false],
+            ], ['capture_id', 'expected_revision', 'idempotency_key', 'operations', 'documentation_checkpoint'], true),
+            self::tool('nhk.capture.supplemental.approve', 'Record the authenticated owner confirmation for the exact persisted Capture supplemental fingerprint and full candidate set.', [
+                'capture_id' => self::uuidField(),
+                'expected_revision' => ['type' => 'integer', 'minimum' => 1],
+                'fingerprint' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$'],
+                'approved_candidate_ids' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 100, 'items' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 191]],
+                'confirmed' => ['type' => 'boolean'],
+                'documentation_checkpoint' => ['type' => 'object', 'properties' => [
+                    'manifest_hash' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$'],
+                    'documentation_version' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$'],
+                ], 'required' => ['manifest_hash', 'documentation_version'], 'additionalProperties' => false],
+            ], ['capture_id', 'expected_revision', 'fingerprint', 'approved_candidate_ids', 'confirmed', 'documentation_checkpoint'], true),
+            self::tool('nhk.capture.supplemental.apply', 'Apply an owner-confirmed Capture supplemental plan through its registered canonical owner lifecycles and persist canonical read-back receipts.', [
+                'capture_id' => self::uuidField(),
+                'expected_revision' => ['type' => 'integer', 'minimum' => 1],
+                'fingerprint' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$'],
+                'documentation_checkpoint' => ['type' => 'object', 'properties' => [
+                    'manifest_hash' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$'],
+                    'documentation_version' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$'],
+                ], 'required' => ['manifest_hash', 'documentation_version'], 'additionalProperties' => false],
+            ], ['capture_id', 'expected_revision', 'fingerprint', 'documentation_checkpoint'], true),
             self::tool('nhk.capture.recover', 'Resume one existing Capture by canonical UUID and optimistic revision using the server-owned persisted request identity; never accepts or returns the original idempotency key.', [
                 'capture_id' => self::uuidField(),
                 'expected_revision' => ['type' => 'integer', 'minimum' => 1],

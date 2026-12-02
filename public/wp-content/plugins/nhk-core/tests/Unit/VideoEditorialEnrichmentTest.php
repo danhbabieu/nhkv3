@@ -113,6 +113,27 @@ final class VideoEditorialEnrichmentTest extends TestCase
         self::assertContains('EDITORIAL_SUMMARY_TRIVIAL', $quality->blockers);
     }
 
+    public function test_audio_and_movement_profiles_do_not_require_long_article_body(): void
+    {
+        $policy = new VideoEditorialQualityPolicy();
+        $editorial = ['title' => 'Âm thanh thực tế', 'summary' => 'Nguồn ghi lại âm thanh vận hành.', 'body' => '', 'content_purpose' => 'audio_experience'];
+        self::assertNotContains('EDITORIAL_BODY_TRIVIAL', $policy->evaluate($editorial)->blockers);
+        self::assertTrue((new VideoCompletenessPolicy())->evaluate([
+            'source' => ['platform' => 'youtube', 'external_video_id' => 'dQw4w9WgXcQ', 'identity_valid' => true, 'availability' => 'available', 'embeddable' => true],
+            'source_rights' => 'PUBLIC_EXTERNAL_REFERENCE', 'content_purpose' => 'audio_experience', 'editorial' => $editorial,
+            'category' => ['primary' => ['key' => 'audio']], 'semantic_attachments' => [['predicate' => 'about']],
+            'embed_url' => 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ', 'seo' => ['title' => 'Âm thanh', 'description' => 'Nguồn ghi âm'],
+        ])->publishable);
+    }
+
+    public function test_all_registered_video_content_purposes_are_explicit_and_unknown_values_fail_closed(): void
+    {
+        foreach (['specimen_intro', 'audio_experience', 'movement_demo', 'technical_guide', 'deep_knowledge'] as $purpose) {
+            self::assertTrue(VideoEditorialQualityPolicy::supportsPurpose($purpose));
+        }
+        self::assertFalse(VideoEditorialQualityPolicy::supportsPurpose('generic_video'));
+    }
+
     public function test_shared_pack_maps_reader_claims_but_not_provenance_into_video_package_fields(): void
     {
         $pack = new EditorialContextPack('available', ['id' => self::VARIANT, 'type' => 'variant'], 'Odo 36/8', ['profile' => 'video'], 'available', [

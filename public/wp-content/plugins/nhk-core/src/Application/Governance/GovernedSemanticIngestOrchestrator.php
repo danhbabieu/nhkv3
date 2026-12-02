@@ -42,6 +42,19 @@ final class GovernedSemanticIngestOrchestrator
                 if (!isset($verified[(string) $dependencyId])) throw new \RuntimeException('DEPENDENCY_NOT_VERIFIED');
             }
             $proposal = $this->governance->createFromArguments($node);
+            // A continuation may rebuild the same governed command after its
+            // original proposal already applied. Re-enter only the canonical
+            // apply/read-back boundary; submitting or approving an APPLIED
+            // proposal would manufacture a false transition failure.
+            if ($proposal->state->value === 'applied') {
+                $applied = ($this->apply)($proposal->id);
+                if (!is_array($applied['canonical_readback'] ?? null)) {
+                    throw new \RuntimeException('CANONICAL_READBACK_VERIFICATION_FAILED');
+                }
+                $verified[$proposal->id] = true;
+                $results[] = $this->result($proposal->id, null, 'applied', 'canonical_readback', 'applied', $applied);
+                continue;
+            }
             $this->governance->submit($proposal->id);
             $review = $this->governance->review($proposal->id);
             $mode = $this->policyResolver?->resolveForNode($node);

@@ -3,14 +3,14 @@ declare(strict_types=1);
 
 namespace NHK\Core\Infrastructure\Demo;
 
-use NHK\Core\Shared\TestRuntimeIdentityPolicy;
+use NHK\Core\Shared\StagingRuntimeIdentityPolicy;
 
 /** Fail-closed release policy for the authorized NHK V3 staging runtime. */
 final class StagingReleasePolicy
 {
-    public const SITE_URL = TestRuntimeIdentityPolicy::SITE_URL;
-    public const ENVIRONMENT = TestRuntimeIdentityPolicy::ENVIRONMENT;
-    public const DATABASE = TestRuntimeIdentityPolicy::DATABASE;
+    public const SITE_URL = StagingRuntimeIdentityPolicy::SITE_URL;
+    public const ENVIRONMENT = StagingRuntimeIdentityPolicy::ENVIRONMENT;
+    public const DATABASE = StagingRuntimeIdentityPolicy::DATABASE;
     public const TARGET_MIGRATION = 26;
 
     /** @param array<string,mixed> $config */

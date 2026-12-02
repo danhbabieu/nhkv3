@@ -5,7 +5,7 @@ namespace NHK\Tests\Unit;
 
 use NHK\Core\Application\Mcp\McpToolCatalog;
 use NHK\Core\Application\Mcp\McpAbilityRegistration;
-use NHK\Core\Application\Mcp\{McpDocumentationRegistry, McpGovernanceHandler, McpReadHandler, McpSemanticContextResolver, McpTransport, SingleEntryPointPolicy};
+use NHK\Core\Application\Mcp\{McpDispatchRegistry, McpDocumentationRegistry, McpGovernanceHandler, McpReadHandler, McpSemanticContextResolver, McpTransport, SingleEntryPointPolicy};
 use NHK\Core\Application\Governance\ControlledApplyOperationRegistry;
 use NHK\Core\Application\Media\ImageIngestEntrypoint;
 use NHK\Core\Application\Governance\GovernanceService;
@@ -23,6 +23,49 @@ use PHPUnit\Framework\TestCase;
 
 final class McpContractTest extends TestCase
 {
+    public function test_capture_supplemental_tools_are_governed_internal_mutations(): void
+    {
+        $tools = [];
+        foreach (McpToolCatalog::tools() as $tool) $tools[$tool['name']] = $tool;
+
+        foreach ([
+            'nhk.capture.supplemental.plan',
+            'nhk.capture.supplemental.approve',
+            'nhk.capture.supplemental.apply',
+        ] as $name) {
+            self::assertArrayHasKey($name, $tools);
+            self::assertSame('mutation', $tools[$name]['kind']);
+            self::assertTrue($tools[$name]['governed']);
+            self::assertSame($name, McpDispatchRegistry::handlerKey($name));
+            self::assertTrue(SingleEntryPointPolicy::isInternalOnly($name));
+        }
+    }
+
+    public function test_capture_supplemental_readback_is_internal_and_non_mutating(): void
+    {
+        $tools = [];
+        foreach (McpToolCatalog::tools() as $tool) $tools[$tool['name']] = $tool;
+        self::assertArrayHasKey('nhk.capture.supplemental.read', $tools);
+        self::assertSame('read', $tools['nhk.capture.supplemental.read']['kind']);
+        self::assertSame('nhk.capture.supplemental.read', McpDispatchRegistry::handlerKey('nhk.capture.supplemental.read'));
+        self::assertTrue(SingleEntryPointPolicy::isInternalOnly('nhk.capture.supplemental.read'));
+    }
+
+    public function test_capture_supplemental_mutations_fail_closed_without_internal_capability(): void
+    {
+        $transport = new McpTransport(
+            $this->readHandler(),
+            new McpGovernanceHandler(new GovernanceService(new InMemoryProposalRepository())),
+            static fn (string $capability): bool => false,
+        );
+        $response = $transport->dispatch(['jsonrpc' => '2.0', 'id' => 9, 'method' => 'tools/call', 'params' => [
+            'name' => 'nhk.capture.supplemental.plan', 'arguments' => [],
+        ]]);
+
+        self::assertSame(200, $response['status']);
+        self::assertSame('DIRECT_WRITE_BLOCKED', $response['body']['result']['structuredContent']['error']['code'] ?? null);
+    }
+
     public function test_governed_ingest_response_separates_proposal_and_canonical_identity(): void
     {
         $read = new McpReadHandler(
@@ -107,6 +150,10 @@ final class McpContractTest extends TestCase
             'nhk.article.ingest',
             'nhk.capture.ingest',
             'nhk.capture.get',
+            'nhk.capture.supplemental.read',
+            'nhk.capture.supplemental.plan',
+            'nhk.capture.supplemental.approve',
+            'nhk.capture.supplemental.apply',
             'nhk.capture.recover',
             'nhk.category.resolve',
             'nhk.category.create',
@@ -671,6 +718,9 @@ final class McpContractTest extends TestCase
             'nhk-v3/article-ingest',
             'nhk-v3/capture-ingest',
             'nhk-v3/capture-recover',
+            'nhk-v3/capture-supplemental-plan',
+            'nhk-v3/capture-supplemental-approve',
+            'nhk-v3/capture-supplemental-apply',
             'nhk-v3/category-create',
             'nhk-v3/category-update',
             'nhk-v3/category-assign',
@@ -778,6 +828,13 @@ final class McpContractTest extends TestCase
         self::assertNotContains('nhk-v3/proposal-eligibility', McpAbilityRegistration::readAbilityNames());
         self::assertNotContains('nhk-v3/proposal-eligibility', McpAbilityRegistration::governedAbilityNames());
         self::assertContains('nhk-v3/proposal-eligibility', McpAbilityRegistration::capabilityGatedReadAbilityNames());
+    }
+
+    public function test_capture_supplemental_readback_is_internal_capability_gated_read(): void
+    {
+        self::assertSame('nhk-v3/capture-supplemental-read', McpAbilityRegistration::abilityNameForTool('nhk.capture.supplemental.read'));
+        self::assertContains('nhk-v3/capture-supplemental-read', McpAbilityRegistration::capabilityGatedReadAbilityNames());
+        self::assertNotContains('nhk-v3/capture-supplemental-read', McpAbilityRegistration::governedAbilityNames());
     }
 
     public function test_media_ingest_is_exposed_as_the_governed_wordpress_ability_for_attachment_metadata(): void

@@ -16,6 +16,7 @@ use NHK\Core\Application\Mcp\KnowledgeQualityAuditHandler;
 use NHK\Core\Application\Semantic\KnowledgeWriterPreviewService;
 use NHK\Core\Application\PublicIdentity\PublicUrlMaintenanceService;
 use NHK\Core\Application\Capture\{AuthorityCaptureService, CaptureAuthorityContinuationPolicy, EditorialCaptureContinuationService, EditorialCaptureCoordinator, PlanReapprovalRequired};
+use NHK\Core\Application\Capture\UniversalSupplementalPlanService;
 use NHK\Core\Application\Capture\MutationOutcomeClassifier;
 use NHK\Core\Application\Graph\RelationshipOwnerContract;
 use NHK\Core\Application\Runtime\{SemanticWritePolicyResolver, SemanticWritePolicyViolation};
@@ -66,6 +67,7 @@ final class McpTransport
         private ?DictionaryDuplicateAuditHandler $dictionaryDuplicateAudit = null,
         private ?\NHK\Core\Application\Dictionary\DictionaryPreCreateResolver $dictionaryPreCreateResolver = null,
         private ?SystemWideDuplicateAuditHandler $systemWideDuplicateAudit = null,
+        private ?UniversalSupplementalPlanService $supplementalPlan = null,
     ) {}
 
     /** @return array{status:int,body:?array} */
@@ -184,6 +186,7 @@ final class McpTransport
             'nhk.dictionary.semantic-relation.apply', 'nhk.dictionary.lexical-relation.apply' => 'nhk_curate_dictionary',
             'nhk.article.ingest' => 'nhk_ingest_articles',
             'nhk.capture.ingest', 'nhk.capture.recover' => 'nhk_ingest_articles',
+            'nhk.capture.supplemental.read', 'nhk.capture.supplemental.plan', 'nhk.capture.supplemental.approve', 'nhk.capture.supplemental.apply' => 'nhk_ingest_articles',
             'nhk.category.create', 'nhk.category.update', 'nhk.category.assign', 'nhk.category.unassign', 'nhk.category.delete', 'nhk.article.draft.create', 'nhk.article.draft.update', 'nhk.article.publish', 'nhk.article.publish.review', 'nhk.article.publish.approve', 'nhk.article.trash', 'nhk.article.restore' => 'nhk_ingest_articles',
             'nhk.proposal.create' => 'nhk_create_proposals',
             'nhk.media.ingest', 'nhk.media.update', 'nhk.media.bind', 'nhk.media.usage' => 'nhk_create_proposals',
@@ -272,6 +275,10 @@ final class McpTransport
             'nhk.dictionary.lexical-relation.preview' => $this->dictionary?->lexicalRelationPreview($arguments) ?? throw new \RuntimeException('DICTIONARY_HANDLER_UNAVAILABLE'),
             'nhk.dictionary.lexical-relation.apply' => $this->dictionary?->lexicalRelationApply($arguments) ?? throw new \RuntimeException('DICTIONARY_HANDLER_UNAVAILABLE'),
             'nhk.capture.get' => $this->read->captureGet((string) ($arguments['id'] ?? '')),
+            'nhk.capture.supplemental.plan' => $this->captureSupplementalPlan($arguments),
+            'nhk.capture.supplemental.read' => $this->captureSupplementalReadback($arguments),
+            'nhk.capture.supplemental.approve' => $this->captureSupplementalApprove($arguments),
+            'nhk.capture.supplemental.apply' => $this->captureSupplementalApply($arguments),
             'nhk.entity.neighborhood' => $this->read->entityNeighborhood((string) ($arguments['type'] ?? ''), (string) ($arguments['id'] ?? ''), (string) ($arguments['profile'] ?? ''), (int) ($arguments['max_hops'] ?? 2), (int) ($arguments['limit'] ?? 50)),
             'nhk.article.preflight' => $this->article?->preflight($arguments) ?? throw new \RuntimeException('ARTICLE_INGEST_HANDLER_UNAVAILABLE'),
             'nhk.article.ingest' => $this->article?->ingest($arguments) ?? throw new \RuntimeException('ARTICLE_INGEST_HANDLER_UNAVAILABLE'),
@@ -634,6 +641,58 @@ final class McpTransport
             return $this->captureContinuation->execute($arguments);
         }
         return $this->capture->execute($arguments)->toArray();
+    }
+
+    /** @param array<string,mixed> $arguments @return array<string,mixed> */
+    private function captureSupplementalPlan(array $arguments): array
+    {
+        $this->assertSupplementalRuntime($arguments);
+        if ($this->supplementalPlan === null) throw new \RuntimeException('SUPPLEMENTAL_PLAN_UNAVAILABLE');
+        return $this->supplementalPlan->plan(
+            (string) $arguments['capture_id'], (int) $arguments['expected_revision'],
+            (string) $arguments['idempotency_key'], (array) $arguments['operations'],
+        );
+    }
+
+    /** @param array<string,mixed> $arguments @return array<string,mixed> */
+    private function captureSupplementalReadback(array $arguments): array
+    {
+        if ($this->supplementalPlan === null) throw new \RuntimeException('SUPPLEMENTAL_PLAN_UNAVAILABLE');
+        ($this->documentation ?? new McpDocumentationRegistry())->assertCheckpoint((array) ($arguments['documentation_checkpoint'] ?? []));
+        return $this->supplementalPlan->readBack((string) $arguments['capture_id'], (string) $arguments['fingerprint']);
+    }
+
+    /** @param array<string,mixed> $arguments @return array<string,mixed> */
+    private function captureSupplementalApprove(array $arguments): array
+    {
+        $this->assertSupplementalRuntime($arguments);
+        if ($this->supplementalPlan === null) throw new \RuntimeException('SUPPLEMENTAL_PLAN_UNAVAILABLE');
+        $actor = function_exists('get_current_user_id') ? (int) get_current_user_id() : 0;
+        if ($actor < 1) throw new McpPermissionDenied('authenticated_capture_owner');
+        return $this->supplementalPlan->confirm(
+            (string) $arguments['capture_id'], (int) $arguments['expected_revision'],
+            (string) $arguments['fingerprint'], (array) $arguments['approved_candidate_ids'],
+            ($arguments['confirmed'] ?? false) === true, 'wp-user:' . $actor,
+        );
+    }
+
+    /** @param array<string,mixed> $arguments @return array<string,mixed> */
+    private function captureSupplementalApply(array $arguments): array
+    {
+        $this->assertSupplementalRuntime($arguments);
+        if ($this->supplementalPlan === null) throw new \RuntimeException('SUPPLEMENTAL_PLAN_UNAVAILABLE');
+        $this->assertAuthoritySemanticWriteAllowed();
+        return $this->supplementalPlan->apply(
+            (string) $arguments['capture_id'], (int) $arguments['expected_revision'],
+            (string) $arguments['fingerprint'],
+        );
+    }
+
+    /** @param array<string,mixed> $arguments */
+    private function assertSupplementalRuntime(array $arguments): void
+    {
+        if (is_callable($this->runtimeWriteReady) && !(bool) ($this->runtimeWriteReady)()) throw new \RuntimeException('REQUIRED_SCHEMA_NOT_READY');
+        ($this->documentation ?? new McpDocumentationRegistry())->assertCheckpoint((array) ($arguments['documentation_checkpoint'] ?? []));
     }
 
     /** @return array<string,mixed> */

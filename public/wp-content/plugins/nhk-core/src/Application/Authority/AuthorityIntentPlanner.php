@@ -251,7 +251,10 @@ final class AuthorityIntentPlanner
         $type = (string) $request['type'];
         if (!$this->types->has($type)) { $plan['blockers'][] = ['code' => 'UNSUPPORTED_ENTITY_TYPE', 'entity_type' => $type]; return; }
         $name = trim((string) $request['name']);
-        $family = (string) ($request['family'] ?? '');
+        $requestedFamily = trim((string) ($request['family'] ?? ''));
+        $family = $requestedFamily !== ''
+            ? $requestedFamily
+            : trim((string) (($request['payload_delta']['family'] ?? '')));
         // An existing Classification can be resolved by UUID or exact name
         // before family is required. Family remains mandatory for a new
         // Classification candidate.

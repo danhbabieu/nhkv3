@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace NHK\Core\Infrastructure\Migration;
 
-use NHK\Core\Shared\TestRuntimeIdentityPolicy;
+use NHK\Core\Shared\{StagingRuntimeIdentityPolicy, TestRuntimeIdentityPolicy};
 
 final class MigrationDatabaseGuard
 {
@@ -34,14 +34,16 @@ final class MigrationDatabaseGuard
 
         if ($database === 'nhk_v3' && in_array($environment, [null, '', 'development'], true)) return true;
         if ($authorizedDatabase === null || $authorizedDatabase === '' || !hash_equals($authorizedDatabase, $database)) return false;
-        $decision = TestRuntimeIdentityPolicy::evaluate([
+        $identity = [
             'environment' => $environment,
             'database' => $database,
             'site_url' => $siteUrl,
             'project' => $project,
             'runtime_identity' => $runtimeIdentity,
-        ]);
-        return $decision['allowed'] === true;
+            'role' => $database === TestRuntimeIdentityPolicy::REGRESSION_DATABASE ? 'regression' : 'acceptance',
+        ];
+        return TestRuntimeIdentityPolicy::evaluate($identity)['allowed'] === true
+            || StagingRuntimeIdentityPolicy::evaluate($identity)['allowed'] === true;
     }
 
     public static function assertUpAllowed(string $database, string $migration): void
@@ -77,6 +79,7 @@ final class MigrationDatabaseGuard
             'site_url' => $siteUrl,
             'project' => $project,
             'runtime_identity' => $project,
+            'role' => $database === TestRuntimeIdentityPolicy::REGRESSION_DATABASE ? 'regression' : 'acceptance',
         ]);
         if ($decision['allowed'] !== true) {
             throw new \RuntimeException($migration . '_DOWN_REQUIRES_AUTHORIZED_TEST_RUNTIME');

@@ -41,8 +41,11 @@ listed human-gated operations.
 Run dependency/autoload setup only when needed, PHP lint, relevant PHPUnit
  suites, migration tests for schema changes, prior-phase regression,
 `git diff --check`, secret review and final `git status`. Main DB checks must be
-non-destructive; destructive tests require the exact allowlisted TEST RUNTIME
-tuple: staging + `erourxcg_nhkv3` + `https://demo.1945.vn` + `nhk-v3`.
+non-destructive; destructive tests require the exact isolated TEST RUNTIME
+tuple: staging + `nhk_v3_test` + `http://nhk-v3-test.local` + `nhk-v3`. This
+is a local-only WordPress/MySQL installation with a staging environment marker
+for Governance guards. The distinct Demo tuple is never used for PHPUnit or
+destructive integration work.
 
 ## Checkpoint record
 

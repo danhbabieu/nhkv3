@@ -14,6 +14,7 @@ final class DictionaryMigration015IntegrationTest extends TestCase
 {
     private int $previousCurrent = 0;
     private int $previousTarget = 0;
+    private bool $previousSchemaReady = false;
 
     protected function setUp(): void
     {
@@ -21,6 +22,8 @@ final class DictionaryMigration015IntegrationTest extends TestCase
         require_once rtrim((string) getenv('NHK_WP_TEST_PATH'), '/') . '/wp-load.php';
         TestDatabaseGuard::selectTestDatabase();
         TestDatabaseGuard::requireTestDatabase();
+        if (!DictionaryMigration015::schemaReady($GLOBALS['wpdb'])) (new DictionaryMigration015())->up();
+        $this->previousSchemaReady = DictionaryMigration015::schemaReady($GLOBALS['wpdb']);
         $this->previousCurrent = (int) get_option('nhk_core_migration_current', 0);
         $this->previousTarget = (int) get_option('nhk_core_migration_target', 0);
         $migration = new DictionaryMigration015();
@@ -32,6 +35,7 @@ final class DictionaryMigration015IntegrationTest extends TestCase
     {
         if (!function_exists('update_option')) return;
         try { (new DictionaryMigration015())->down(true); } catch (\Throwable) {}
+        if ($this->previousSchemaReady) (new DictionaryMigration015())->up();
         update_option('nhk_core_migration_current', $this->previousCurrent, false);
         update_option('nhk_core_migration_target', $this->previousTarget, false);
     }

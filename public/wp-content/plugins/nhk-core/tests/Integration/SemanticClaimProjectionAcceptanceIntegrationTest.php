@@ -417,9 +417,17 @@ final class SemanticClaimProjectionAcceptanceIntegrationTest extends TestCase
         $variant = $authority->findByCanonicalId($variantId); self::assertNotNull($variant);
         $routes = new \NHK\Core\Application\Entity\PublicRouteResolver($authority, $types); $path = $routes->path($variant); self::assertNotNull($path);
         $previous = []; foreach (['REQUEST_URI', 'PHP_SELF', 'SCRIPT_NAME', 'SERVER_NAME', 'HTTP_HOST'] as $key) if (isset($_SERVER[$key])) $previous[$key] = $_SERVER[$key];
-        $queryKeys = ['nhk_public_entity_type', 'nhk_public_entity_a', 'nhk_public_entity_b', 'nhk_public_entity_c']; $previousQuery = []; foreach ($queryKeys as $key) $previousQuery[$key] = get_query_var($key, null);
+        $queryKeys = ['nhk_comparison_legacy', 'nhk_comparison_route', 'nhk_dictionary_hub', 'nhk_dictionary_slug', 'nhk_editorial_route', 'nhk_entity_key', 'nhk_entity_page', 'nhk_entity_profile', 'nhk_entity_q', 'nhk_entity_type', 'nhk_knowledge_key', 'nhk_knowledge_page', 'nhk_knowledge_slug', 'nhk_legacy_archive', 'nhk_media_asset_filename', 'nhk_media_asset_key', 'nhk_media_audio_asset_key', 'nhk_media_key', 'nhk_media_page', 'nhk_media_route', 'nhk_media_slug', 'nhk_public_entity_a', 'nhk_public_entity_b', 'nhk_public_entity_c', 'nhk_public_entity_type', 'nhk_video_key', 'nhk_video_page', 'nhk_video_sitemap', 'nhk_video_slug', 'paged'];
+        $previousQuery = []; foreach ($queryKeys as $key) $previousQuery[$key] = get_query_var($key, null);
+        $contextKeys = ['nhk_core_entity_context', 'nhk_core_video_context', 'nhk_core_media_context', 'nhk_core_knowledge_context', 'nhk_core_dictionary_context', 'nhk_core_comparison_context'];
+        $previousContexts = []; foreach ($contextKeys as $key) if (array_key_exists($key, $GLOBALS)) $previousContexts[$key] = $GLOBALS[$key];
+        global $wp_query, $wp_the_query;
+        $previousWpQuery = $wp_query ?? null; $previousWpTheQuery = $wp_the_query ?? null;
         try {
-            $_SERVER['REQUEST_URI'] = $path; $_SERVER['PHP_SELF'] = '/index.php'; $_SERVER['SCRIPT_NAME'] = '/index.php'; $_SERVER['SERVER_NAME'] = 'localhost'; $_SERVER['HTTP_HOST'] = 'localhost'; unset($GLOBALS['nhk_core_entity_context']);
+            $_SERVER['REQUEST_URI'] = $path; $_SERVER['PHP_SELF'] = '/index.php'; $_SERVER['SCRIPT_NAME'] = '/index.php'; $_SERVER['SERVER_NAME'] = 'localhost'; $_SERVER['HTTP_HOST'] = 'localhost';
+            foreach ($contextKeys as $key) unset($GLOBALS[$key]);
+            $wp_query = new \WP_Query(); $wp_the_query = $wp_query;
+            foreach ($queryKeys as $key) set_query_var($key, '');
             $segments = array_values(array_filter(explode('/', trim($path, '/')), static fn (string $segment): bool => $segment !== ''));
             set_query_var('nhk_public_entity_type', 'variant'); set_query_var('nhk_public_entity_a', $segments[0] ?? ''); set_query_var('nhk_public_entity_b', $segments[1] ?? ''); set_query_var('nhk_public_entity_c', $segments[2] ?? '');
             $themeRoot = dirname(__DIR__, 4) . '/themes/nhk-v3'; $themeTemplate = $themeRoot . '/entity.php'; self::assertFileExists($themeTemplate); if (!function_exists('nhk_v3_public_brand_text')) require_once $themeRoot . '/functions.php';
@@ -427,6 +435,9 @@ final class SemanticClaimProjectionAcceptanceIntegrationTest extends TestCase
         } finally {
             foreach (['REQUEST_URI', 'PHP_SELF', 'SCRIPT_NAME', 'SERVER_NAME', 'HTTP_HOST'] as $key) { if (array_key_exists($key, $previous)) $_SERVER[$key] = $previous[$key]; else unset($_SERVER[$key]); }
             foreach ($previousQuery as $key => $value) set_query_var($key, $value);
+            foreach ($contextKeys as $key) unset($GLOBALS[$key]);
+            foreach ($previousContexts as $key => $value) $GLOBALS[$key] = $value;
+            $wp_query = $previousWpQuery; $wp_the_query = $previousWpTheQuery;
         }
     }
 }

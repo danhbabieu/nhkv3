@@ -28,8 +28,9 @@ final class VideoIntakeService
     }
 
     /** @param list<array<string,mixed>> $intendedRelations @param array<string,mixed>|null $resolvedSubject */
-    public function preview(string $url, string $userHint = '', ?string $intendedCategory = null, array $intendedRelations = [], string $editorialInstruction = '', ?array $resolvedSubject = null, string $editorialTitle = '', string $complianceNote = '', bool $allowDeferredEvidence = false, string $attemptId = '', int $attemptNo = 0): VideoIntakePreview
+    public function preview(string $url, string $userHint = '', ?string $intendedCategory = null, array $intendedRelations = [], string $editorialInstruction = '', ?array $resolvedSubject = null, string $editorialTitle = '', string $complianceNote = '', bool $allowDeferredEvidence = false, string $attemptId = '', int $attemptNo = 0, string $contentPurpose = 'specimen_intro'): VideoIntakePreview
     {
+        if (!VideoEditorialQualityPolicy::supportsPurpose($contentPurpose)) throw new VideoException('VIDEO_CONTENT_PURPOSE_INVALID');
         if ($intendedCategory !== null && !array_key_exists($intendedCategory, VideoHubClassifier::hubs())) {
             throw new VideoException('VIDEO_INTENDED_CATEGORY_INVALID');
         }
@@ -113,6 +114,7 @@ final class VideoIntakeService
                 'raw_input' => $userHint !== '' ? $userHint : (string) ($snapshot['source_title'] ?? ''),
                 'user_hint' => $userHint,
                 'editorial_instruction' => $editorialInstruction,
+                'content_purpose' => $contentPurpose,
                 'editorial_title' => $editorialTitle,
                 'subject_resolution' => ['primary' => $effectiveSubject],
                 'public_identity' => $publicIdentity,
@@ -125,14 +127,23 @@ final class VideoIntakeService
                 $quality = is_object($shared['quality_report'] ?? null) && method_exists($shared['quality_report'], 'toArray')
                     ? $shared['quality_report']->toArray()
                     : [];
+                $seoBlockers = is_object($shared['seo_plan'] ?? null) ? array_values(array_map('strval', (array) $shared['seo_plan']->blockers)) : [];
+                $qualityBlockers = array_values(array_map('strval', (array) ($quality['blockers'] ?? [])));
+                $contentDiagnostic = is_object($shared['seo_plan'] ?? null) && is_array($shared['seo_plan']->diagnostics ?? null)
+                    ? (($shared['seo_plan']->diagnostics['content_sufficient'] ?? null) === true ? 'content=1' : 'content=0')
+                    : '';
+                $packDiagnostic = is_array($shared['shared_result']['pack']->inputContext ?? null)
+                    ? 'raw=' . strlen(trim((string) (($shared['shared_result']['pack']->inputContext['raw_input'] ?? '')))) . ',purpose=' . (string) (($shared['shared_result']['pack']->inputContext['content_purpose'] ?? ''))
+                    : '';
                 throw new VideoException(
-                    VideoEditorialOutcome::failureCode($shared),
+                    VideoEditorialOutcome::failureCode($shared) . (($qualityBlockers !== [] || $seoBlockers !== [] || $contentDiagnostic !== '' || $packDiagnostic !== '') ? ':' . implode(',', array_values(array_unique(array_filter(array_merge($qualityBlockers, $seoBlockers, [$contentDiagnostic, $packDiagnostic]))))) : ''),
                     0,
                     null,
                     VideoEditorialFailureDiagnostics::project([
                         'content' => is_array($shared['shared_enrichment'] ?? null) ? $shared['shared_enrichment'] : [],
                         'quality_report' => $quality,
                         'quality_decision' => $shared['quality_decision'] ?? '',
+                        'seo_blockers' => is_object($shared['seo_plan'] ?? null) ? $shared['seo_plan']->blockers : [],
                         'repair_rounds' => $shared['repair_rounds'] ?? 0,
                         'quality_re_evaluations' => $shared['quality_re_evaluations'] ?? [],
                         'constraint_findings' => $shared['constraint_findings'] ?? [],
@@ -167,7 +178,8 @@ final class VideoIntakeService
             'intake_version' => 1,
             'source' => array_merge($snapshot, ['identity_valid' => true, 'provenance' => ['kind' => 'YOUTUBE_SOURCE', 'locator' => $snapshot['canonical_source_url']]]),
             'transcript_policy' => $resolution->transcript->kind,
-            'editorial' => $editorial,
+            'editorial' => array_replace($editorial, ['content_purpose' => $contentPurpose]),
+            'content_purpose' => $contentPurpose,
             'category' => $category,
             'semantic_attachments' => $candidatePayloads,
             'subject_resolution_packet' => $effectiveSubject,

@@ -68,6 +68,23 @@ final class AuthorityIntentPlannerTest extends TestCase
         self::assertSame('Đồng hồ công cộng', $plan['create_candidates'][0]['proposed_canonical_name']);
     }
 
+    public function test_classification_family_in_payload_delta_is_used_for_create(): void
+    {
+        $plan = (new AuthorityIntentPlanner(new PlannerAuthorityRepository(), $this->types))->plan(
+            ['authority_intent' => ['mode' => 'PLAN', 'requests' => [[
+                'entity_type' => 'classification',
+                'name' => 'NHK TEST Clock Type',
+                'allow_create' => true,
+                'payload_delta' => ['family' => 'clock_type'],
+            ]]], 'text' => 'Tạo classification TEST.'],
+            ['capture_id' => UuidCodec::newV7(), 'capture_revision' => 1],
+        );
+
+        self::assertSame([], $plan['blockers']);
+        self::assertCount(1, $plan['create_candidates']);
+        self::assertSame('clock_type', $plan['create_candidates'][0]['family']);
+    }
+
     public function test_add_clock_type_uses_canonical_family_and_complete_review_candidate_shape(): void
     {
         $plan = (new AuthorityIntentPlanner(new PlannerAuthorityRepository(), $this->types))->plan(

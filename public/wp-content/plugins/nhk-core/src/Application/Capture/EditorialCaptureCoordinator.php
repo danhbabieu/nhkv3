@@ -683,7 +683,13 @@ final class EditorialCaptureCoordinator
                 if ($persistedPacket?->status === 'resolved') $preparationContext['persisted_subject_resolution_packet'] = $persistedPacket->toArray();
                 if (is_array($input['subject_reconciliation'] ?? null)) $preparationContext['subject_reconciliation'] = $input['subject_reconciliation'];
                 elseif (is_array($record->diagnostics['subject_reconciliation'] ?? null)) $preparationContext['subject_reconciliation'] = $record->diagnostics['subject_reconciliation'];
-                $preparationResult = $storedResult?->status === 'PREPARED'
+                // A PREPARED checkpoint with an unresolved subject is safe
+                // as an audit record, but it is not a reusable identity
+                // decision.  Re-run the shared preparation resolver so an
+                // owner-confirmed continuation can establish the canonical
+                // subject; resolved checkpoints remain idempotently reusable.
+                $storedSubjectResolved = $storedResult?->subjectResolutionPacket?->status === 'resolved';
+                $preparationResult = $storedResult?->status === 'PREPARED' && $storedSubjectResolved
                     ? $storedResult
                     : $this->contentPreparation->prepare($input, $interpretation, $assets, $preparationContext);
                 $preparationArray = $preparationResult->toArray();
@@ -703,8 +709,20 @@ final class EditorialCaptureCoordinator
             // Resolve before any draft/media writer. A UUID remains the
             // selected identity, but contradictory explicit text must stop
             // the workflow fail-closed.
-            $preflightResolution = $preparationResult?->subjectResolutionPacket?->toResolution()
-                ?? $persistedPacket?->toResolution()
+            // An unresolved packet is a durable diagnostic, not an identity
+            // lock.  Continuations may carry a governed canonical subject
+            // hint; only a packet that is already resolved is eligible for
+            // reuse.  Otherwise re-run the shared resolver so a valid
+            // continuation can supersede the old unresolved attempt without
+            // fabricating a binding or bypassing Governance.
+            $preparedResolution = $preparationResult?->subjectResolutionPacket?->status === 'resolved'
+                ? $preparationResult->subjectResolutionPacket->toResolution()
+                : null;
+            $persistedResolution = $persistedPacket?->status === 'resolved'
+                ? $persistedPacket->toResolution()
+                : null;
+            $preflightResolution = $preparedResolution
+                ?? $persistedResolution
                 ?? $this->subjects->resolveSources($this->subjectResolutionSources($input, $interpretation, $videoInput));
             if (($preflightResolution['status'] ?? '') === 'conflict') {
                 $diagnostics['subjects'] = $preflightResolution;
@@ -1265,6 +1283,23 @@ final class EditorialCaptureCoordinator
                 $media = [];
                 if (strtoupper(trim((string) ($intent['intent'] ?? ''))) === 'MEDIA_ENRICHMENT') {
                     if (!is_callable($this->mediaReconcile)) throw new \RuntimeException('MEDIA_ENRICHMENT_RECONCILIATION_UNAVAILABLE');
+                    $continuationBindings = is_array($input['media_bindings'] ?? null) ? $input['media_bindings'] : [];
+                    $continuationOperations = is_array($input['media_operations'] ?? null) ? $input['media_operations'] : [];
+                    $persistedMedia = is_array($diagnostics['media_enrichment'] ?? null)
+                        ? $diagnostics['media_enrichment']
+                        : (is_array($diagnostics['media_usage'] ?? null) ? $diagnostics['media_usage'] : []);
+                    // Semantic/dictionary continuations do not own a new
+                    // MediaUsage operation. When the Capture already has a
+                    // verified media receipt, reuse that canonical packet
+                    // instead of replaying an empty binding request (which
+                    // would fail closed as MEDIA_BINDING_MEDIA_REFERENCE_INVALID).
+                    if ($continuationBindings === [] && $continuationOperations === []
+                        && strtoupper(trim((string) ($persistedMedia['status'] ?? ''))) === 'RECONCILED'
+                        && ($persistedMedia['media_complete'] ?? false) === true) {
+                        $media = $persistedMedia;
+                        $diagnostics['media_enrichment'] = $this->withoutBody($media);
+                        return $this->finishNonArticleIntent($record, $assets, $diagnostics, $receipts, $intent, $retrieved, $writes, $videoPublication, $resolution, $media);
+                    }
                     $this->beginPhase('MEDIA_RECONCILED');
                     $record = $this->startReceipt($record, $assets, $diagnostics, $receipts, 'MEDIA_RECONCILED');
                     $assets = $record->assets;

@@ -19,6 +19,10 @@ final class SingleEntryPointPolicy
     private const INTERNAL_ONLY_TOOLS = [
         'nhk.article.ingest',
         'nhk.capture.recover',
+        'nhk.capture.supplemental.read',
+        'nhk.capture.supplemental.plan',
+        'nhk.capture.supplemental.approve',
+        'nhk.capture.supplemental.apply',
         'nhk.category.create',
         'nhk.category.update',
         'nhk.category.assign',

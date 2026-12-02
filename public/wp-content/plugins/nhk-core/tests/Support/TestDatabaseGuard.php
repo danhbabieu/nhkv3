@@ -16,7 +16,10 @@ final class TestDatabaseGuard {
     }
 
     public static function assertDestructiveAllowed(string $database): void {
-        if ($database !== TestRuntimeIdentityPolicy::DATABASE) throw new \RuntimeException('Destructive test operation rejected outside the authorized NHK V3 test runtime.');
+        if ($database !== TestRuntimeIdentityPolicy::REGRESSION_DATABASE
+            || strtolower((string) (getenv('NHK_TEST_RUNTIME_ROLE') ?: 'acceptance')) !== 'regression') {
+            throw new \RuntimeException('Destructive test operation rejected outside the isolated NHK V3 regression runtime.');
+        }
         self::assertAuthorizedRuntime();
     }
 
@@ -31,6 +34,7 @@ final class TestDatabaseGuard {
             'site_url' => $site,
             'project' => class_exists('NHK\\Core\\Plugin') ? TestRuntimeIdentityPolicy::PROJECT : '',
             'runtime_identity' => class_exists('NHK\\Core\\Plugin') ? TestRuntimeIdentityPolicy::PROJECT : '',
+            'role' => getenv('NHK_TEST_RUNTIME_ROLE') ?: 'acceptance',
         ]);
         if ($decision['allowed'] !== true) TestCase::fail('Unauthorized NHK V3 test runtime: ' . (string) ($decision['reason'] ?? 'IDENTITY_REJECTED'));
     }
