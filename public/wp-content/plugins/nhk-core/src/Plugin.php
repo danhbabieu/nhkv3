@@ -95,7 +95,9 @@ use NHK\Core\Infrastructure\Capture\{WpdbCaptureAddendumRepository, WpdbCaptureR
 use NHK\Core\Infrastructure\Snapshot\SnapshotRuntimeComposition;
 
 final class Plugin {
-    private const REWRITE_VERSION = '12';
+    // Bump whenever the public entity/editorial route registry changes so an
+    // existing deployment flushes its persisted rewrite map exactly once.
+    private const REWRITE_VERSION = '13';
     public static function boot(string $pluginFile): void {
         global $wpdb;
         $captureRepository = isset($wpdb) && is_object($wpdb) ? new WpdbCaptureRepository($wpdb) : null;
