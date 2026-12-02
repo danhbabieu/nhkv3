@@ -28150,3 +28150,22 @@ No commit, push or deployment is authorized by these test results alone.
   was stopped after the smoke check. Design acceptance and release remain
   blocked until route identity is served correctly and owner approves the new
   Dictionary fingerprint.
+
+# Checkpoint — 2026-12-02 — Dictionary approval retry and TEST route recovery
+
+- Acceptance MySQL stopped unexpectedly with the previously observed MySQL
+  9.7.1 SIGSEGV. The existing data directory was preserved; the instance was
+  restarted successfully with the stable `--no-defaults --skip-networking`
+  invocation and canonical approval then recorded at Capture revision 213.
+- Controlled Apply of fingerprint
+  `ebe7d1836d6174114a91249dd89cc0ad2508526423597481a28e9b9c46997907`
+  failed closed with `DICTIONARY_PREFERRED_LABEL_REQUIRED`. No lexical data
+  was written. A corrected plan was created at revision 214 with the
+  source-backed preferred label `Video trải nghiệm`; its new fingerprint is
+  `9693fd0cb9bad24d0e6fd36f48fe70774d3fea4b37e1fd7164e78bee626ee626` and it
+  requires owner approval before apply.
+- TEST permalink structure was empty, causing WordPress detail routes to
+  fallback to the homepage. Restoring the canonical `/%postname%/` structure
+  and flushing rewrites made both Specimen and Product routes return HTTP 200
+  with their own canonical URLs and H1s in a local-only runtime. The runtime
+  was stopped after verification; no frontend receipt was fabricated.
