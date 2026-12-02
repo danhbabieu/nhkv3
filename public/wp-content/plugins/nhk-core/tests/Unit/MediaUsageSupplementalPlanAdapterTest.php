@@ -32,6 +32,14 @@ final class MediaUsageSupplementalPlanAdapterTest extends TestCase
         ]];
 
         $plan = $adapter->plan($capture, $operation);
+        $technical = $operation;
+        $technical['input']['role'] = 'technical_detail';
+        $technical['input']['placement_key'] = 'detail';
+        $technical['input']['idempotency_key'] = 'capture-media-usage-detail';
+        $registry = new \NHK\Core\Application\Capture\SupplementalPlanAdapterRegistry([$adapter]);
+        $combined = $registry->plan($capture, [$operation, $technical]);
+        self::assertEqualsCanonicalizing(array_column($combined['candidates'], 'candidate_id'),
+            $combined['obligations']['media_usage.canonical_readback']['candidate_ids']);
         $candidate = $plan['candidates'][0];
         self::assertSame(3, $candidate['endpoint_bindings'][0]['revision']);
         self::assertSame(4, $candidate['endpoint_bindings'][1]['revision']);

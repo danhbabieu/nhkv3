@@ -61,7 +61,7 @@ final class AuthoritySupplementalPlanAdapter implements SupplementalPlanAdapter
                 'authority_graph.canonical_owner_readback' => [
                     'state' => 'REQUIRED', 'capture_id' => $capture->captureId,
                     'owner_plan_fingerprint' => (string) ($ownerPlan['plan_fingerprint'] ?? ''),
-                    'candidate_ids' => $ownerCandidateIds,
+                    'candidate_ids' => [$candidateId],
                 ],
             ],
         ];

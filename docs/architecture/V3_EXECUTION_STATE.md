@@ -1,5 +1,9 @@
 # NHK V3 Execution State
 
+## 2026-12-03 — Supplemental plan read-back bindings
+
+Two MediaUsage operations on one subject reproduced SUPPLEMENTAL_OBLIGATION_CONFLICT before apply. The registry now combines their receipt IDs when the adapter and obligation bindings match. Authority/Graph references its aggregate receipt in the universal manifest and retains individual owner candidates in its frozen read-back contract. The verifier still requires every listed receipt. Unit ran 3,860 tests with 25,692 assertions (29 warnings, 68 deprecations, 69 PHPUnit deprecations). Contract passed 6 tests with 48 assertions. Authenticated demo read-back still showed revision 34, four complete Authority owners, six Media, no Video and no universal plan. These test results do not establish live Outcome or design acceptance.
+
 ## Checkpoint — 2026-12-02 — Live route verification after generic rewrite flush
 
 The deployed route registry was corrected generically by advancing the

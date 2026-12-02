@@ -43,6 +43,7 @@ final class SupplementalPlanAdapterRegistry
         $candidates = [];
         $obligations = [];
         $candidateIds = [];
+        $obligationAdapters = [];
         foreach ($operations as $operation) {
             if (!is_array($operation)) throw new \InvalidArgumentException('SUPPLEMENTAL_OPERATION_INVALID');
             $adapterKey = trim((string) ($operation['owner_adapter'] ?? ''));
@@ -61,7 +62,30 @@ final class SupplementalPlanAdapterRegistry
                 $candidates[] = $candidate;
             }
             foreach ($result['obligations'] as $obligationKey => $obligation) {
-                if (isset($obligations[$obligationKey]) && $obligations[$obligationKey] !== $obligation) throw new \InvalidArgumentException('SUPPLEMENTAL_OBLIGATION_CONFLICT');
+                $ids = $obligation['candidate_ids'] ?? null;
+                if ($ids !== null && (!is_array($ids) || !array_is_list($ids) || !$ids
+                    || array_filter($ids, 'is_string') !== $ids
+                    || array_diff($ids, array_column($result['candidates'], 'candidate_id')))) {
+                    throw new \InvalidArgumentException('SUPPLEMENTAL_OBLIGATION_CANDIDATE_BINDING_INVALID');
+                }
+                if (isset($obligations[$obligationKey])) {
+                    if ($obligationAdapters[$obligationKey] !== $adapterKey) {
+                        throw new \InvalidArgumentException('SUPPLEMENTAL_OBLIGATION_CONFLICT');
+                    }
+                    $previous = $obligations[$obligationKey];
+                    if ($previous !== $obligation) {
+                        $previousIds = $previous['candidate_ids'] ?? null;
+                        $incomingIds = $obligation['candidate_ids'] ?? null;
+                        unset($previous['candidate_ids'], $obligation['candidate_ids']);
+                        if ($previous !== $obligation || !is_array($previousIds) || !is_array($incomingIds)) {
+                            throw new \InvalidArgumentException('SUPPLEMENTAL_OBLIGATION_CONFLICT');
+                        }
+                        $ids = array_values(array_unique(array_merge($previousIds, $incomingIds)));
+                        sort($ids, SORT_STRING);
+                        $obligation['candidate_ids'] = $ids;
+                    }
+                }
+                $obligationAdapters[$obligationKey] = $adapterKey;
                 $obligations[$obligationKey] = $obligation;
             }
         }

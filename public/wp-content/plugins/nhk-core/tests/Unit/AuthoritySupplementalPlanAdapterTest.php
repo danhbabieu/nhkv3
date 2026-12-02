@@ -50,6 +50,8 @@ final class AuthoritySupplementalPlanAdapterTest extends TestCase
         $planned = $adapter->plan($capture, $operation);
         self::assertCount(1, $planned['candidates']);
         $candidate = $planned['candidates'][0];
+        self::assertSame([$candidate['candidate_id']], $planned['obligations']['authority_graph.canonical_owner_readback']['candidate_ids']);
+        self::assertSame(['graph-1'], $candidate['readback']['candidate_ids']);
         self::assertSame('authority:graph', $candidate['operation_family']);
         self::assertSame(hash('sha256', CommandCanonicalizer::canonicalize($candidate['owner_payload']['owner_plan'])), $candidate['payload_fingerprint']);
 
