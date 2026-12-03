@@ -1,5 +1,9 @@
 # NHK V3 Execution State
 
+## 2026-12-03 — Acceptance Controlled Apply and demo handoff
+
+The owner confirmed the revision 222 Acceptance manifest recorded below. The server persisted approval at revision 223, completed Controlled Apply at 227 and independently returned VERIFIED for Source, Knowledge and Evidence at 227. This closes the three-candidate supplemental plan only. Product gallery, player, whole-Capture Outcome and design acceptance remain open. The release target is demo.1945.vn. The real demo Capture requires its own fresh plan and owner approval.
+
 ## 2026-12-03 — Evidence dependencies and shared catalogue detail
 
 Acceptance Capture `01a22fe9-583e-74e3-a6c2-fe36f2c2932b` advanced from 221 to 222 through supplemental PLAN. Fingerprint `0fb08e46a2e95c1d1597d50e10d9c42a1de480c873a03375e0cbc2725b46e404` covers the fixture serial claim, intake source and supporting excerpt. The runtime put Evidence after both producer candidates. This is an Acceptance-only owner approval gate. Apply and subsequent read-back remain open.
