@@ -211,3 +211,12 @@ inventory. P10 performs read-only V2 inventory and dry-run first, then only a
 backup-gated resumable migration. P11 reconciles counts, semantics, routes,
 logic, UI, SEO and URLs and produces Cutover Readiness; production cutover
 remains human-gated.
+
+## 2026-12-03 local consolidation
+
+The missing typed Dictionary Capture routing is consolidated onto main with
+canonical REUSE, explicit-intent conflict protection and persisted lexical-only
+replay. Current Supplemental PLAN, Media continuation, Video frozen snapshots
+and shared Product dossier remain the selected implementations. Focused
+regression covers the original Article-routing failure and the existing-entry
+reuse path. Deployment and live outcome acceptance retain their own gates.

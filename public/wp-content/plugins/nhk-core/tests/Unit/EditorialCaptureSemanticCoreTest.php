@@ -1096,16 +1096,95 @@ final class EditorialCaptureSemanticCoreTest extends TestCase
         self::assertArrayNotHasKey('dictionary_owner_apply', $result->diagnostics);
     }
 
-    private function registerNaturalDictionaryPlan(int &$ownerCalls): void
+    public function test_standalone_dictionary_create_does_not_require_subject_or_create_article_knowledge_or_graph(): void
     {
-        $resolution = DictionaryPreCreateResolution::fromDecision(DictionaryPreCreateResolution::CREATE_NEW, 'kính rào', [], [], [], ['reason' => 'TEST_SERVER_PLAN']);
+        $ownerCalls = 0;
+        $definition = 'Từ tượng thanh dùng trong giới chơi đồng hồ cơ để mô phỏng tiếng chuông có hai âm luân phiên hoặc hai tiếng nối tiếp; không tự xác định bản nhạc hay cấu hình bộ gõ.';
+        $this->registerNaturalDictionaryPlan($ownerCalls, 'Bính boong', $definition);
+        $draftCalls = 0;
+        $knowledgeCalls = 0;
+        $coordinator = new EditorialCaptureCoordinator(
+            new InMemoryCaptureRepository(),
+            static fn (array $input): array => ['items' => []],
+            static function (array $input) use (&$draftCalls): array { ++$draftCalls; return ['post_id' => 99, 'state_token' => 'token-99', 'post' => ['post_id' => 99]]; },
+            new TextInputInterpreter(),
+            new SubjectResolutionService(static fn (string $hint): array => []),
+            new ClaimRetrievalEngine(static fn (array $subject): array => ['status' => 'available', 'items' => []], static fn (array $subject, array $neighborhood): array => []),
+            static function (array $context) use (&$knowledgeCalls): array { ++$knowledgeCalls; return ['status' => 'APPLIED', 'writes' => []]; },
+            new ArticleComposer(),
+            static fn (array $context): array => ['status' => 'RECONCILED'],
+            static fn (array $context): array => ['eligible' => false, 'blockers' => ['OWNER_PUBLICATION_REQUIRED']],
+            static fn (array $context): array => ['status' => 'verified'],
+        );
+
+        $input = [
+            'idempotency_key' => 'capture-binh-boong-create',
+            'text' => 'Bính boong là tiếng chuông có hai âm luân phiên.',
+            'dictionary_owner_plan' => [
+                'operation' => 'CREATE',
+                'term' => 'Bính boong',
+                'definition' => $definition,
+            ],
+        ];
+        $result = $coordinator->execute($input);
+        $replay = $coordinator->execute($input);
+
+        self::assertSame('APPLIED', $result->diagnostics['dictionary_owner_apply']['status'] ?? null, json_encode($result->toArray(), JSON_UNESCAPED_UNICODE));
+        self::assertSame('entry-readback', $result->diagnostics['dictionary_owner_apply']['canonical_readback']['entry_id'] ?? null);
+        self::assertSame(1, $ownerCalls);
+        self::assertSame('entry-readback', $replay->diagnostics['dictionary_owner_apply']['canonical_readback']['entry_id'] ?? null);
+        self::assertSame($result->diagnostics['dictionary_owner_apply']['canonical_readback'], $replay->diagnostics['dictionary_owner_apply']['canonical_readback']);
+        self::assertSame(0, $draftCalls);
+        self::assertSame(0, $knowledgeCalls);
+        self::assertSame('COMPLETE', $result->status, json_encode($result->toArray(), JSON_UNESCAPED_UNICODE));
+        self::assertNotContains('PRIMARY_SUBJECT_AMBIGUOUS', (array) ($result->diagnostics['failure_code'] ?? ''));
+        self::assertSame('DRAFT', $result->diagnostics['dictionary_owner_apply']['canonical_readback']['status'] ?? 'DRAFT');
+    }
+
+    public function test_typed_dictionary_create_reuses_canonical_existing_entry_without_article_or_mutation(): void
+    {
+        $ownerCalls = 0;
+        $candidate = ['entry_id' => 'existing-entry', 'entry_revision' => 3, 'sense_id' => 'existing-sense', 'sense_revision' => 2];
+        $resolution = DictionaryPreCreateResolution::fromDecision(DictionaryPreCreateResolution::REUSE_EXISTING, 'kính rào', [], [$candidate], [], ['reason' => 'EXACT_REUSE_FIRST']);
         DictionaryObservationRegistry::register(
             static fn (string $kind, string $id, string $text, array $context = [], array $hints = []): array => ['status' => 'AVAILABLE', 'blocking' => false],
             static fn (string $kind, string $text, array $context = [], array $hints = []): array => ['status' => 'AVAILABLE'],
-            static function (string $kind, string $id, string $text, array $context = [], array $observation = []) use ($resolution): array {
-                return ['status' => 'READY', 'operation' => 'CREATE', 'term' => 'kính rào', 'preferred_form' => 'kính rào', 'definition' => 'một chi tiết', 'context' => [], 'expected_revision' => 0, 'pre_create_resolution' => $resolution->toArray()];
+            static fn (string $kind, string $id, string $text, array $context = [], array $observation = []): array => [
+                'status' => 'READY', 'operation' => 'REUSE', 'term' => 'kính rào', 'context' => [], 'pre_create_resolution' => $resolution->toArray(),
+            ],
+            static function (array $plan, string $key) use (&$ownerCalls, $candidate): array {
+                if (($plan['operation'] ?? '') !== 'REUSE') { ++$ownerCalls; throw new \LogicException('Reuse must not call a Dictionary mutation.'); }
+                return ['status' => 'REUSED', 'dictionary_mutation' => false, 'canonical_readback' => $candidate];
             },
-            static function (array $plan, string $key) use (&$ownerCalls): array { ++$ownerCalls; return ['status' => 'APPLIED', 'dictionary_mutation' => true, 'canonical_readback' => ['entry_id' => 'entry-readback', 'revision' => 2]]; },
+        );
+        $coordinator = $this->captureCoordinator(new SubjectResolutionService(static fn (string $hint): array => []));
+        $input = [
+            'idempotency_key' => 'typed-dictionary-existing-entry',
+            'text' => 'Kính rào là một chi tiết.',
+            'dictionary_owner_plan' => ['operation' => 'CREATE', 'term' => 'kính rào', 'definition' => 'một chi tiết'],
+        ];
+        $result = $coordinator->execute($input);
+        $replay = $coordinator->execute($input);
+
+        self::assertSame('REUSED', $result->diagnostics['dictionary_owner_apply']['status'] ?? null, json_encode($result->toArray(), JSON_UNESCAPED_UNICODE));
+        self::assertSame($candidate, $result->diagnostics['dictionary_owner_apply']['canonical_readback']);
+        self::assertSame($result->diagnostics['dictionary_owner_apply'], $replay->diagnostics['dictionary_owner_apply']);
+        self::assertSame(0, $ownerCalls);
+        self::assertNull($result->articleId);
+        self::assertSame('SKIPPED', $result->diagnostics['semantic_write_back']['status']);
+        self::assertSame('COMPLETE', $result->status);
+    }
+
+    private function registerNaturalDictionaryPlan(int &$ownerCalls, string $term = 'kính rào', string $definition = 'một chi tiết'): void
+    {
+        $resolution = DictionaryPreCreateResolution::fromDecision(DictionaryPreCreateResolution::CREATE_NEW, $term, [], [], [], ['reason' => 'TEST_SERVER_PLAN']);
+        DictionaryObservationRegistry::register(
+            static fn (string $kind, string $id, string $text, array $context = [], array $hints = []): array => ['status' => 'AVAILABLE', 'blocking' => false],
+            static fn (string $kind, string $text, array $context = [], array $hints = []): array => ['status' => 'AVAILABLE'],
+            static function (string $kind, string $id, string $text, array $context = [], array $observation = []) use ($resolution, $term, $definition): array {
+                return ['status' => 'READY', 'operation' => 'CREATE', 'term' => $term, 'preferred_form' => $term, 'definition' => $definition, 'context' => [], 'expected_revision' => 0, 'pre_create_resolution' => $resolution->toArray()];
+            },
+            static function (array $plan, string $key) use (&$ownerCalls): array { ++$ownerCalls; return ['status' => 'APPLIED', 'dictionary_mutation' => true, 'canonical_readback' => ['entry_id' => 'entry-readback', 'sense_ids' => ['sense-readback'], 'revision' => 2]]; },
         );
     }
 

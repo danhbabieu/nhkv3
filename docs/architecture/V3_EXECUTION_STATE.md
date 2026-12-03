@@ -28240,3 +28240,36 @@ No commit, push or deployment is authorized by these test results alone.
   fails during WordPress bootstrap in the subprocess; the isolated Unit suite
   remains the only completed final regression evidence. Merge to main and
   deployment remain NO-GO until these gates are green.
+
+# Checkpoint — 2026-12-03 — Selective local implementation consolidation
+
+Audited the original dirty workspace against main `6d2b2bc6`. Forty-six
+changed/untracked implementation and support files were already byte-identical
+to main. Retained current main Supplemental PLAN, Outcome supersession,
+Media receipt continuation, isolated TEST guards, Product dossier facts and
+responsive/SEO behavior. The older VideoSource refresh prototype is superseded
+by the main adapter's frozen preview and exact Capture/plan/candidate replay
+binding. Its removal of `preview()` is incompatible with the current adapter.
+Facebook data/commits, temporary outputs, local configuration and unrelated
+cutover-report edits are excluded from this checkpoint. The original workspace
+and all excluded work remain preserved.
+
+Merged the missing typed Dictionary route into the canonical ContentIntentRouter.
+CREATE, ADD_FORM, ADD_SENSE and ENRICH remain subject to canonical owner
+replanning. Server-planned REUSE is accepted and preserves lexical-only intent.
+Persisted retries retain that intent without creating an Article or Knowledge
+delta. Invalid operations and conflicting explicit Article intent fail closed.
+The existing Dictionary owner and Governance continue to own writes.
+
+Regression evidence: restoring the previous main router reproduces three
+failures (Article intent, lost replay marker and unexpected draft creation).
+Independent review found a fourth case, typed CREATE replanned to REUSE.
+That case was reproduced before the REUSE fix. Final focused checks pass
+94 tests / 380 assertions, with existing PHPUnit deprecations. This is code
+consolidation evidence, not a production deployment or live Capture acceptance.
+
+Final Unit + Contract regression passes 3,879 tests / 25,796 assertions
+(exit 0). The runner reports 29 warnings, 68 deprecations and 69 PHPUnit
+deprecations, matching the preceding consolidation run. PHP lint on all four
+selected PHP files, selected-diff secret review and `git diff --check` pass.
+No schema change or Integration database operation is part of this checkpoint.

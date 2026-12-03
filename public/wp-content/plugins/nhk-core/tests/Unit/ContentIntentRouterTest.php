@@ -168,6 +168,82 @@ final class ContentIntentRouterTest extends TestCase
         self::assertFalse($route['article_required']);
     }
 
+    public function test_dictionary_create_plan_routes_as_standalone_lexical_capture(): void
+    {
+        $text = 'Bính boong là tiếng chuông có hai âm luân phiên.';
+        $route = (new ContentIntentRouter())->route(
+            [
+                '_dictionary_owner_plan_typed' => true,
+                'dictionary_owner_plan' => [
+                    'operation' => 'CREATE',
+                    'term' => 'Bính boong',
+                    'definition' => 'Từ tượng thanh dùng trong giới chơi đồng hồ cơ để mô phỏng tiếng chuông có hai âm luân phiên hoặc hai tiếng nối tiếp; không tự xác định bản nhạc hay cấu hình bộ gõ.',
+                ],
+                'text' => $text,
+            ],
+            (new TextInputInterpreter())->interpret($text),
+            [],
+        );
+
+        self::assertSame('KNOWLEDGE_DELTA', $route['intent']);
+        self::assertSame('DICTIONARY_OWNER', $route['source']);
+        self::assertTrue($route['dictionary_only']);
+        self::assertFalse($route['article_required']);
+        self::assertSame('NONE', $route['semantic_delta']['status']);
+    }
+
+    public function test_all_registered_dictionary_operations_use_the_lexical_owner(): void
+    {
+        foreach (['CREATE', 'ADD_FORM', 'ADD_SENSE', 'ENRICH', 'REUSE'] as $operation) {
+            $route = (new ContentIntentRouter())->route([
+                '_dictionary_owner_plan_typed' => true,
+                'intent' => 'KNOWLEDGE_DELTA',
+                'dictionary_owner_plan' => ['operation' => $operation],
+            ], [], []);
+            self::assertSame($operation, $route['dictionary_operation']);
+            self::assertTrue($route['dictionary_only']);
+            self::assertFalse($route['article_required']);
+        }
+    }
+
+    public function test_unknown_typed_dictionary_operation_fails_closed(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('DICTIONARY_OWNER_OPERATION_INVALID');
+        (new ContentIntentRouter())->route([
+            '_dictionary_owner_plan_typed' => true,
+            'dictionary_owner_plan' => ['operation' => 'DELETE'],
+        ], [], []);
+    }
+
+    public function test_typed_dictionary_plan_cannot_override_an_explicit_article_intent(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('DICTIONARY_OWNER_INTENT_CONFLICT');
+        (new ContentIntentRouter())->route([
+            '_dictionary_owner_plan_typed' => true,
+            'intent' => 'TEXT_ARTICLE',
+            'dictionary_owner_plan' => ['operation' => 'CREATE'],
+        ], [], []);
+    }
+
+    public function test_persisted_dictionary_intent_keeps_lexical_only_route_on_retry(): void
+    {
+        $route = (new ContentIntentRouter())->reusePersisted(
+            [
+                'intent' => 'KNOWLEDGE_DELTA',
+                'dictionary_only' => true,
+                'dictionary_operation' => 'CREATE',
+                'signals' => ['has_text' => true],
+            ],
+            [],
+        );
+
+        self::assertTrue($route['dictionary_only']);
+        self::assertSame('CREATE', $route['dictionary_operation']);
+        self::assertSame('NONE', $route['semantic_delta']['status']);
+    }
+
     public function test_valid_youtube_url_defaults_to_video_without_article_intent(): void
     {
         $route = (new ContentIntentRouter())->route(
