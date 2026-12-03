@@ -1,5 +1,9 @@
 # NHK V3 Execution State
 
+## Live gallery planning — 2026-12-03
+
+At demo revision 34 the owner API read six Media but supplemental PLAN returned MEDIA_BINDING_MEDIA_NOT_FOUND. The adapter passed media_id to the canonical resolver, which requires id. Corrected both lookup sites and reproduced the failure with an exact-locator regression before verifying the fix.
+
 ## 2026-12-03 — Acceptance Controlled Apply and demo handoff
 
 The owner confirmed the revision 222 Acceptance manifest recorded below. The server persisted approval at revision 223, completed Controlled Apply at 227 and independently returned VERIFIED for Source, Knowledge and Evidence at 227. This closes the three-candidate supplemental plan only. Product gallery, player, whole-Capture Outcome and design acceptance remain open. The release target is demo.1945.vn. The real demo Capture requires its own fresh plan and owner approval.

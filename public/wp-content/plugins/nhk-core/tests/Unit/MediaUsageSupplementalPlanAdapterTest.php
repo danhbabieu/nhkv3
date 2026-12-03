@@ -60,7 +60,11 @@ final class MediaUsageSupplementalAdapterBinding implements MediaUsageSupplement
     public array $lastAuthorization = [];
     public array $requiredGovernanceCapabilities = ['nhk_internal_content_operations', 'nhk_create_proposals', 'nhk_approve_proposals', 'nhk_apply_proposals'];
     public function __construct(private Media $fixtureMedia, private AuthorityEntity $fixtureTarget, private MediaUsageRepository $fixtureUsages) {}
-    public function resolveMediaReference(array $reference): Media { return $this->fixtureMedia; }
+    public function resolveMediaReference(array $reference): Media
+    {
+        if (($reference['id'] ?? '') !== $this->fixtureMedia->canonicalId) throw new \InvalidArgumentException('MEDIA_BINDING_MEDIA_NOT_FOUND');
+        return $this->fixtureMedia;
+    }
     public function resolveTargetReference(array $reference): AuthorityEntity { return $this->fixtureTarget; }
     public function applyGovernedOperation(array $request, array $authorization): array
     {

@@ -34,7 +34,7 @@ final class MediaUsageSupplementalPlanAdapter implements SupplementalPlanAdapter
         if (!UuidCodec::isValid($mediaId) || !UuidCodec::isValid($targetId) || $targetType === '') {
             throw new \InvalidArgumentException('SUPPLEMENTAL_MEDIA_EXACT_ENDPOINTS_REQUIRED');
         }
-        $media = $this->binding->resolveMediaReference(['media_id' => $mediaId]);
+        $media = $this->binding->resolveMediaReference(['id' => $mediaId]);
         $owner = $this->binding->resolveTargetReference(['type' => $targetType, 'id' => $targetId]);
         if ($owner->canonicalId !== $targetId || $owner->entityType !== $targetType) throw new \InvalidArgumentException('SUPPLEMENTAL_MEDIA_TARGET_MISMATCH');
         $currentUsages = array_values(array_filter($this->usages->listByEndpoint($targetType, $targetId), static fn (mixed $usage): bool => $usage instanceof MediaUsage && $usage->activeSlot !== 'retired'));
@@ -97,7 +97,7 @@ final class MediaUsageSupplementalPlanAdapter implements SupplementalPlanAdapter
         $payload = $candidate['owner_payload']['operation'] ?? null;
         if (!is_array($payload)) throw new \InvalidArgumentException('SUPPLEMENTAL_MEDIA_FROZEN_OPERATION_INVALID');
         $readbackBinding = (array) ($candidate['readback'] ?? []);
-        $media = $this->binding->resolveMediaReference(['media_id' => (string) ($readbackBinding['media_id'] ?? '')]);
+        $media = $this->binding->resolveMediaReference(['id' => (string) ($readbackBinding['media_id'] ?? '')]);
         $target = $this->binding->resolveTargetReference(['type' => (string) ($readbackBinding['target_type'] ?? ''), 'id' => (string) ($readbackBinding['target_id'] ?? '')]);
         $endpoints = (array) ($candidate['endpoint_bindings'] ?? []);
         if (($endpoints[0]['id'] ?? '') !== $media->canonicalId || (int) ($endpoints[0]['revision'] ?? 0) !== $media->revision
