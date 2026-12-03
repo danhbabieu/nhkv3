@@ -176,17 +176,19 @@ final class UniversalSupplementalPlanService
                 continue;
             }
             $dependencies = array_values(array_map('strval', (array) ($candidate['dependencies'] ?? [])));
+            $dependencyReadbacks = [];
             foreach ($dependencies as $dependency) {
                 if (($receipts[$dependency]['status'] ?? '') !== 'VERIFIED') {
                     $receipts[$candidateId] = ['status' => 'BLOCKED', 'reason' => 'SUPPLEMENTAL_DEPENDENCY_NOT_VERIFIED'];
                     continue 2;
                 }
+                $dependencyReadbacks[$dependency] = $receipts[$dependency]['receipt']['canonical_readback'] ?? [];
             }
             $entry['status'] = 'APPLYING';
             $result = $this->adapters->apply($capture, $candidate, [
                 'capture_id' => $capture->captureId, 'request_fingerprint' => $capture->requestFingerprint,
                 'capture_revision' => (int) ($manifest['capture_revision'] ?? 0), 'plan_fingerprint' => $fingerprint,
-                'candidate_id' => $candidateId,
+                'candidate_id' => $candidateId, 'dependency_readbacks' => $dependencyReadbacks,
                 'owner_confirmed' => true, 'confirmed_by' => (string) ($confirmation['actor_id'] ?? ''),
                 'approval' => $approval, 'server_approval_verified' => true,
                 'idempotency_key' => (string) ($candidate['idempotency_key'] ?? ''),

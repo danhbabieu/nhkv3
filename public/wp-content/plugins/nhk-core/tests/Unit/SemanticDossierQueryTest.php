@@ -31,7 +31,8 @@ final class SemanticDossierQueryTest extends TestCase
         $variant = $authority->create('variant', 'family-a-long', 'Family A Long', ['model_uuid' => $model->canonicalId]);
         $movement = $authority->create('movement', 'movement-39', 'Machine 39', ['description' => 'Movement dossier subject.']);
         $music = $authority->create('music', 'music-a', 'Music A');
-        $specimen = $authority->create('specimen', 'object-a', 'Hiện vật A');
+        $observations = ['Kích thước' => '40 × 60 cm'];
+        $specimen = $authority->create('specimen', 'object-a', 'Hiện vật A', ['notes' => 'Ghi nhận hiện vật.', 'technical_observations' => $observations]);
         $product = $authority->create('product', 'offer-a', 'Hồ sơ A');
         $unlinkedProduct = $authority->create('product', 'offer-b', 'Hồ sơ B');
 
@@ -143,6 +144,9 @@ final class SemanticDossierQueryTest extends TestCase
         self::assertSame(0, $listing['knowledge']['claim_count']);
         self::assertSame('Mặt số có chữ ký.', $listing['linked_specimen_knowledge']['projection']['facets']['recognition'][0]['text']);
         $otherListing = $dossier->forEntity($unlinkedProduct);
+        self::assertSame($observations, $listing['linked_specimen_details']['technical_observations']);
+        self::assertSame('Ghi nhận hiện vật.', $listing['linked_specimen_details']['notes']);
+        self::assertArrayNotHasKey('linked_specimen_details', $otherListing);
         self::assertNull($otherListing['primary_media']);
         self::assertArrayNotHasKey('linked_specimen_knowledge', $otherListing);
 

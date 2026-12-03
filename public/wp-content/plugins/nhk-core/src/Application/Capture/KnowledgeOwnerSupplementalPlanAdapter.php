@@ -48,8 +48,8 @@ final class KnowledgeOwnerSupplementalPlanAdapter implements SupplementalPlanAda
         return [
             'candidates' => [[
                 'candidate_id' => $candidateId, 'owner_adapter' => $this->key(), 'operation_family' => $family,
-                'action' => 'GOVERNED_INGEST', 'candidate_key' => (string) ($identity['stable_key'] ?? ''),
-                'expected_revision' => 0, 'payload_fingerprint' => $proposalFingerprint,
+                'action' => 'GOVERNED_INGEST', 'candidate_key' => $identity['stable_key'] ?? hash('sha256', CommandCanonicalizer::canonicalize($identity)),
+                'expected_revision' => null, 'payload_fingerprint' => $proposalFingerprint,
                 'owner_payload' => ['proposal' => $proposal, 'identity' => $identity],
                 'dependencies' => array_values(array_map('strval', (array) ($input['candidate_dependencies'] ?? []))),
                 'provenance' => ['kind' => 'CAPTURE_GOVERNED_SEMANTIC_INGEST', 'capture_id' => $capture->captureId],
@@ -83,6 +83,12 @@ final class KnowledgeOwnerSupplementalPlanAdapter implements SupplementalPlanAda
         }
         $entity = (string) $proposalInput['entity_type'];
         $payload = (array) $proposalInput['payload'];
+        if (isset($payload['endpoint_keys'])) {
+            $endpoints = $this->resolveEvidenceEndpoints($payload['endpoint_keys'], $authorization['dependency_readbacks'] ?? []);
+            unset($payload['endpoint_keys']);
+            $payload = array_merge($payload, $endpoints);
+            $proposalInput['dependency_ids'] = $endpoints['dependency_ids'];
+        }
         $payload += [
             'capture_id' => $capture->captureId, 'capture_fingerprint' => $capture->requestFingerprint,
             'capture_revision' => $capture->revision, 'supplemental_plan_fingerprint' => $planFingerprint,
@@ -171,6 +177,23 @@ final class KnowledgeOwnerSupplementalPlanAdapter implements SupplementalPlanAda
             return ['source', $payload, [], [], ['stable_key' => $stableKey, 'title' => $title, 'source_type' => $payload['source_type'], 'locator' => $payload['locator']]];
         }
         if ($family === 'knowledge:evidence_ingest') {
+            if (isset($input['endpoint_keys'])) {
+                $keys = $input['endpoint_keys'];
+                if (!is_array($keys) || count($keys) !== 2 || isset($input['claim_id']) || isset($input['source_id'])) {
+                    throw new \InvalidArgumentException('SUPPLEMENTAL_EVIDENCE_BINDING_INVALID');
+                }
+                foreach (['knowledge', 'source'] as $type) {
+                    if (!is_string($keys[$type] ?? null) || trim($keys[$type]) === '') {
+                        throw new \InvalidArgumentException('SUPPLEMENTAL_EVIDENCE_BINDING_INVALID');
+                    }
+                }
+                $excerpt = trim((string) ($input['excerpt'] ?? ''));
+                if ($excerpt === '') throw new \InvalidArgumentException('SUPPLEMENTAL_EVIDENCE_EXCERPT_REQUIRED');
+                $identity = ['endpoint_keys' => $keys, 'excerpt' => $excerpt, 'relation' => $input['relation'] ?? 'supports', 'locator' => $input['locator'] ?? null];
+                $metadata = (array) ($input['metadata'] ?? []);
+                if (isset($input['visibility'])) $metadata['visibility'] = strtoupper(trim((string) $input['visibility']));
+                return ['evidence', $identity + ['metadata' => $metadata], [], [], $identity];
+            }
             $claimId = trim((string) ($input['claim_id'] ?? '')); $sourceId = trim((string) ($input['source_id'] ?? ''));
             $claim = UuidCodec::isValid($claimId) ? $this->claims->findByCanonicalId($claimId) : null;
             $source = UuidCodec::isValid($sourceId) ? $this->sources->findByCanonicalId($sourceId) : null;
@@ -188,8 +211,34 @@ final class KnowledgeOwnerSupplementalPlanAdapter implements SupplementalPlanAda
         throw new \InvalidArgumentException('SUPPLEMENTAL_KNOWLEDGE_OPERATION_UNREGISTERED');
     }
 
+    /** Resolve only verified output of the signed dependencies and guard its live revision. */
+    private function resolveEvidenceEndpoints(array $keys, array $receipts): array
+    {
+        $ids = [];
+        $revisions = [];
+        foreach (['knowledge' => $this->claims, 'source' => $this->sources] as $type => $repository) {
+            $owner = $repository->findByStableKey($keys[$type]);
+            if ($owner === null || !$owner->active) throw new \RuntimeException('SUPPLEMENTAL_EVIDENCE_ENDPOINT_UNRESOLVED');
+            $matches = array_filter($receipts, static fn (array $r): bool =>
+                ($r['entity_type'] ?? '') === $type && ($r['canonical_id'] ?? '') === $owner->canonicalId
+                && ($r['identity']['stable_key'] ?? '') === $keys[$type] && ($r['revision'] ?? null) === $owner->revision);
+            if (count($matches) !== 1) throw new \RuntimeException('SUPPLEMENTAL_EVIDENCE_DEPENDENCY_STALE');
+            $ids[$type] = $owner->canonicalId;
+            $revisions[$owner->canonicalId] = $owner->revision;
+        }
+        return ['claim_id' => $ids['knowledge'], 'source_id' => $ids['source'],
+            'dependency_ids' => array_values($ids), 'dependency_revisions' => $revisions];
+    }
+
     private function identityMatches(string $entity, object $owner, array $identity): bool
     {
+        if ($entity === 'evidence' && isset($identity['endpoint_keys'])) {
+            $claim = $this->claims->findByStableKey($identity['endpoint_keys']['knowledge']);
+            $source = $this->sources->findByStableKey($identity['endpoint_keys']['source']);
+            if (!$claim?->active || !$source?->active) return false;
+            $identity['claim_id'] = $claim->canonicalId;
+            $identity['source_id'] = $source->canonicalId;
+        }
         return match ($entity) {
             'knowledge' => ($owner->stableKey ?? null) === ($identity['stable_key'] ?? null)
                 && ($owner->claimText ?? null) === ($identity['text'] ?? null)

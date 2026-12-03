@@ -123,7 +123,7 @@ get_header();
     <?php get_template_part('template-parts/presentation/catalogue-intro', null, [
         'type' => $type, 'label' => $label, 'identity' => $identity, 'payload' => $payload,
         'primary' => $primary, 'gallery' => $gallery, 'relations' => $relationSections,
-        'products' => $entity['products'] ?? [],
+        'products' => $entity['products'] ?? [], 'specimen_details' => $dossier['linked_specimen_details'] ?? [],
     ]); ?>
   <?php else: ?>
   <?php get_template_part('template-parts/presentation/entity-hero', null, ['view' => $view, 'label' => $label, 'fallback' => $fallback, 'name' => (string) ($identity['name'] ?? '')]); ?>

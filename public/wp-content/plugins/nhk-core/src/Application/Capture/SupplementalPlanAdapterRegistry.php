@@ -89,6 +89,22 @@ final class SupplementalPlanAdapterRegistry
                 $obligations[$obligationKey] = $obligation;
             }
         }
+        $producers = [];
+        foreach ($candidates as $candidate) {
+            $readback = $candidate['readback'] ?? [];
+            $key = $readback['identity']['stable_key'] ?? null;
+            if ($candidate['owner_adapter'] === 'knowledge' && is_string($key)) {
+                $producers[$readback['entity_type']][$key][] = $candidate['candidate_id'];
+            }
+        }
+        foreach ($candidates as $index => $candidate) {
+            if ($candidate['operation_family'] !== 'knowledge:evidence_ingest') continue;
+            foreach ($candidate['readback']['identity']['endpoint_keys'] ?? [] as $type => $key) {
+                $matches = $producers[$type][$key] ?? [];
+                if (count($matches) !== 1) throw new \InvalidArgumentException('SUPPLEMENTAL_EVIDENCE_PRODUCER_UNRESOLVED');
+                $candidates[$index]['dependencies'][] = $matches[0];
+            }
+        }
         return ['candidates' => $candidates, 'obligations' => $obligations];
     }
 

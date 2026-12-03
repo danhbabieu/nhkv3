@@ -147,6 +147,10 @@ final class SemanticDossierQuery implements EntityDossierReader
                 'knowledge' => (string) ($knowledge['status'] ?? 'UNAVAILABLE'),
             ],
         ];
+        if ($linkedSpecimen !== null) {
+            $publicFacts = $this->identity->payload($linkedSpecimen);
+            $dossier['linked_specimen_details'] = array_intersect_key($publicFacts, array_flip(['notes', 'technical_observations']));
+        }
         if ($linkedKnowledge !== null) $dossier['linked_specimen_knowledge'] = $linkedKnowledge;
         $dossier['profile'] = ($this->profileComposer ?? new SemanticProfileComposer())->compose($entity->entityType, $dossier);
         $dossier['relation_sections'] = $this->withoutOrderingMetadata($sections);

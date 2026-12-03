@@ -37,7 +37,7 @@ $images = array_values($images);
     </div>
   <?php endif; ?>
   <p class="catalogue-gallery-note"><?php echo count($images); ?> hình ảnh · Bấm để phóng to</p>
-  <span class="screen-reader-text" data-album-status aria-live="polite"></span>
+  <span class="catalogue-gallery-count" data-album-status aria-live="polite"><?php echo esc_html('Ảnh 1 / ' . count($images)); ?></span>
   <dialog data-album-dialog aria-label="Ảnh hiện vật phóng to">
     <button type="button" data-album-close>Đóng</button>
     <?php if (count($images) > 1): ?>

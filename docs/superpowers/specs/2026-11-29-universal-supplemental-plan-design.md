@@ -47,6 +47,13 @@ revalidates its frozen payload and invokes its owner's normal governed command.
 Each candidate has its own idempotency and canonical read-back receipt, so
 partial recovery does not require a cross-owner database transaction.
 
+Evidence planning accepts an exact Claim and Source UUID pair, or an
+`endpoint_keys` map containing their Knowledge and Source stable keys. For the
+latter form each typed key must match exactly one producer in the same manifest.
+The manifest binds both producers as dependencies. Before submitting Evidence
+to Governance, the adapter matches each producer receipt against the active
+canonical owner and revision, then signs the concrete Evidence command.
+
 ## Acceptance
 
 Unit and integration regression cover dependency ordering, cycles, signature

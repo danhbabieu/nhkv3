@@ -1,5 +1,11 @@
 # NHK V3 Execution State
 
+## 2026-12-03 — Evidence dependencies and shared catalogue detail
+
+Acceptance Capture `01a22fe9-583e-74e3-a6c2-fe36f2c2932b` advanced from 221 to 222 through supplemental PLAN. Fingerprint `0fb08e46a2e95c1d1597d50e10d9c42a1de480c873a03375e0cbc2725b46e404` covers the fixture serial claim, intake source and supporting excerpt. The runtime put Evidence after both producer candidates. This is an Acceptance-only owner approval gate. Apply and subsequent read-back remain open.
+
+Chrome verified six decoded Specimen images, thumbnail selection, lightbox, Escape and swipe at 1440, 768 and 390 pixels. Product has no gallery on this fixture. Neither page rendered a player. Read-only Graph inventory found zero edges on this Specimen. Design acceptance remains open. Unit and Contract ran 3,868 tests with 25,748 assertions. The isolated Integration suite ran 148 tests with 1,724 assertions. Preflight passed 11/11. Warning and deprecation output remains visible.
+
 ## 2026-12-03 — Supplemental plan read-back bindings
 
 Two MediaUsage operations on one subject reproduced SUPPLEMENTAL_OBLIGATION_CONFLICT before apply. The registry now combines their receipt IDs when the adapter and obligation bindings match. Authority/Graph references its aggregate receipt in the universal manifest and retains individual owner candidates in its frozen read-back contract. The verifier still requires every listed receipt. Unit ran 3,860 tests with 25,692 assertions (29 warnings, 68 deprecations, 69 PHPUnit deprecations). Contract passed 6 tests with 48 assertions. Authenticated demo read-back still showed revision 34, four complete Authority owners, six Media, no Video and no universal plan. These test results do not establish live Outcome or design acceptance.

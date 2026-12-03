@@ -3,8 +3,8 @@ $payload = $args['payload'];
 $name = (string) ($args['identity']['name'] ?? '');
 $states = ['listed' => 'Đang chào bán', 'sold' => 'Đã bán', 'expired' => 'Đã hết hạn', 'archived' => 'Đã lưu trữ'];
 $facts = [];
-$observations = $args['type'] === 'specimen' && is_array($payload['technical_observations'] ?? null)
-    ? $payload['technical_observations'] : [];
+$physical = $args['type'] === 'specimen' ? $payload : ($args['specimen_details'] ?? []);
+$observations = is_array($physical['technical_observations'] ?? null) ? $physical['technical_observations'] : [];
 // Display labelled observations verbatim. Never infer dimensions from a photograph or a model.
 foreach (['Kích thước', 'Bộ máy'] as $label) {
     if (is_string($observations[$label] ?? null) && trim($observations[$label]) !== '') $facts[$label] = trim($observations[$label]);
@@ -38,7 +38,7 @@ if (isset($payload['price']) && is_numeric($payload['price'])) {
     $facts['Giá niêm yết'] = number_format_i18n((float) $payload['price'], floor((float) $payload['price']) == $payload['price'] ? 0 : 2) . ' ' . ($payload['currency'] ?? '');
 }
 $state = $states[$payload['offer_state'] ?? ''] ?? '';
-$description = trim((string) ($args['type'] === 'product' ? ($payload['listing_copy'] ?? '') : ($payload['notes'] ?? '')));
+$description = trim((string) ($args['type'] === 'product' ? (trim((string) ($payload['listing_copy'] ?? '')) ?: ($physical['notes'] ?? '')) : ($payload['notes'] ?? '')));
 $videos = array_values(array_filter($args['relations']['videos'] ?? [], static fn($v): bool => is_array($v) && !empty($v['embed_url']) && !empty($v['title'])));
 ?>
 <header class="catalogue-intro">
