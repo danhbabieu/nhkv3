@@ -126,7 +126,7 @@ get_header();
         'products' => $entity['products'] ?? [], 'specimen_details' => $dossier['linked_specimen_details'] ?? [],
     ]); ?>
   <?php else: ?>
-  <?php get_template_part('template-parts/presentation/entity-hero', null, ['view' => $view, 'label' => $label, 'fallback' => $fallback, 'name' => (string) ($identity['name'] ?? '')]); ?>
+  <?php get_template_part('template-parts/presentation/entity-hero', null, ['view' => $view, 'label' => $label, 'fallback' => $fallback, 'name' => (string) ($identity['name'] ?? ''), 'hide_summary' => $isMusicDossier]); ?>
   <?php if ($type === 'specimen'): ?>
     <?php $offerLabels = ['listed' => 'Đang chào bán', 'sold' => 'Đã bán', 'expired' => 'Đã hết hạn', 'archived' => 'Đã lưu trữ']; ?>
     <?php foreach (($entity['products'] ?? []) as $product): ?>

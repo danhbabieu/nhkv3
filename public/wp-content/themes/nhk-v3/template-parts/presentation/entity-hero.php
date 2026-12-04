@@ -17,7 +17,7 @@ $counts = is_array($view['counts'] ?? null) ? $view['counts'] : [];
   <div class="entity-hero-copy">
     <p class="eyebrow"><?php echo esc_html($label); ?></p>
     <h1><?php echo esc_html(nhk_v3_public_brand_text($name)); ?></h1>
-    <?php if ($summary !== ''): ?><p class="entity-lead"><?php echo esc_html(nhk_v3_public_copy($summary)); ?></p><?php endif; ?>
+    <?php if ($summary !== '' && empty($args['hide_summary'])): ?><p class="entity-lead"><?php echo esc_html(nhk_v3_public_copy($summary)); ?></p><?php endif; ?>
     <?php $statMap = ['media_count' => 'hình ảnh', 'knowledge_claim_count' => 'ghi nhận tri thức', 'video_count' => 'video']; $stats = []; foreach ($statMap as $key => $statLabel) { $value = (int) ($counts[$key] ?? 0); if ($value > 0) $stats[] = [$value, $statLabel]; } if ($stats !== []): ?><div class="dossier-stats"><?php foreach ($stats as $stat): ?><span><strong><?php echo esc_html((string) $stat[0]); ?></strong> <?php echo esc_html($stat[1]); ?></span><?php endforeach; ?></div><?php endif; ?>
   </div>
 </header>
