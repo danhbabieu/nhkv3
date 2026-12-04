@@ -150,21 +150,27 @@ final class HomeSemanticQueryTest extends TestCase
     public function test_home_video_preview_keeps_newest_first_while_counting_the_full_filtered_source(): void
     {
         $videos = [];
-        for ($index = 0; $index < 7; $index++) {
+        for ($index = 0; $index < 9; $index++) {
             $externalId = 'abcde12345' . (string) $index;
             $videos[] = Video::fromUrl(
                 'https://www.youtube.com/watch?v=' . $externalId,
                 'Video ' . (string) $index,
-                ['public_identity' => ['current_slug' => 'video-' . $index], 'source_snapshot' => ['availability' => 'available', 'embeddable' => true, 'published_at' => '2026-01-' . str_pad((string) (7 - $index), 2, '0', STR_PAD_LEFT) . ' 00:00:00'], 'editorial' => ['title' => 'Video ' . $index, 'summary' => 'Tóm tắt'], 'hub' => ['primary' => '06'], 'provenance' => ['kind' => 'TEST'], 'semantic_attachments' => [['target_type' => 'variant', 'target_uuid' => UuidCodec::newV7(), 'predicate' => 'about', 'evidence_refs' => [['evidence_id' => UuidCodec::newV7()]]]]],
+                ['public_identity' => ['current_slug' => 'video-' . $index], 'source_snapshot' => ['availability' => 'available', 'embeddable' => true, 'published_at' => '2026-01-' . str_pad((string) (9 - $index), 2, '0', STR_PAD_LEFT) . ' 00:00:00'], 'editorial' => ['title' => 'Video ' . $index, 'summary' => 'Tóm tắt'], 'hub' => ['primary' => '06'], 'provenance' => ['kind' => 'TEST'], 'semantic_attachments' => [['target_type' => 'variant', 'target_uuid' => UuidCodec::newV7(), 'predicate' => 'about', 'evidence_refs' => [['evidence_id' => UuidCodec::newV7()]]]]],
             );
         }
 
         $modules = (new HomeSemanticQuery(new InMemoryAuthorityRepository(), $this->media([]), $this->videos($videos), new EntityTypeRegistry()))
             ->extend(['entities' => [], 'media' => [], 'videos' => []]);
 
-        self::assertSame(7, $modules['videos_total']);
+        self::assertSame(9, $modules['videos_total']);
         self::assertCount(6, $modules['videos']);
         self::assertSame('Video 0', $modules['videos'][0]['title']);
+
+        $preview = (new HomeSemanticQuery(new InMemoryAuthorityRepository(), $this->media([]), $this->videos($videos), new EntityTypeRegistry()))
+            ->extend([], ['videos']);
+
+        self::assertSame(7, $preview['videos_total']);
+        self::assertSame($modules['videos'], $preview['videos']);
     }
 
     public function test_home_latest_feed_uses_owner_created_at_and_fails_closed_without_canonical_video_route(): void

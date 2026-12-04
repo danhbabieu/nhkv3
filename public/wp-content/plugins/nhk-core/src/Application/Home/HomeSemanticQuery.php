@@ -108,17 +108,21 @@ final class HomeSemanticQuery
                 if (!is_array($visual) || trim((string) ($visual['image_url'] ?? '')) === '' || ($visual['has_real_image'] ?? false) !== true) continue;
                 $modules['media_total']++;
                 if (count($modules['media']) < 8) $modules['media'][] = $visual;
+                // The homepage needs one additional eligible card to show the archive link.
+                if ($requested !== null && !$wants('hero_media') && $modules['media_total'] > 8) break;
             }
-            $manualIds = function_exists('get_option') ? (array) get_option('nhk_v3_home_hero_media_ids', []) : [];
-            if (function_exists('apply_filters')) $manualIds = apply_filters('nhk_v3_home_hero_media_ids', $manualIds);
-            $heroCandidates = [];
-            foreach ($mediaItems as $item) {
-                $visual = $this->mediaVisual($item->canonicalId);
-                if (!is_array($visual) || trim((string) ($visual['image_url'] ?? '')) === '' || ($visual['has_real_image'] ?? false) !== true) continue;
-                $visual['_canonical_id'] = $item->canonicalId;
-                $heroCandidates[] = $visual;
+            if ($wants('hero_media')) {
+                $manualIds = function_exists('get_option') ? (array) get_option('nhk_v3_home_hero_media_ids', []) : [];
+                if (function_exists('apply_filters')) $manualIds = apply_filters('nhk_v3_home_hero_media_ids', $manualIds);
+                $heroCandidates = [];
+                foreach ($mediaItems as $item) {
+                    $visual = $this->mediaVisual($item->canonicalId);
+                    if (!is_array($visual) || trim((string) ($visual['image_url'] ?? '')) === '' || ($visual['has_real_image'] ?? false) !== true) continue;
+                    $visual['_canonical_id'] = $item->canonicalId;
+                    $heroCandidates[] = $visual;
+                }
+                $modules['hero_media'] = (new HomeHeroMediaSelector())->select((array) $manualIds, $heroCandidates, 1, 1);
             }
-            $modules['hero_media'] = (new HomeHeroMediaSelector())->select((array) $manualIds, $heroCandidates, 1, 1);
         }
 
         if ($this->ready('video')) {
@@ -126,21 +130,25 @@ final class HomeSemanticQuery
             $modules['videos_total'] = 0;
             $videoItems = $this->videoItems();
             foreach ($videoItems as $item) {
+                if (!$item->active || !$item->hasValidPublicReference()) continue;
                 $projection = ($this->videoProjection ??= ($this->videoProjectionOverride ?? new VideoFrontendProjection()))->project($item);
-                if (!$item->active || !$item->hasValidPublicReference() || ($projection['frontend_available'] ?? false) !== true) continue;
+                if (($projection['frontend_available'] ?? false) !== true) continue;
                 $metadata = is_array($item->metadata) ? $item->metadata : [];
                 $source = is_array($metadata['source_snapshot'] ?? null)
                     ? $metadata['source_snapshot']
                     : (is_array($metadata['source'] ?? null) ? $metadata['source'] : []);
                 if (isset($source['availability']) && !in_array($source['availability'], ['available','unknown'], true)) continue;
+                $modules['videos_total']++;
+                if ($modules['videos_total'] > 6) {
+                    if ($requested !== null) break;
+                    continue;
+                }
                 $editorial = is_array($metadata['editorial'] ?? null) ? $metadata['editorial'] : [];
                 $title = trim((string) ($editorial['title'] ?? '')) ?: ($item->title ?: 'Video');
                 $thumbnail = is_array($projection['item']['thumbnail'] ?? null) && ($projection['item']['thumbnail']['url'] ?? '') !== ''
                     ? $projection['item']['thumbnail']
                     : (new \NHK\Core\Application\Video\VideoThumbnailSelector())->presentationFromSource($source);
                 $visual = $this->visualPolicy()->resolve(['type' => 'video', 'image_url' => $thumbnail['url'] ?? null, 'width' => $thumbnail['width'] ?? null, 'height' => $thumbnail['height'] ?? null, 'media_id' => $thumbnail['media_id'] ?? null]);
-                $modules['videos_total']++;
-                if (count($modules['videos']) >= 6) continue;
                 $modules['videos'][] = [
                     'canonical_id' => $item->canonicalId,
                     'title' => (string) (($projection['item']['title'] ?? '') ?: $title),
