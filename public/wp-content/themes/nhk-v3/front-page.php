@@ -31,13 +31,13 @@ get_header();
     <div class="featured-layout">
       <article class="featured-lead">
         <a class="featured-image" href="<?php the_permalink(); ?>">
-          <?php if (has_post_thumbnail()): the_post_thumbnail('medium_large', ['loading' => 'lazy', 'alt' => get_the_title()]); else: ?><img class="fallback-visual" src="<?php echo esc_url($fallback); ?>" alt="" width="1200" height="750" loading="lazy"><?php endif; ?>
+          <?php $thumbnail = nhk_v3_home_article_thumbnail((int) get_the_ID(), true, get_the_title()); if ($thumbnail !== ''): echo $thumbnail; else: ?><img class="fallback-visual" src="<?php echo esc_url($fallback); ?>" alt="" width="1200" height="750" loading="lazy"><?php endif; ?>
         </a>
         <div class="featured-body"><p class="eyebrow"><?php $cats = get_the_category(); echo esc_html(nhk_v3_public_category_name((string) ($cats[0]->name ?? 'Bài viết'))); ?></p><h3><a href="<?php the_permalink(); ?>"><?php the_title(); ?></a></h3><p><?php echo esc_html(nhk_v3_excerpt()); ?></p><div class="meta"><span><?php echo esc_html(get_the_author()); ?></span><time datetime="<?php echo esc_attr(get_the_date('c')); ?>"><?php echo esc_html(nhk_v3_public_date()); ?></time></div></div>
       </article>
       <div class="featured-support">
         <?php foreach (array_slice($featured, 1) as $post): setup_postdata($post); ?>
-          <article class="support-card"><a class="support-card-link" href="<?php the_permalink(); ?>"><?php if (has_post_thumbnail()): ?><span class="support-card-image"><?php the_post_thumbnail('thumbnail', ['loading' => 'lazy', 'alt' => get_the_title()]); ?></span><?php endif; ?><span class="support-card-body"><span class="eyebrow"><?php $cats = get_the_category(); echo esc_html(nhk_v3_public_category_name((string) ($cats[0]->name ?? 'Bài viết'))); ?></span><span class="support-card-title"><?php the_title(); ?></span><time datetime="<?php echo esc_attr(get_the_date('c')); ?>"><?php echo esc_html(nhk_v3_public_date()); ?></time></span></a></article>
+          <article class="support-card"><a class="support-card-link" href="<?php the_permalink(); ?>"><?php $thumbnail = nhk_v3_home_article_thumbnail((int) get_the_ID(), false, get_the_title()); if ($thumbnail !== ''): ?><span class="support-card-image"><?php echo $thumbnail; ?></span><?php endif; ?><span class="support-card-body"><span class="eyebrow"><?php $cats = get_the_category(); echo esc_html(nhk_v3_public_category_name((string) ($cats[0]->name ?? 'Bài viết'))); ?></span><span class="support-card-title"><?php the_title(); ?></span><time datetime="<?php echo esc_attr(get_the_date('c')); ?>"><?php echo esc_html(nhk_v3_public_date()); ?></time></span></a></article>
         <?php endforeach; ?>
       </div>
     </div>
@@ -48,14 +48,11 @@ get_header();
   <section class="home-latest-feed" aria-labelledby="home-latest-title">
     <div class="section-head"><div><p class="eyebrow">Theo dõi Nhà Kho</p><h2 id="home-latest-title">Bài viết mới nhất</h2></div></div>
     <div class="latest-feed-list">
-      <?php foreach (array_slice($latestFeed, 0, 4) as $item): $url = nhk_v3_public_url($item['url'] ?? null); if ($url === '') continue; $attachmentId = (int) ($item['attachment_id'] ?? 0); $imageUrl = trim((string) ($item['image_url'] ?? '')); $imageSrcset = trim((string) ($item['image_srcset'] ?? $item['srcset'] ?? '')); $imageSizes = trim((string) ($item['image_sizes'] ?? $item['sizes'] ?? '')); $imageWidth = max(1, (int) ($item['width'] ?? 0)); $imageHeight = max(1, (int) ($item['height'] ?? 0)); ?>
+      <?php foreach (array_slice($latestFeed, 0, 4) as $item): $url = nhk_v3_public_url($item['url'] ?? null); if ($url === '') continue; $thumbnail = nhk_v3_home_article_thumbnail((int) $item['post_id'], false, '', 'latest-feed-card-image'); ?>
         <article class="latest-feed-card latest-feed-row">
           <a class="latest-feed-card-link" href="<?php echo esc_url($url); ?>">
             <span class="latest-feed-card-thumb" aria-hidden="true">
-              <?php if ($attachmentId > 0 && function_exists('wp_get_attachment_image')): ?>
-                <?php echo wp_get_attachment_image((int) $item['attachment_id'], 'medium', false, ['class' => 'latest-feed-card-image', 'loading' => 'lazy', 'sizes' => $imageSizes !== '' ? $imageSizes : '(max-width: 767px) 104px, 120px']); ?>
-              <?php elseif ($imageUrl !== ''): ?>
-                <img class="latest-feed-card-image" src="<?php echo esc_url($imageUrl); ?>" alt="" width="<?php echo esc_attr((string) $imageWidth); ?>" height="<?php echo esc_attr((string) $imageHeight); ?>"<?php if ($imageSrcset !== ''): ?> srcset="<?php echo esc_attr($imageSrcset); ?>"<?php endif; ?><?php if ($imageSizes !== ''): ?> sizes="<?php echo esc_attr($imageSizes); ?>"<?php endif; ?> loading="lazy" decoding="async">
+              <?php if ($thumbnail !== ''): echo $thumbnail; ?>
               <?php else: ?><img class="latest-feed-card-image fallback-visual" src="<?php echo esc_url($fallback); ?>" alt="" width="640" height="400" loading="lazy" decoding="async"><?php endif; ?>
             </span>
             <span class="latest-feed-row-body"><span class="latest-feed-row-meta"><span class="latest-feed-badge"><?php echo esc_html((string) ($item['label'] ?? 'Nội dung')); ?></span></span><span class="latest-feed-card-title"><?php echo esc_html((string) ($item['title'] ?? '')); ?></span><?php if (trim((string) ($item['summary'] ?? '')) !== ''): ?><span class="latest-feed-card-summary"><?php echo esc_html((string) ($item['summary'] ?? '')); ?></span><?php endif; ?></span>
@@ -74,7 +71,7 @@ get_header();
   <div class="home-sections">
     <section class="home-feed">
       <?php foreach ($renderableHomeSections as [$section, $sectionUrl]): ?>
-        <section class="home-section"><div class="section-head"><div><h2><?php echo esc_html($section['label']); ?></h2></div><a class="text-link" href="<?php echo esc_url($sectionUrl); ?>">Xem thêm →</a></div><div class="post-grid compact"><?php foreach ($section['posts'] as $post): setup_postdata($post); get_template_part('template-parts/article-card'); endforeach; wp_reset_postdata(); ?></div></section>
+        <section class="home-section"><div class="section-head"><div><h2><?php echo esc_html($section['label']); ?></h2></div><a class="text-link" href="<?php echo esc_url($sectionUrl); ?>">Xem thêm →</a></div><div class="post-grid compact"><?php foreach ($section['posts'] as $post): setup_postdata($post); get_template_part('template-parts/article-card', null, ['homepage' => true]); endforeach; wp_reset_postdata(); ?></div></section>
       <?php endforeach; ?>
     </section>
   </div>

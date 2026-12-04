@@ -8,10 +8,37 @@ function nhk_v3_setup(): void
 {
     add_theme_support('title-tag');
     add_theme_support('post-thumbnails');
+    add_image_size('nhk-home-article', 480, 480, false);
     add_theme_support('html5', ['search-form', 'gallery', 'caption', 'style', 'script']);
     register_nav_menus(['primary' => 'Primary navigation']);
 }
 add_action('after_setup_theme', 'nhk_v3_setup');
+
+function nhk_v3_home_article_thumbnail(int $postId, bool $large = false, string $alt = '', string $class = ''): string
+{
+    $attachmentId = (int) get_post_thumbnail_id($postId);
+    if ($attachmentId < 1) return '';
+
+    $limit = $large ? 480 : 300;
+    $sizes = $large ? ['nhk-home-article', 'medium', 'thumbnail', 'full'] : ['medium', 'thumbnail', 'full'];
+    foreach ($sizes as $size) {
+        $image = wp_get_attachment_image_src($attachmentId, $size);
+        if (!is_array($image)) continue;
+        [$url, $width, $height] = $image;
+        if (esc_url($url) === '' || min($width, $height) < 1 || max($width, $height) > $limit) continue;
+
+        return sprintf(
+            '<img src="%s" width="%d" height="%d" alt="%s" class="%s" loading="lazy" decoding="async">',
+            esc_url($url),
+            $width,
+            $height,
+            esc_attr($alt),
+            esc_attr($class),
+        );
+    }
+
+    return '';
+}
 
 function nhk_v3_public_language_attributes(string $attributes): string
 {

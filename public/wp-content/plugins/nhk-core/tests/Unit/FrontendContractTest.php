@@ -480,7 +480,7 @@ final class FrontendContractTest extends TestCase
     public function test_editorial_featured_images_have_meaningful_alt_fallbacks(): void
     {
         $theme = dirname(__DIR__, 4) . '/themes/nhk-v3';
-        self::assertStringContainsString("'alt' => get_the_title()", (string) file_get_contents($theme . '/front-page.php'));
+        self::assertStringContainsString('nhk_v3_home_article_thumbnail((int) get_the_ID(), true, get_the_title())', (string) file_get_contents($theme . '/front-page.php'));
         self::assertStringContainsString("'alt' => \$featuredAlt !== '' ? \$featuredAlt : get_the_title()", (string) file_get_contents($theme . '/single.php'));
         self::assertStringContainsString("'alt' => ''", (string) file_get_contents($theme . '/template-parts/article-card.php'));
     }

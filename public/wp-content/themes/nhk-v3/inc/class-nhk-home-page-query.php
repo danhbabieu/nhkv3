@@ -31,11 +31,17 @@ final class NHK_V3_Home_Page_Query
         $semantic = is_array($semantic) ? $semantic : ['entities' => [], 'media' => [], 'videos' => []];
         $latestFeed = [];
         foreach ($latest as $post) {
-            $thumbnailId = has_post_thumbnail($post) ? (int) get_post_thumbnail_id($post) : 0;
-            $image = $thumbnailId > 0 ? wp_get_attachment_image_src($thumbnailId, 'medium') : false;
-            $width = is_array($image) ? (int) ($image[1] ?? 0) : 0; $height = is_array($image) ? (int) ($image[2] ?? 0) : 0;
-            $articleItem = ['type' => 'article', 'label' => 'Bài viết', 'title' => get_the_title($post), 'url' => get_permalink($post), 'timestamp' => get_post_time('c', true, $post), 'created_at' => get_post_time('c', true, $post), 'summary' => wp_trim_words(wp_strip_all_tags((string) ($post->post_excerpt ?: $post->post_content)), 24), 'image_url' => is_array($image) ? (string) ($image[0] ?? '') : null, 'attachment_id' => $thumbnailId ?: null, 'image_srcset' => $thumbnailId > 0 && function_exists('wp_get_attachment_image_srcset') ? (string) wp_get_attachment_image_srcset($thumbnailId, 'medium') : '', 'image_sizes' => $thumbnailId > 0 && function_exists('wp_get_attachment_image_sizes') ? (string) wp_get_attachment_image_sizes($thumbnailId, 'medium') : '', 'orientation' => $height > $width ? 'portrait' : ($height === $width && $width > 0 ? 'square' : ($width > 0 ? 'landscape' : 'unknown')), 'width' => $width ?: null, 'height' => $height ?: null, 'tie_breaker' => 'post:' . (string) $post->ID];
-            if (class_exists('NHK\\Core\\Application\\Presentation\\HomepageVisualPolicy')) $articleItem = (new \NHK\Core\Application\Presentation\HomepageVisualPolicy())->resolve($articleItem);
+            $articleItem = [
+                'post_id' => $post->ID,
+                'type' => 'article',
+                'label' => 'Bài viết',
+                'title' => get_the_title($post),
+                'url' => get_permalink($post),
+                'timestamp' => get_post_time('c', true, $post),
+                'created_at' => get_post_time('c', true, $post),
+                'summary' => wp_trim_words(wp_strip_all_tags((string) ($post->post_excerpt ?: $post->post_content)), 24),
+                'tie_breaker' => 'post:' . $post->ID,
+            ];
             $latestFeed[] = $articleItem;
         }
         if (class_exists('NHK\\Core\\Application\\Presentation\\LatestFirstOrder')) $latestFeed = \NHK\Core\Application\Presentation\LatestFirstOrder::sort($latestFeed, static fn (array $item): ?string => (string) ($item['timestamp'] ?? ''), static fn (array $item): ?string => (string) ($item['created_at'] ?? ''), static fn (array $item): string => (string) ($item['tie_breaker'] ?? ''));
