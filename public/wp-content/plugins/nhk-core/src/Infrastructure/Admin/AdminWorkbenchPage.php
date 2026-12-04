@@ -39,6 +39,7 @@ final class AdminWorkbenchPage
         add_submenu_page('nhk-v3', 'Tổng quan', 'Tổng quan', 'manage_options', 'nhk-v3', [self::class, 'render']);
         add_submenu_page('nhk-v3', 'Nội dung', 'Nội dung', 'edit_posts', 'nhk-v3-content', [self::class, 'renderContent']);
         add_submenu_page('nhk-v3', 'Media', 'Media', 'upload_files', 'nhk-v3-media', [self::class, 'renderMedia']);
+        SpecimenAdminPage::registerMenu();
         add_submenu_page('nhk-v3', 'Tri thức', 'Tri thức', 'nhk_view_governance', 'nhk-v3-knowledge', [self::class, 'renderKnowledge']);
         add_submenu_page('nhk-v3', 'Duyệt dữ liệu', 'Duyệt dữ liệu', 'nhk_view_governance', 'nhk-v3-governance', [GovernanceQueueAdminPage::class, 'render']);
         add_submenu_page('nhk-v3', 'Hệ thống', 'Hệ thống', 'manage_options', 'nhk-v3-system', [self::class, 'renderSystem']);
