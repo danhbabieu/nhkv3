@@ -114,7 +114,7 @@ function nhk_v3_assets(): void
             'nhk-v3-music-dossier' => 'music-dossier.js',
             default => '',
         };
-        if ($src !== '') wp_enqueue_script($handle, get_theme_file_uri($src), [], match ($handle) { 'nhk-v3-album', 'nhk-v3-music-dossier' => '1.1.2', default => '1.1.1' }, true);
+        if ($src !== '') wp_enqueue_script($handle, get_theme_file_uri($src), [], match ($handle) { 'nhk-v3-album' => '1.1.2', 'nhk-v3-music-dossier' => '1.1.3', default => '1.1.1' }, true);
     }
 }
 add_action('wp_enqueue_scripts', 'nhk_v3_assets');

@@ -239,20 +239,30 @@
     const tempoScale = () => Math.max(0.5, Math.min(1.5, Number(tempo?.value || 100) / 100));
     const clearScheduled = () => { scheduled.forEach((node) => { try { node.stop(); } catch (error) {} try { node.disconnect(); } catch (error) {} }); scheduled = []; };
     const envelope = (gain, start, length, peak) => { gain.gain.setValueAtTime(0.0001, start); gain.gain.exponentialRampToValueAtTime(peak, start + 0.012); gain.gain.exponentialRampToValueAtTime(0.0001, start + Math.max(0.03, length)); };
+    // Timbral presets are synthesized from the same canonical pitch events.
+    const voiceProfiles = {
+      CHURCH_BELL: [[0.5, 0.36, 9], [1, 0.82, 8], [1.19, 0.14, 5], [1.5, 0.21, 4], [2.05, 0.08, 2]],
+      CLOCK_ROD: [[1, 0.8, 5.5], [2.01, 0.28, 3.4], [2.74, 0.11, 2.1], [4.07, 0.05, 0.8]],
+      BRONZE_ROD: [[1, 0.88, 7.2], [1.5, 0.20, 4.2], [2.02, 0.14, 3], [2.91, 0.06, 1.2]],
+      STEEL_ROD: [[1, 0.73, 6.4], [2.03, 0.31, 4.8], [3.12, 0.17, 3.4], [4.25, 0.09, 1.4]],
+      PIANO: [[1, 0.82, 2.2], [2, 0.28, 1.2], [3, 0.12, 0.7], [4, 0.06, 0.4]],
+    };
     const voice = (event, when, length, kind) => {
       if (!context || !master) return;
       const fundamental = frequency(event);
-      const partials = kind === 'PIANO' ? [[1, 1], [2, 0.28], [3, 0.12], [4, 0.06]] : kind === 'BELL' ? [[1, 0.72], [2.01, 0.32], [2.74, 0.2], [4.07, 0.12]] : [[1, 0.8], [1.48, 0.38], [2.02, 0.22], [2.91, 0.13]];
-      partials.forEach(([ratio, level]) => {
+      const partials = voiceProfiles[kind] ?? voiceProfiles.PIANO;
+      partials.forEach(([ratio, level, decay]) => {
         const oscillator = context.createOscillator();
         const gain = context.createGain();
+        const tail = kind === 'PIANO' ? Math.min(decay, length * 1.3) : decay;
         oscillator.type = kind === 'PIANO' ? 'triangle' : 'sine';
         oscillator.frequency.setValueAtTime(fundamental * ratio, when);
         gain.connect(master);
         oscillator.connect(gain);
-        envelope(gain, when, Math.min(length * (kind === 'PIANO' ? 1.25 : 1.8), kind === 'PIANO' ? 2.2 : 3.5), 0.16 * level);
+        envelope(gain, when, tail, 0.13 * level);
         oscillator.start(when);
-        oscillator.stop(when + Math.min(length * (kind === 'PIANO' ? 1.25 : 1.8), kind === 'PIANO' ? 2.2 : 3.5) + 0.04);
+        oscillator.stop(when + tail + 0.04);
+        oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); scheduled = scheduled.filter((node) => node !== oscillator); };
         scheduled.push(oscillator);
       });
     };
@@ -263,10 +273,10 @@
       const ratio = Math.min(1, elapsed / total);
       if (progress) progress.value = String(ratio);
       if (time) time.textContent = `${formatTime(elapsed)} / ${formatTime(total)}`;
-      const activeMs = (elapsed % (secondsPerSequence() / tempoScale())) * tempoScale() * 1000;
+      const activeMs = elapsed >= total ? -1 : (elapsed % (secondsPerSequence() / tempoScale())) * tempoScale() * 1000;
       root.querySelectorAll('.music-score-event, [data-music-score-note]').forEach((event) => { const active = activeMs >= Number(event.dataset.startMs || 0) && activeMs < Number(event.dataset.endMs || 0); event.toggleAttribute('aria-current', active); event.classList.toggle('is-active', active); });
-      if (state === 'playing' && elapsed >= total) { stop(); return; }
-      raf = window.requestAnimationFrame(update);
+      if (state === 'playing' && elapsed >= total) { state = 'stopped'; pausedAt = 0; return; }
+      if (state === 'playing') raf = window.requestAnimationFrame(update);
     };
     const schedule = (offsetSeconds = 0) => {
       if (!context || !playableEvents.length) return;
@@ -286,10 +296,10 @@
       startedAt = context.currentTime - offsetSeconds;
     };
     const ensureContext = async () => { if (!context) { context = new AudioContextClass(); master = context.createGain(); master.gain.value = 0.72; master.connect(context.destination); } if (context.state === 'suspended') await context.resume(); };
-    const previewNote = async (event) => {
+    const previewNote = async (event, kind = instrument?.value || 'PIANO') => {
       if (!event) return;
       await ensureContext();
-      voice(event, context.currentTime + 0.02, 0.42, 'PIANO');
+      voice(event, context.currentTime + 0.02, 0.42, kind);
     };
     const piano = playback.querySelector('[data-music-piano]');
     if (piano && playableEvents.length) {
@@ -300,16 +310,16 @@
         key.type = 'button';
         key.textContent = `${event.pitch_class}${event.octave}`;
         key.classList.toggle('music-piano-accidental', /[#b]/.test(event.pitch_class));
-        key.addEventListener('click', () => { void previewNote(event); });
+        key.addEventListener('click', () => { void previewNote(event, 'PIANO'); });
         piano.appendChild(key);
       });
       piano.hidden = false;
-      root.__musicSeekTo = (startMs) => {
-        void previewNote(playableEvents.find((event) => Number(event.start_ms) === startMs));
-      };
     }
+    root.__musicSeekTo = (startMs) => {
+      void previewNote(playableEvents.find((event) => Number(event.start_ms) === startMs));
+    };
     const play = async (restart = false) => { if (!playableEvents.length || selectedDuration() <= 0) return; await ensureContext(); if (restart) pausedAt = 0; if (state === 'playing') return; schedule(pausedAt); state = 'playing'; window.cancelAnimationFrame(raf); raf = window.requestAnimationFrame(update); };
-    const pause = () => { if (state !== 'playing' || !context) return; pausedAt = Math.max(0, context.currentTime - startedAt); clearScheduled(); state = 'paused'; update(); };
+    const pause = () => { if (state !== 'playing' || !context) return; pausedAt = Math.max(0, context.currentTime - startedAt); clearScheduled(); window.cancelAnimationFrame(raf); state = 'paused'; update(); };
     const stop = () => { clearScheduled(); window.cancelAnimationFrame(raf); pausedAt = 0; state = 'stopped'; if (progress) progress.value = '0'; if (time) time.textContent = `0:00 / ${formatTime(selectedDuration())}`; root.querySelectorAll('.music-score-event, [data-music-score-note]').forEach((event) => { event.removeAttribute('aria-current'); event.classList.remove('is-active'); }); };
     const replay = () => { stop(); void play(true); };
     playback.querySelectorAll('[data-playback-action="play"]').forEach((button) => button.addEventListener('click', () => { void play(); }));

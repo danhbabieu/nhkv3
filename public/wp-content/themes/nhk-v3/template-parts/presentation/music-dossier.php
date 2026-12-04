@@ -102,7 +102,18 @@ $renderCards = static function (array $values, string $class, callable $items, c
     <?php if (($playback['verification_status'] ?? '') === 'VERIFIED' && $playbackInstruments !== []): ?>
     <div class="music-playback" data-music-playback data-playback-method="<?php echo esc_attr((string) ($playback['method'] ?? '')); ?>" data-playback-rights="<?php echo esc_attr((string) ($playback['rights'] ?? '')); ?>" aria-label="Trình phát bản nhạc">
       <div class="music-playback-controls">
-        <label>Nhạc cụ <select data-playback-instrument aria-label="Chọn nhạc cụ để phát bản nhạc"><?php foreach (['PIANO' => 'Piano', 'BELL' => 'Bell', 'GONG' => 'Gong/Côn'] as $instrumentKey => $instrumentLabel): if (in_array($instrumentKey, $playbackInstruments, true)): ?><option value="<?php echo esc_attr($instrumentKey); ?>"><?php echo esc_html($instrumentLabel); ?></option><?php endif; endforeach; ?>
+        <?php $voices = [
+            'CHURCH_BELL' => ['BELL', 'Chuông nhà thờ'],
+            'CLOCK_ROD' => ['GONG', 'Côn đồng hồ'],
+            'BRONZE_ROD' => ['GONG', 'Côn đồng'],
+            'STEEL_ROD' => ['GONG', 'Côn thép'],
+            'PIANO' => ['PIANO', 'Piano'],
+        ]; ?>
+        <label>Âm sắc mô phỏng <select data-playback-instrument>
+          <?php foreach ($voices as $voice => [$family, $label]): if (in_array($family, $playbackInstruments, true)): ?>
+            <option value="<?php echo esc_attr($voice); ?>"><?php echo esc_html($label); ?></option>
+          <?php endif; endforeach; ?>
+        </select></label>
 <?php if (!$hasMusicAudioSection && empty($sections['score']['reference']['events'])): ?>
   <p class="music-listening-unavailable">Chưa có tệp âm thanh công khai hoặc ấn bản có thể phát.</p>
 <?php endif; ?>
