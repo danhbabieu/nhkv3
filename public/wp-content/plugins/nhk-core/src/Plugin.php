@@ -282,7 +282,7 @@ final class Plugin {
             }, 10, 2);
             $homeGallery = new PublicMediaGalleryQuery($publicMedia, $publicAssets, $publicUsages, PublicMediaArticleLinkResolver::fromWordPress());
             $homeSemanticQuery = new HomeSemanticQuery($publicAuthority, $publicMedia, $publicVideos, $publicTypes, $publicStatus, $publicRoutes, $publicCollection, $homeGallery, null, $publicClaims, new \NHK\Core\Application\Video\VideoFrontendProjection(null, new \NHK\Core\Application\Video\VideoMediaPresentationResolver($publicMedia, $publicAssets, $publicUsages)));
-            add_filter('nhk_v3_home_semantic_modules', [$homeSemanticQuery, 'extend']);
+            add_filter('nhk_v3_home_semantic_modules', [$homeSemanticQuery, 'extend'], 10, 2);
             $claimOwnerUrl = static function (\NHK\Core\Domain\Knowledge\KnowledgeClaim $claim) use ($publicAuthority, $publicRoutes, $publicEligibility): ?string {
                 $metadata = $claim->provenance['metadata'] ?? [];
                 $subjectId = is_array($metadata) ? trim((string) ($metadata['subject_uuid'] ?? $metadata['subject_id'] ?? $metadata['canonical_subject_uuid'] ?? $metadata['canonical_subject_id'] ?? '')) : '';

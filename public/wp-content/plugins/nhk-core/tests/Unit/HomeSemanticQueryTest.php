@@ -28,10 +28,21 @@ final class HomeSemanticQueryTest extends TestCase
         $modules = (new HomeSemanticQuery(new InMemoryAuthorityRepository(), $this->media([]), $this->videos([]), new EntityTypeRegistry()))
             ->extend([]);
 
-        self::assertSame(['entities', 'media', 'videos', 'knowledge', 'hubs', 'clock_groups', 'explore_next', 'latest_feed', 'clock_groups_total', 'media_total', 'videos_total'], array_keys($modules));
+        self::assertSame(['entities', 'media', 'videos', 'knowledge', 'hubs', 'clock_groups', 'explore_next', 'latest_feed', 'clock_groups_total', 'media_total', 'videos_total', 'music'], array_keys($modules));
         self::assertSame([], $modules['entities']);
         self::assertSame([], $modules['explore_next']);
         self::assertArrayNotHasKey('odo', json_decode(json_encode($modules), true));
+    }
+
+    public function test_editorial_home_does_not_read_semantic_feed_candidates(): void
+    {
+        $media = $this->createMock(MediaRepository::class);
+        $media->expects(self::never())->method('list');
+        $modules = (new HomeSemanticQuery(new InMemoryAuthorityRepository(), $media, $this->videos([]), new EntityTypeRegistry()))
+            ->extend([], ['music', 'dictionary', 'hubs', 'clock_groups', 'media', 'videos']);
+
+        self::assertSame([], $modules['latest_feed']);
+        self::assertSame([], $modules['entities']);
     }
 
     public function test_home_hides_invalid_public_video_references(): void

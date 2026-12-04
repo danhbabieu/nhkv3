@@ -116,8 +116,8 @@ final class FrontendSemanticBootstrap
         $coverageAudit = new SemanticDossierCoverageAudit($types, $authority, static fn(AuthorityEntity $entity): array => $dossier->forEntity($entity));
         (new SemanticDossierCoverageAdminPage($coverageAudit, new CollectorCoverageAudit($authority, $collectorProfile), new \NHK\Core\Application\Collector\CollectorAuthoritySeedReconciler($authority)))->register();
 
-        add_filter('nhk_v3_home_semantic_modules', static function(array $modules) use ($status, $gallery, $knowledgeArchive, $media): array {
-            if ($status->knowledgeStorageReady()) {
+        add_filter('nhk_v3_home_semantic_modules', static function(array $modules, ?array $requested = null) use ($status, $knowledgeArchive): array {
+            if (($requested === null || in_array('knowledge', $requested, true)) && $status->knowledgeStorageReady()) {
                 $modules['knowledge'] = [];
                 foreach (($knowledgeArchive->archive(1, 6)['items'] ?? []) as $item) {
                     if (!is_array($item) || trim((string) ($item['text'] ?? '')) === '') continue;
@@ -125,7 +125,7 @@ final class FrontendSemanticBootstrap
                 }
             }
             return $modules;
-        }, 20, 1);
+        }, 20, 2);
 
         add_filter('nhk_v3_entity_detail_projection', static function(array $item, object $entity) use ($dossier, $claimProjection, $collectorProfile): array {
             if ($entity instanceof AuthorityEntity) {

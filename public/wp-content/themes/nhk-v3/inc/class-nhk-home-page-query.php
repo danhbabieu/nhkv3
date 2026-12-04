@@ -6,23 +6,30 @@ final class NHK_V3_Home_Page_Query
     /** @return array{featured:list<WP_Post>,latest:list<WP_Post>,latest_feed:list<array<string,mixed>>,sidebar:list<WP_Post>,sections:list<array<string,mixed>>,topics:list<WP_Term>,semantic:array<string,list<array<string,mixed>>>} */
     public function read(): array
     {
-        $latest = $this->posts(['posts_per_page' => 6, 'ignore_sticky_posts' => true]);
-        // sticky_posts are the editorial selection mechanism for homepage featured content.
-        $featured = $this->posts(['posts_per_page' => 3, 'post__in' => array_values(array_filter(array_map('intval', (array) get_option('sticky_posts')))), 'orderby' => 'post__in']);
-        if ($featured === []) $featured = $this->posts(['posts_per_page' => 3, 'offset' => 6, 'ignore_sticky_posts' => true]);
-        if ($featured === []) $featured = array_slice($latest, 0, 3);
+        $stickyIds = array_values(array_filter(array_map('intval', (array) get_option('sticky_posts'))));
+        $featured = $stickyIds === [] ? [] : $this->posts([
+            'posts_per_page' => 3,
+            'post__in' => $stickyIds,
+            'orderby' => 'post__in',
+        ]);
+        $featuredIds = array_column($featured, 'ID');
+        $latest = $this->posts(['posts_per_page' => 4, 'post__not_in' => $featuredIds]);
+        $shownIds = array_merge($featuredIds, array_column($latest, 'ID'));
         $sections = [];
-        foreach ([['Tri thức', 'tri-thuc'], ['Góc chia sẻ', 'goc-chia-se']] as [$label, $slug]) {
+        foreach (['ho-so-chuyen-sau', 'kinh-nghiem-thuc-hanh', 'goc-chia-se', 'tri-thuc-dong-ho'] as $slug) {
             $category = get_category_by_slug($slug);
             if (!$category) continue;
-            $posts = $this->posts(['cat' => $category->term_id, 'posts_per_page' => 3]);
+            $url = get_category_link($category);
+            if (is_wp_error($url)) continue;
+            $posts = $this->posts(['cat' => $category->term_id, 'posts_per_page' => 3, 'post__not_in' => $shownIds]);
             if ($posts === []) continue;
-            $sections[] = ['label' => $label, 'slug' => $slug, 'url' => home_url('/' . $slug . '/'), 'posts' => $posts];
+            $sections[] = ['label' => $category->name, 'url' => $url, 'posts' => $posts];
+            $shownIds = array_merge($shownIds, array_column($posts, 'ID'));
         }
         $topics = array_values(array_filter(get_categories(['hide_empty' => true, 'number' => 6, 'orderby' => 'count', 'order' => 'DESC']), static fn (WP_Term $term): bool => $term->count > 0));
-        $semantic = apply_filters('nhk_v3_home_semantic_modules', ['entities' => [], 'media' => [], 'videos' => []]);
+        $semantic = apply_filters('nhk_v3_home_semantic_modules', [], ['music', 'dictionary', 'hubs', 'clock_groups', 'media', 'videos']);
         $semantic = is_array($semantic) ? $semantic : ['entities' => [], 'media' => [], 'videos' => []];
-        $latestFeed = is_array($semantic['latest_feed'] ?? null) ? $semantic['latest_feed'] : [];
+        $latestFeed = [];
         foreach ($latest as $post) {
             $thumbnailId = has_post_thumbnail($post) ? (int) get_post_thumbnail_id($post) : 0;
             $image = $thumbnailId > 0 ? wp_get_attachment_image_src($thumbnailId, 'medium') : false;
@@ -42,6 +49,6 @@ final class NHK_V3_Home_Page_Query
     /** @return list<WP_Post> */
     private function posts(array $args): array
     {
-        return (new WP_Query(array_merge(['post_type' => 'post', 'post_status' => 'publish', 'orderby' => ['date' => 'DESC', 'ID' => 'DESC']], $args))->posts ?: []);
+        return (new WP_Query(array_merge(['post_type' => 'post', 'post_status' => 'publish', 'ignore_sticky_posts' => true, 'no_found_rows' => true, 'has_password' => false, 'orderby' => ['date' => 'DESC', 'ID' => 'DESC']], $args))->posts ?: []);
     }
 }

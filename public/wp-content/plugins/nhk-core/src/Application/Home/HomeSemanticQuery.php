@@ -48,12 +48,22 @@ final class HomeSemanticQuery
         private ?VideoFrontendProjection $videoProjectionOverride = null,
     ) {}
 
-    public function extend(array $modules): array
+    public function extend(array $modules, ?array $requested = null): array
     {
         foreach (['entities','media','videos','knowledge','hubs','clock_groups','explore_next','latest_feed'] as $key) if (!isset($modules[$key]) || !is_array($modules[$key])) $modules[$key] = [];
         foreach (['clock_groups_total', 'media_total', 'videos_total'] as $key) if (!isset($modules[$key])) $modules[$key] = 0;
 
+        $wants = static fn (string $module): bool => $requested === null || in_array($module, $requested, true);
+        $modules['music'] = [];
+        $musicArchive = null;
         if ($this->ready('authority')) {
+            if ($wants('music')) {
+                $musicArchive = $this->collection()->archive('music', 1, 6);
+                foreach ($musicArchive['items'] as $item) {
+                    $modules['music'][] = ['title' => $item['name'], 'url' => $item['url']];
+                }
+            }
+
             $clockGroups = $this->collection()->curatedClockTypeArchive(6);
             if ((int) ($clockGroups['total'] ?? 0) > 0) {
                 $modules['clock_groups_total'] = (int) $clockGroups['total'];
@@ -70,19 +80,20 @@ final class HomeSemanticQuery
                     ];
                 }
             }
+            $entityCount = count($modules['entities']);
             foreach ($this->types->all() as $definition) {
-                $archive = $this->collection()->archive($definition->type, 1, 6);
+                $archive = ($definition->type === 'music' ? $musicArchive : null) ?? $this->collection()->archive($definition->type, 1, 6);
                 $archivePath = $this->routes()->archivePath($definition->type);
                 if ($archivePath !== null && (int) ($archive['total'] ?? 0) > 0) $modules['hubs'][] = ['type' => $definition->type, 'total' => (int) $archive['total'], 'url' => $archivePath];
                 foreach ($archive['items'] as $item) {
-                    $modules['entities'][] = [
+                    if ($wants('entities')) $modules['entities'][] = [
                         'type' => $item['type'],
                         'title' => $item['name'],
                         'url' => (new PublicSeoProjection())->project(['path' => $item['url'], 'eligible' => true, 'readiness' => SeoReadinessResult::READY, 'canonical_url' => $item['url'], 'public_eligible' => true], ['type' => 'Entity'])['internal_link'],
                         'image_url' => $item['media']['representative']['url'] ?? null,
                         'image_alt' => $item['media']['representative']['alt'] ?? $item['name'],
                     ];
-                    if (count($modules['entities']) >= 8) break 2;
+                    if (++$entityCount >= 8) break 2;
                 }
             }
         }
@@ -144,13 +155,13 @@ final class HomeSemanticQuery
             }
         }
 
-        if ($this->ready('knowledge') && $this->knowledge !== null) {
+        if ($wants('knowledge') && $this->ready('knowledge') && $this->knowledge !== null) {
             foreach (($this->knowledge->archive(1, 6)['items'] ?? []) as $item) {
                 if (!is_array($item) || trim((string) ($item['text'] ?? '')) === '') continue;
                 $modules['knowledge'][] = ['text' => (string) $item['text'], 'type' => (string) ($item['type'] ?? '')];
             }
         }
-        $modules['latest_feed'] = $this->latestFeed($modules);
+        if ($wants('latest_feed')) $modules['latest_feed'] = $this->latestFeed($modules);
         $modules['hubs'] = PublicNavigationDefinition::sortHubItems($modules['hubs']);
         return $modules;
     }

@@ -27,7 +27,14 @@ final class FrontendContractTest extends TestCase
         self::assertStringContainsString('NHK_V3_Home_Page_Query', $frontPage);
         self::assertStringNotContainsString('new WP_Query', $frontPage);
         self::assertStringContainsString('nhk_v3_home_semantic_modules', $query);
-        self::assertStringContainsString('<h1>Chia sẻ kinh nghiệm sưu tầm.</h1>', $frontPage);
+        $sections = ['template-parts/specimen-collection', 'id="home-music-title"', 'dictionary-home', 'id="featured-title"', 'id="home-latest-title"', 'topics-section', 'home-hubs'];
+        $previous = -1;
+        foreach ($sections as $section) {
+            $position = strpos($frontPage, $section);
+            self::assertNotFalse($position, $section);
+            self::assertGreaterThan($previous, $position, $section);
+            $previous = $position;
+        }
     }
 
     public function test_public_discovery_links_use_vietnamese_hubs_and_not_technical_archives(): void
@@ -663,7 +670,7 @@ final class FrontendContractTest extends TestCase
         self::assertStringContainsString('nhk_v3_public_type((string) ($item[\'type\'] ?? \'\'))', (string) file_get_contents(dirname(__DIR__, 4) . '/themes/nhk-v3/entity.php'));
         self::assertStringContainsString('nhk_v3_public_type((string) ($item[\'type\'] ?? $group))', (string) file_get_contents(dirname(__DIR__, 4) . '/themes/nhk-v3/index.php'));
         self::assertStringContainsString('nhk_v3_public_type((string) ($item[\'type\'] ?? \'\'))', (string) file_get_contents(dirname(__DIR__, 4) . '/themes/nhk-v3/single.php'));
-        self::assertStringContainsString('nhk_v3_public_type((string) $item[\'type\'])', (string) file_get_contents(dirname(__DIR__, 4) . '/themes/nhk-v3/front-page.php'));
+        self::assertStringContainsString('nhk_v3_public_type((string) ($hub[\'type\'] ?? \'\'))', (string) file_get_contents(dirname(__DIR__, 4) . '/themes/nhk-v3/front-page.php'));
         self::assertStringContainsString('nhk_v3_public_type((string) $claim[\'type\'])', (string) file_get_contents(dirname(__DIR__, 4) . '/themes/nhk-v3/knowledge.php'));
         self::assertStringContainsString("'catalog' => 'catalogue'", $functions);
         self::assertStringContainsString('function nhk_v3_public_value', $functions);
