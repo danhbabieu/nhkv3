@@ -62,6 +62,11 @@ final class SemanticDossierQuery implements EntityDossierReader
     /** @return array<string,mixed> */
     public function forEntity(AuthorityEntity $entity): array
     {
+        return $this->routes->withReadMemo(fn (): array => $this->projectEntity($entity));
+    }
+
+    private function projectEntity(AuthorityEntity $entity): array
+    {
         if (!$this->types->has($entity->entityType) || !$entity->active() || !$this->eligibility->evaluate($entity)->eligible) {
             return $this->unavailable('ENTITY_NOT_PUBLIC');
         }
