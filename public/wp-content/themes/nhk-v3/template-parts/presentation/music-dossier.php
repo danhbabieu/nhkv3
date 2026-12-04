@@ -6,10 +6,15 @@ $args = is_array($args ?? null) ? $args : [];
 $dossier = is_array($args['dossier'] ?? null) ? $args['dossier'] : [];
 $sections = is_array($dossier['sections'] ?? null) ? $dossier['sections'] : [];
 $sectionOrder = is_array($dossier['section_order'] ?? null) ? array_values(array_filter($dossier['section_order'], 'is_string')) : [];
+$sectionOrder = array_values(array_intersect(
+    ['identity', 'score', 'audio', 'introduction', 'history', 'structure', 'library', 'clock_application', 'variants', 'related_entities', 'research', 'sources', 'related_melodies'],
+    $sectionOrder
+));
+$publicText = static fn(string $text): string => (string) preg_replace('/^CLAIM\s+[A-Z0-9]+:\s*/iu', '', $text);
 $sectionHeadings = [
     'identity' => 'Hồ sơ âm nhạc', 'introduction' => 'Giới thiệu', 'history' => 'Lịch sử & bối cảnh',
     'structure' => 'Cấu trúc âm nhạc', 'variants' => 'Biến thể', 'clock_application' => 'Ứng dụng trên đồng hồ',
-    'related_entities' => 'Thực thể liên quan', 'score' => 'Bản nhạc', 'audio' => 'Âm thanh',
+    'related_entities' => 'Đồng hồ và hồ sơ liên quan', 'score' => 'Nghe và xem nốt', 'audio' => 'Bản thu và âm thanh tham chiếu',
     'library' => 'Thư viện tư liệu', 'research' => 'Nghiên cứu & đối chiếu', 'sources' => 'Nguồn tham chiếu',
     'related_melodies' => 'Giai điệu liên quan',
 ];
@@ -17,7 +22,8 @@ $items = static function (mixed $value): array {
     if (!is_array($value)) return [];
     return array_values(array_filter($value, static fn(mixed $item): bool => is_array($item) && trim((string) ($item['text'] ?? $item['title'] ?? $item['name'] ?? $item['source_title'] ?? $item['term'] ?? $item['image_url'] ?? $item['thumbnail_url'] ?? '')) !== ''));
 };
-$hasMusicAudioSection = false;
+
+$hasMusicAudioSection = !empty($sections['audio']['items']);
 $publicUrl = static fn(mixed $value): string => function_exists('nhk_v3_public_url') ? nhk_v3_public_url($value) : (is_string($value) ? trim($value) : '');
 $typeLabel = static fn(mixed $type): string => match ((string) $type) {
     'product' => 'Sản phẩm', 'specimen' => 'Hiện vật', 'variant' => 'Biến thể', 'model' => 'Mẫu đồng hồ',
@@ -43,13 +49,14 @@ $relationContext = static function (array $item): string {
     $origin = ($item['origin']['kind'] ?? '') === 'DERIVED' ? 'Liên hệ suy ra' : (($item['origin']['kind'] ?? '') === 'DIRECT' ? 'Liên hệ trực tiếp' : '');
     return trim($origin . ($origin !== '' ? ' · ' : '') . $context);
 };
-$renderCards = static function (array $values, string $class, callable $items, callable $publicUrl, callable $typeLabel, callable $relationContext): void {
+$renderCards = static function (array $values, string $class, callable $items, callable $publicUrl, callable $typeLabel, callable $relationContext) use ($publicText): void {
     $values = $items($values);
     if ($values === []) return;
     echo '<div class="' . esc_attr($class) . '">';
     foreach ($values as $item) {
         $url = $publicUrl($item['url'] ?? null);
         $title = trim((string) ($item['title'] ?? $item['name'] ?? $item['source_title'] ?? $item['text'] ?? $item['term'] ?? ''));
+        $title = $publicText($title);
         if ($title === '') continue;
         echo '<article class="related-card">';
         if (($item['type'] ?? '') !== '') echo '<span class="related-type">' . esc_html($typeLabel($item['type'])) . '</span>';
@@ -59,6 +66,20 @@ $renderCards = static function (array $values, string $class, callable $items, c
         if (($item['excerpt'] ?? '') !== '') echo '<span>' . esc_html((string) $item['excerpt']) . '</span>';
         if (($item['definition'] ?? '') !== '') echo '<span>' . esc_html((string) $item['definition']) . '</span>';
         if (($item['locator'] ?? '') !== '') echo '<small>' . esc_html((string) $item['locator']) . '</small>';
+        $citations = $items($item['evidence'] ?? []);
+        if ($citations !== []) {
+            echo '<ul class="music-citations" aria-label="Nguồn cho nhận định này">';
+            foreach ($citations as $citation) {
+                $label = trim((string) ($citation['source_title'] ?? $citation['title'] ?? '')) ?: 'Tư liệu nguồn';
+                $source = $publicUrl($citation['url'] ?? null);
+                echo '<li>';
+                if ($source !== '') echo '<a href="' . esc_url($source) . '">' . esc_html($label) . '</a>';
+                else echo esc_html($label);
+                if (!empty($citation['locator'])) echo ' · ' . esc_html((string) $citation['locator']);
+                echo '</li>';
+            }
+            echo '</ul>';
+        }
         echo '</article>';
     }
     echo '</div>';
@@ -68,7 +89,7 @@ $renderCards = static function (array $values, string $class, callable $items, c
 <section id="music-dossier" class="dossier-section music-dossier" data-local-preview="false" aria-labelledby="music-dossier-title">
 <?php foreach ($sectionOrder as $sectionKey): $section = is_array($sections[$sectionKey] ?? null) ? $sections[$sectionKey] : []; $heading = $sectionHeadings[$sectionKey] ?? 'Hồ sơ âm nhạc'; if ($sectionKey === 'identity'): $identity = $section; $name = (string) ($identity['name'] ?? 'Bản nhạc'); ?>
   <div class="section-head"><div><p class="eyebrow">Hồ sơ âm nhạc</p><h2 id="music-dossier-title"><?php echo esc_html($name); ?></h2></div></div>
-  <?php if (($identity['summary'] ?? '') !== ''): ?><p class="entity-lead music-dossier-summary"><?php echo esc_html(nhk_v3_public_copy((string) $identity['summary'])); ?></p><?php endif; ?>
+  <?php if (($identity['summary'] ?? '') !== ''): ?><p class="entity-lead music-dossier-summary"><?php echo esc_html(nhk_v3_public_copy($publicText((string) $identity['summary']))); ?></p><?php endif; ?>
 <?php elseif ($sectionKey === 'score' && is_array($section['reference'] ?? null) && !empty($section['reference']['events'])): $score = $section['reference']; ?>
   <section id="music-score" class="music-dossier-section music-score" aria-labelledby="music-score-title">
     <div class="section-head"><div><p class="eyebrow">Bản nhạc</p><h3 id="music-score-title"><?php echo esc_html($heading); ?></h3></div><span class="music-reference-status">Có dữ liệu tham chiếu</span></div>
@@ -81,12 +102,19 @@ $renderCards = static function (array $values, string $class, callable $items, c
     <?php if (($playback['verification_status'] ?? '') === 'VERIFIED' && $playbackInstruments !== []): ?>
     <div class="music-playback" data-music-playback data-playback-method="<?php echo esc_attr((string) ($playback['method'] ?? '')); ?>" data-playback-rights="<?php echo esc_attr((string) ($playback['rights'] ?? '')); ?>" aria-label="Trình phát bản nhạc">
       <div class="music-playback-controls">
-        <label>Nhạc cụ <select data-playback-instrument aria-label="Chọn nhạc cụ để phát bản nhạc"><?php foreach (['PIANO' => 'Piano', 'BELL' => 'Bell', 'GONG' => 'Gong/Côn'] as $instrumentKey => $instrumentLabel): if (in_array($instrumentKey, $playbackInstruments, true)): ?><option value="<?php echo esc_attr($instrumentKey); ?>"><?php echo esc_html($instrumentLabel); ?></option><?php endif; endforeach; ?></select></label>
+        <label>Nhạc cụ <select data-playback-instrument aria-label="Chọn nhạc cụ để phát bản nhạc"><?php foreach (['PIANO' => 'Piano', 'BELL' => 'Bell', 'GONG' => 'Gong/Côn'] as $instrumentKey => $instrumentLabel): if (in_array($instrumentKey, $playbackInstruments, true)): ?><option value="<?php echo esc_attr($instrumentKey); ?>"><?php echo esc_html($instrumentLabel); ?></option><?php endif; endforeach; ?>
+<?php if (!$hasMusicAudioSection && empty($sections['score']['reference']['events'])): ?>
+  <p class="music-listening-unavailable">Chưa có tệp âm thanh công khai hoặc ấn bản có thể phát.</p>
+<?php endif; ?>
+</select></label>
         <label>Nhịp độ <output data-playback-tempo-value>100%</output><input type="range" min="50" max="150" step="1" value="100" data-playback-tempo aria-label="Nhịp độ từ 50 đến 150 phần trăm"></label>
-        <label>Thời lượng <select data-playback-duration aria-label="Chọn thời lượng phát"><option value="15">15 phút</option><option value="30">30 phút</option><option value="45">45 phút</option><option value="60">60 phút</option></select></label>
+        <label>Thời lượng <select data-playback-duration aria-label="Chọn thời lượng phát"><option value="once">Một lượt</option><option value="15">15 phút</option><option value="30">30 phút</option><option value="45">45 phút</option><option value="60">60 phút</option></select></label>
         <button type="button" data-playback-action="play">Phát</button><button type="button" data-playback-action="pause">Tạm dừng</button><button type="button" data-playback-action="stop">Dừng</button><button type="button" data-playback-action="replay">Phát lại</button>
       </div>
-      <progress max="1" value="0" data-playback-progress aria-label="Tiến độ bản nhạc"></progress><span data-playback-time aria-live="off">0:00 / 15:00</span>
+      <?php if (in_array('PIANO', $playbackInstruments, true)): ?>
+        <div class="music-piano" data-music-piano role="group" aria-label="Phím piano của ấn bản này" hidden></div>
+      <?php endif; ?>
+      <progress max="1" value="0" data-playback-progress aria-label="Tiến độ bản nhạc"></progress><span data-playback-time aria-live="off">0:00</span>
       <p class="music-score-meta">Âm thanh tổng hợp theo phương pháp: <?php echo esc_html((string) ($playback['method'] ?? '')); ?> · Quyền: <?php echo esc_html((string) ($playback['rights'] ?? '')); ?> · Không phải bản ghi lịch sử.</p>
     </div>
     <?php endif; ?>
@@ -112,19 +140,14 @@ $renderCards = static function (array $values, string $class, callable $items, c
     </div>
   </section>
 <?php elseif ($sectionKey === 'library'): ?>
-  <section id="music-library" class="music-dossier-section music-section-library" aria-labelledby="music-library-title"><div class="section-head"><div><p class="eyebrow">Hồ sơ âm nhạc</p><h3 id="music-library-title"><?php echo esc_html($heading); ?></h3></div></div>
+  <section id="music-library" class="music-dossier-section music-section-library" aria-labelledby="music-library-title"><div class="section-head"><div><h3 id="music-library-title"><?php echo esc_html($heading); ?></h3></div></div>
     <?php $renderCards($section['videos'] ?? [], 'related-grid music-library-videos', $items, $publicUrl, $typeLabel, $relationContext); $renderCards($section['articles'] ?? [], 'related-grid music-library-articles', $items, $publicUrl, $typeLabel, $relationContext); if (!empty($section['media'])): ?><div class="media-mosaic music-library-media"><?php foreach ($items($section['media']) as $media): $visual = function_exists('nhk_v3_media_presentation') ? nhk_v3_media_presentation($media) : ['url' => '']; if (($visual['url'] ?? '') === '') continue; ?><figure class="media-figure"><img src="<?php echo esc_url((string) $visual['url']); ?>" alt="<?php echo esc_attr((string) ($media['alt'] ?? 'Tư liệu hình ảnh')); ?>" loading="lazy" decoding="async"><figcaption><?php echo esc_html((string) ($media['title'] ?? 'Tư liệu hình ảnh')); ?></figcaption></figure><?php endforeach; ?></div><?php endif; ?>
   </section>
 <?php elseif ($section !== []): ?>
-  <section id="music-<?php echo esc_attr($sectionKey); ?>" class="music-dossier-section music-section-<?php echo esc_attr($sectionKey); ?>" aria-labelledby="music-<?php echo esc_attr($sectionKey); ?>-title"><div class="section-head"><div><p class="eyebrow">Hồ sơ âm nhạc</p><h3 id="music-<?php echo esc_attr($sectionKey); ?>-title"><?php echo esc_html($heading); ?></h3></div></div>
+  <section id="music-<?php echo esc_attr($sectionKey); ?>" class="music-dossier-section music-section-<?php echo esc_attr($sectionKey); ?>" aria-labelledby="music-<?php echo esc_attr($sectionKey); ?>-title"><div class="section-head"><div><h3 id="music-<?php echo esc_attr($sectionKey); ?>-title"><?php echo esc_html($heading); ?></h3></div></div>
     <?php $renderCards($section['claims'] ?? [], 'music-claim-stack', $items, $publicUrl, $typeLabel, $relationContext); $renderCards($section['items'] ?? [], 'related-grid', $items, $publicUrl, $typeLabel, $relationContext); $renderCards($section['dictionary'] ?? [], 'related-grid', $items, $publicUrl, $typeLabel, $relationContext); $renderCards($section['evidence'] ?? [], 'evidence-list', $items, $publicUrl, $typeLabel, $relationContext); ?>
   </section>
 <?php endif; endforeach; ?>
-<?php if (!$hasMusicAudioSection): ?>
-  <section id="music-audio" class="music-dossier-section music-audio" aria-labelledby="music-audio-title">
-    <div class="section-head"><div><p class="eyebrow">Âm thanh</p><h3 id="music-audio-title">Nghe tham chiếu</h3></div></div>
-    <div class="music-audio-list"><article class="music-audio-card music-audio-card--unavailable"><h4>Bản phát tham chiếu</h4><p class="music-listening-unavailable">Chưa có tệp âm thanh công khai để phát. Tư liệu âm thanh sẽ xuất hiện sau khi được kiểm tra và công bố theo quy trình tư liệu của NHK.</p></article></div>
-  </section>
-<?php endif; ?>
+
 </section>
 <?php endif; ?>

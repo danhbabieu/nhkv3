@@ -47,7 +47,7 @@ final class MusicDossierProjection
         if ($variants !== []) $sections['variants'] = ['items' => $variants];
         $clockApplication = $this->relationItems($relations, ['movements']);
         if ($clockApplication !== []) $sections['clock_application'] = ['items' => $clockApplication];
-        $relatedEntities = $this->relationItems($relations, ['brands', 'models', 'specimens', 'products']);
+        $relatedEntities = $this->relationItems($relations, ['specimens', 'models', 'brands', 'products']);
         if ($relatedEntities !== []) $sections['related_entities'] = ['items' => $relatedEntities];
 
         $library = [

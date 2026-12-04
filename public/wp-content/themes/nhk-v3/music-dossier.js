@@ -212,7 +212,7 @@
     let scoreEvents = [];
     try { scoreEvents = JSON.parse(scoreHost.dataset.scoreEvents || '[]'); } catch (error) { scoreEvents = []; }
     scoreEvents = scoreEvents.filter((event) => event && Number.isFinite(Number(event.start_ms)) && Number.isFinite(Number(event.duration_ms)));
-    const playableEvents = scoreEvents.filter((event) => !event.rest && Number.isInteger(Number(event.octave)));
+    const playableEvents = scoreEvents.filter((event) => !event.rest && /^[A-G](?:#|b)?$/.test(event.pitch_class) && /^[0-9]$/.test(String(event.octave)));
     const instrument = playback.querySelector('[data-playback-instrument]');
     const tempo = playback.querySelector('[data-playback-tempo]');
     const tempoValue = playback.querySelector('[data-playback-tempo-value]');
@@ -235,7 +235,7 @@
       if (!scoreEvents.length) return 0;
       return Math.max(...scoreEvents.map((event) => Number(event.start_ms) + Number(event.duration_ms))) / 1000;
     };
-    const selectedDuration = () => Math.max(15, Math.min(60, Number(duration?.value || 15))) * 60;
+    const selectedDuration = () => duration?.value === 'once' || !duration ? secondsPerSequence() / tempoScale() : Math.max(15, Math.min(60, Number(duration.value))) * 60;
     const tempoScale = () => Math.max(0.5, Math.min(1.5, Number(tempo?.value || 100) / 100));
     const clearScheduled = () => { scheduled.forEach((node) => { try { node.stop(); } catch (error) {} try { node.disconnect(); } catch (error) {} }); scheduled = []; };
     const envelope = (gain, start, length, peak) => { gain.gain.setValueAtTime(0.0001, start); gain.gain.exponentialRampToValueAtTime(peak, start + 0.012); gain.gain.exponentialRampToValueAtTime(0.0001, start + Math.max(0.03, length)); };
@@ -263,7 +263,7 @@
       const ratio = Math.min(1, elapsed / total);
       if (progress) progress.value = String(ratio);
       if (time) time.textContent = `${formatTime(elapsed)} / ${formatTime(total)}`;
-      const activeMs = (elapsed % Math.max(1, secondsPerSequence() / tempoScale())) * 1000;
+      const activeMs = (elapsed % (secondsPerSequence() / tempoScale())) * tempoScale() * 1000;
       root.querySelectorAll('.music-score-event, [data-music-score-note]').forEach((event) => { const active = activeMs >= Number(event.dataset.startMs || 0) && activeMs < Number(event.dataset.endMs || 0); event.toggleAttribute('aria-current', active); event.classList.toggle('is-active', active); });
       if (state === 'playing' && elapsed >= total) { stop(); return; }
       raf = window.requestAnimationFrame(update);
@@ -278,15 +278,37 @@
       const first = Math.floor(offsetSeconds / sequence);
       for (let loop = first; loop * sequence < limit; loop += 1) {
         playableEvents.forEach((event) => {
-          const when = start + loop * sequence + (Number(event.start_ms) / 1000) / scale;
+          const when = start + loop * sequence + (Number(event.start_ms) / 1000) / scale - offsetSeconds;
           const length = (Number(event.duration_ms) / 1000) / scale;
-          if (when < start + limit && when + length > start) voice(event, when, length, instrument?.value || 'PIANO');
+          if (when < start + limit - offsetSeconds && when >= start) voice(event, when, length, instrument?.value || 'PIANO');
         });
       }
       startedAt = context.currentTime - offsetSeconds;
     };
     const ensureContext = async () => { if (!context) { context = new AudioContextClass(); master = context.createGain(); master.gain.value = 0.72; master.connect(context.destination); } if (context.state === 'suspended') await context.resume(); };
-    const play = async (restart = false) => { if (!scoreEvents.length) return; await ensureContext(); if (restart) pausedAt = 0; if (state === 'playing') return; schedule(pausedAt); state = 'playing'; window.cancelAnimationFrame(raf); raf = window.requestAnimationFrame(update); };
+    const previewNote = async (event) => {
+      if (!event) return;
+      await ensureContext();
+      voice(event, context.currentTime + 0.02, 0.42, 'PIANO');
+    };
+    const piano = playback.querySelector('[data-music-piano]');
+    if (piano && playableEvents.length) {
+      const notes = new Map(playableEvents.map((event) => [midi(event), event]));
+      const keys = [...notes].sort(([left], [right]) => left - right);
+      keys.forEach(([, event]) => {
+        const key = document.createElement('button');
+        key.type = 'button';
+        key.textContent = `${event.pitch_class}${event.octave}`;
+        key.classList.toggle('music-piano-accidental', /[#b]/.test(event.pitch_class));
+        key.addEventListener('click', () => { void previewNote(event); });
+        piano.appendChild(key);
+      });
+      piano.hidden = false;
+      root.__musicSeekTo = (startMs) => {
+        void previewNote(playableEvents.find((event) => Number(event.start_ms) === startMs));
+      };
+    }
+    const play = async (restart = false) => { if (!playableEvents.length || selectedDuration() <= 0) return; await ensureContext(); if (restart) pausedAt = 0; if (state === 'playing') return; schedule(pausedAt); state = 'playing'; window.cancelAnimationFrame(raf); raf = window.requestAnimationFrame(update); };
     const pause = () => { if (state !== 'playing' || !context) return; pausedAt = Math.max(0, context.currentTime - startedAt); clearScheduled(); state = 'paused'; update(); };
     const stop = () => { clearScheduled(); window.cancelAnimationFrame(raf); pausedAt = 0; state = 'stopped'; if (progress) progress.value = '0'; if (time) time.textContent = `0:00 / ${formatTime(selectedDuration())}`; root.querySelectorAll('.music-score-event, [data-music-score-note]').forEach((event) => { event.removeAttribute('aria-current'); event.classList.remove('is-active'); }); };
     const replay = () => { stop(); void play(true); };
@@ -298,6 +320,7 @@
     duration?.addEventListener('change', () => { if (time && state !== 'playing') time.textContent = `0:00 / ${formatTime(selectedDuration())}`; if (state === 'playing') { pausedAt = Math.max(0, context.currentTime - startedAt); schedule(pausedAt); } });
     instrument?.addEventListener('change', () => { if (state === 'playing') { pausedAt = Math.max(0, context.currentTime - startedAt); schedule(pausedAt); } });
     root.__musicPlayback = { play, pause, stop, replay, getState: () => state, getScheduledCount: () => scheduled.length, getScorePitches: () => playableEvents.map((event) => `${event.pitch_class}${event.octave}`) };
+    if (time) time.textContent = `0:00 / ${formatTime(selectedDuration())}`;
     if (tempoValue) tempoValue.value = '100%';
   }
 })();

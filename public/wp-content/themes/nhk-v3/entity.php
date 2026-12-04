@@ -143,7 +143,7 @@ get_header();
   <?php endif; ?>
   <div class="<?php echo $catalogueDetail ? 'catalogue-body' : 'semantic-layout'; ?>">
     <div class="semantic-main">
-      <?php if ($readerGuideHasContent): ?><section id="dinh-huong" class="dossier-section reader-guide" aria-labelledby="reader-guide-title">
+      <?php if ($readerGuideHasContent && !$isMusicDossier): ?><section id="dinh-huong" class="dossier-section reader-guide" aria-labelledby="reader-guide-title">
         <div class="section-head"><div><p class="eyebrow">Mở hồ sơ</p><h2 id="reader-guide-title">Đọc hồ sơ này theo bốn câu hỏi</h2></div></div>
         <div class="reader-guide-grid">
           <?php foreach ($readerGuideLabels as $guideKey => $guideLabel): $guide = is_array($readerGuide[$guideKey] ?? null) ? $readerGuide[$guideKey] : ['status' => 'EMPTY', 'items' => []]; $guideItems = is_array($guide['items'] ?? null) ? array_values(array_filter($guide['items'], static fn($item): bool => is_array($item) && trim((string) ($item['text'] ?? '')) !== '')) : []; ?>

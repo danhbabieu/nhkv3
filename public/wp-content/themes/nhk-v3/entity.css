@@ -53,3 +53,8 @@
   .featured-body h3{font-size:1.45rem}
   .featured-support{gap:10px}
 }
+
+.music-piano:not([hidden]){display:flex;gap:.375rem;overflow-x:auto;padding:.5rem;margin:.75rem 0}
+.music-piano button{flex:0 0 3rem;min-height:4.25rem;border:1px solid var(--nhk-border);border-radius:.35rem;background:var(--nhk-surface);color:var(--nhk-ink);cursor:pointer}
+.music-piano button.music-piano-accidental{background:#29231e;color:#fff}
+.music-piano button:focus-visible{outline:2px solid var(--nhk-accent);outline-offset:2px}
