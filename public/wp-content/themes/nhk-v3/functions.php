@@ -24,7 +24,13 @@ function nhk_v3_home_thumbnail(int $attachmentId, bool $large = true): ?array
     foreach ($sizes as $size) {
         $image = wp_get_attachment_image_src($attachmentId, $size);
         if (!is_array($image)) continue;
-        [$url, $width, $height] = $image;
+        [$url, $width, $height, $isIntermediate] = $image;
+        if (!$isIntermediate) {
+            // WordPress may report constrained dimensions while returning the full file.
+            $metadata = wp_get_attachment_metadata($attachmentId);
+            $width = (int) ($metadata['width'] ?? 0);
+            $height = (int) ($metadata['height'] ?? 0);
+        }
         $url = esc_url_raw($url);
         if ($url === '' || min($width, $height) < 1 || max($width, $height) > $limit) continue;
         return ['url' => $url, 'width' => (int) $width, 'height' => (int) $height];
