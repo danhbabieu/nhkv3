@@ -2488,13 +2488,21 @@ final class Plugin {
 
     private static function relationBackfill(CanonicalInventoryService $canonicalInventory, GraphInventoryService $graphInventory): RelationBackfillService
     {
-        $canonicalByType = [];
-        foreach ($canonicalInventory->inventory([], 10000)->items as $record) {
-            if (($record['stable_key'] ?? '') !== '' && ($record['uuid'] ?? '') !== '') $canonicalByType[(string) $record['type']][(string) $record['stable_key']] = (string) $record['uuid'];
-        }
-        $planner = new LegacyRelationPlanner($canonicalByType);
-        $edges = $graphInventory->inventory([], 10000)->items;
-        $exists = static function (RelationBackfillCandidate $candidate) use ($edges): bool {
+        $planner = null;
+        $resolve = static function (array $record) use ($canonicalInventory, &$planner): mixed {
+            if (isset($record['edge_uuid'])) return ['status' => 'EXISTING'];
+            if ($planner === null) {
+                $canonicalByType = [];
+                foreach ($canonicalInventory->inventory([], 10000)->items as $item) {
+                    if (($item['stable_key'] ?? '') !== '' && ($item['uuid'] ?? '') !== '') $canonicalByType[(string) $item['type']][(string) $item['stable_key']] = (string) $item['uuid'];
+                }
+                $planner = new LegacyRelationPlanner($canonicalByType);
+            }
+            return $planner->resolve($record);
+        };
+        $edges = null;
+        $exists = static function (RelationBackfillCandidate $candidate) use ($graphInventory, &$edges): bool {
+            $edges ??= $graphInventory->inventory([], 10000)->items;
             foreach ($edges as $edge) {
                 if (($edge['source']['type'] ?? '') === $candidate->sourceType
                     && ($edge['source']['uuid'] ?? '') === $candidate->sourceUuid
@@ -2506,7 +2514,7 @@ final class Plugin {
             return false;
         };
         return new RelationBackfillService(
-            static fn (array $record): mixed => isset($record['edge_uuid']) ? ['status' => 'EXISTING'] : $planner->resolve($record),
+            $resolve,
             $exists,
             static fn (): array => array_merge($canonicalInventory->inventory([], 10000)->items, $graphInventory->inventory([], 10000)->items)
         );

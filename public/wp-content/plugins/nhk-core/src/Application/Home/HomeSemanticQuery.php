@@ -50,6 +50,11 @@ final class HomeSemanticQuery
 
     public function extend(array $modules, ?array $requested = null): array
     {
+        return $this->routes()->withReadMemo(fn (): array => $this->project($modules, $requested));
+    }
+
+    private function project(array $modules, ?array $requested): array
+    {
         foreach (['entities','media','videos','knowledge','hubs','clock_groups','explore_next','latest_feed'] as $key) if (!isset($modules[$key]) || !is_array($modules[$key])) $modules[$key] = [];
         foreach (['clock_groups_total', 'media_total', 'videos_total'] as $key) if (!isset($modules[$key])) $modules[$key] = 0;
 
