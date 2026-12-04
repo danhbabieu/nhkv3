@@ -38,8 +38,8 @@ html:not(.nhk-album-ready) .specimen-gallery .album-controls,html:not(.nhk-album
 
 /* Catalogue typography and spacing follow the theme's editorial colours. */
 .catalogue-intro .specimen-gallery {background:transparent}
-.catalogue-intro .album-stage {background:var(--nhk-surface);padding:clamp(.5rem,1vw,1rem)}
-.catalogue-intro .album-stage img {height:clamp(20rem,35vw,32rem)}
+.catalogue-intro .album-stage {background:var(--nhk-surface);padding:clamp(.5rem,1vw,1rem);border-radius:.4rem}
+.catalogue-intro .album-stage img {height:clamp(18rem,35vw,32rem)}
 .catalogue-identity {align-self:start}
 .catalogue-identity .eyebrow,.catalogue-gallery-note,.catalogue-facts dt {color:var(--nhk-muted)}
 .catalogue-configuration {font:1.2rem/1.5 Georgia,serif;margin:0 0 1.5rem}

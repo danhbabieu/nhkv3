@@ -47,6 +47,7 @@ $videos = array_values(array_filter($args['relations']['videos'] ?? [], static f
     <p class="eyebrow"><?php echo esc_html($eyebrow); ?></p>
     <h1><?php echo esc_html($name); ?></h1>
     <?php if ($configuration !== ''): ?><p class="catalogue-configuration"><?php echo esc_html($configuration); ?></p><?php endif; ?>
+    <?php if ($facts !== [] || $linkedFacts !== []): ?>
     <dl class="catalogue-facts">
       <?php foreach (['brands' => 'Thương hiệu', 'models' => 'Dòng máy', 'variants' => 'Phiên bản', 'dimensions' => 'Kích thước', 'movements' => 'Bộ máy', 'music' => 'Bản nhạc'] as $group => $label):
           $items = $linkedFacts[$group] ?? [];
@@ -62,6 +63,7 @@ $videos = array_values(array_filter($args['relations']['videos'] ?? [], static f
       <?php endforeach; ?>
       <?php foreach ($facts as $label => $value): ?><dt><?php echo esc_html($label); ?></dt><dd><?php echo esc_html((string) $value); ?></dd><?php endforeach; ?>
     </dl>
+    <?php endif; ?>
     <?php if ($state !== ''): ?><p><?php echo esc_html($state); ?></p><?php endif; ?>
     <?php foreach ($args['products'] as $product): if (!isset($states[$product['state'] ?? ''])) continue; ?><p><?php echo esc_html($states[$product['state']]); ?></p><?php endforeach; ?>
     <?php $contact = get_page_by_path('lien-he'); if ($contact && is_post_publicly_viewable($contact)): ?>
@@ -96,7 +98,8 @@ foreach ($args['gallery'] as $item) {
 <?php if ($details): ?>
 <section class="catalogue-technical"><h2>Khám phá chi tiết kỹ thuật</h2><div>
   <?php foreach ($details as $url => $item): ?>
-    <figure><a href="<?php echo esc_url($url); ?>"><img loading="lazy" src="<?php echo esc_url($url); ?>" alt="<?php echo esc_attr(($item['alt'] ?? '') ?: $name); ?>"></a>
+    <?php $preview = nhk_v3_media_presentation($item)['url']; ?>
+    <figure><a href="<?php echo esc_url($url); ?>"><img loading="lazy" decoding="async" src="<?php echo esc_url($preview ?: $url); ?>" alt="<?php echo esc_attr(($item['alt'] ?? '') ?: $name); ?>"></a>
       <?php $caption = trim((string) (($item['caption'] ?? '') ?: ($item['title'] ?? ''))); if ($caption !== ''): ?><figcaption><?php echo esc_html($caption); ?></figcaption><?php endif; ?>
     </figure>
   <?php endforeach; ?>

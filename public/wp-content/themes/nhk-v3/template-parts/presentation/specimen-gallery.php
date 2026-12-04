@@ -3,8 +3,9 @@ $images = [];
 foreach ([$args['primary'] ?? null, ...(array) ($args['gallery'] ?? [])] as $item) {
     if (!is_array($item)) continue;
     $visual = nhk_v3_media_presentation($item, false);
-    if ($visual['url'] !== '' && !isset($images[$visual['url']])) {
-        $images[$visual['url']] = ['item' => $item, 'visual' => $visual];
+    $key = (string) ($item['media_id'] ?? '') ?: $visual['url'];
+    if ($visual['url'] !== '' && !isset($images[$key])) {
+        $images[$key] = ['item' => $item, 'visual' => $visual];
     }
 }
 if ($images === []) return;
@@ -18,6 +19,7 @@ $images = array_values($images);
       <figure class="album-slide<?php echo $index === 0 ? ' is-active' : ''; ?>" data-album-slide>
         <a href="<?php echo esc_url($visual['url']); ?>" data-album-open>
           <img src="<?php echo esc_url($visual['url']); ?>" alt="<?php echo esc_attr($alt); ?>" loading="<?php echo $index === 0 ? 'eager' : 'lazy'; ?>" decoding="async"
+            <?php if ($visual['width'] > 0 && $visual['height'] > 0): ?>width="<?php echo esc_attr((string) $visual['width']); ?>" height="<?php echo esc_attr((string) $visual['height']); ?>"<?php endif; ?>
             <?php if ($visual['srcset'] !== ''): ?>srcset="<?php echo esc_attr($visual['srcset']); ?>"<?php endif; ?>
             <?php if ($visual['sizes'] !== ''): ?>sizes="<?php echo esc_attr($visual['sizes']); ?>"<?php endif; ?>>
         </a>

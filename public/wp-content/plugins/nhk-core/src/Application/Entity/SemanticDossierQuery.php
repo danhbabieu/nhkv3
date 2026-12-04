@@ -441,6 +441,7 @@ final class SemanticDossierQuery implements EntityDossierReader
         if ($item === null || trim((string) ($item['url'] ?? '')) === '') return null;
         return [
             'url' => (string) $item['url'],
+            'media_id' => (string) ($item['media_id'] ?? ''),
             'title' => (string) ($item['title'] ?? ''),
             'alt' => (string) ($item['alt'] ?? ''),
             'caption' => (string) ($item['caption'] ?? ''),
