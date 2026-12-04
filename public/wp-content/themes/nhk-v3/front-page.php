@@ -95,7 +95,7 @@ get_header();
   <section class="home-semantic-section clock-groups-home">
     <div class="section-head"><div><p class="eyebrow">Nhóm đồng hồ</p><h2>Khám phá theo nhóm đồng hồ</h2></div><?php if ((int) ($semantic['clock_groups_total'] ?? count($clockGroups)) > count($clockGroups)): ?><a class="text-link" href="<?php echo esc_url(home_url('/loai-dong-ho/')); ?>">Khám phá tất cả nhóm đồng hồ →</a><?php endif; ?></div>
     <div class="visual-card-grid clock-group-grid">
-      <?php foreach ($clockGroups as $item): get_template_part('template-parts/presentation/entity-card', null, ['item' => ['title' => $item['title'] ?? '', 'url' => $item['url'] ?? null, 'image_url' => $item['image_url'] ?? null, 'image_alt' => $item['image_alt'] ?? '', 'description' => $item['description'] ?? '', 'profile_label' => 'Nhóm đồng hồ']]); endforeach; ?>
+      <?php foreach ($clockGroups as $item): get_template_part('template-parts/presentation/entity-card', null, ['item' => ['title' => $item['title'] ?? '', 'url' => $item['url'] ?? null, 'image_url' => $item['image_url'] ?? null, 'attachment_id' => $item['attachment_id'] ?? null, 'image_alt' => $item['image_alt'] ?? '', 'description' => $item['description'] ?? '', 'profile_label' => 'Nhóm đồng hồ'], 'homepage' => true]); endforeach; ?>
     </div>
   </section>
   <?php endif; ?>
@@ -103,7 +103,7 @@ get_header();
   <?php $mediaItems = is_array($semantic['media'] ?? null) ? $semantic['media'] : []; if ($mediaItems !== []): ?>
   <section class="home-semantic-section visual-archive-section">
     <div class="section-head"><div><p class="eyebrow">Ảnh tư liệu</p><h2>Xem kỹ từng chi tiết qua ảnh</h2></div><?php if ((int) ($semantic['media_total'] ?? count($mediaItems)) > count($mediaItems)): ?><a class="text-link" href="<?php echo esc_url(home_url('/thu-vien/')); ?>">Mở thư viện →</a><?php endif; ?></div>
-    <div class="media-mosaic"><?php foreach ($mediaItems as $item): get_template_part('template-parts/presentation/media-card', null, ['item' => $item]); endforeach; ?></div>
+    <div class="media-mosaic"><?php foreach ($mediaItems as $item): get_template_part('template-parts/presentation/media-card', null, ['item' => $item, 'homepage' => true]); endforeach; ?></div>
   </section>
   <?php endif; ?>
 

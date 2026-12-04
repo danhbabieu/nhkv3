@@ -14,10 +14,10 @@ function nhk_v3_setup(): void
 }
 add_action('after_setup_theme', 'nhk_v3_setup');
 
-function nhk_v3_home_article_thumbnail(int $postId, bool $large = false, string $alt = '', string $class = ''): string
+/** @return array{url:string,width:int,height:int}|null */
+function nhk_v3_home_thumbnail(int $attachmentId, bool $large = true): ?array
 {
-    $attachmentId = (int) get_post_thumbnail_id($postId);
-    if ($attachmentId < 1) return '';
+    if ($attachmentId < 1) return null;
 
     $limit = $large ? 480 : 300;
     $sizes = $large ? ['nhk-home-article', 'medium', 'thumbnail', 'full'] : ['medium', 'thumbnail', 'full'];
@@ -25,19 +25,26 @@ function nhk_v3_home_article_thumbnail(int $postId, bool $large = false, string 
         $image = wp_get_attachment_image_src($attachmentId, $size);
         if (!is_array($image)) continue;
         [$url, $width, $height] = $image;
-        if (esc_url($url) === '' || min($width, $height) < 1 || max($width, $height) > $limit) continue;
-
-        return sprintf(
-            '<img src="%s" width="%d" height="%d" alt="%s" class="%s" loading="lazy" decoding="async">',
-            esc_url($url),
-            $width,
-            $height,
-            esc_attr($alt),
-            esc_attr($class),
-        );
+        $url = esc_url_raw($url);
+        if ($url === '' || min($width, $height) < 1 || max($width, $height) > $limit) continue;
+        return ['url' => $url, 'width' => (int) $width, 'height' => (int) $height];
     }
 
-    return '';
+    return null;
+}
+
+function nhk_v3_home_article_thumbnail(int $postId, bool $large = false, string $alt = '', string $class = ''): string
+{
+    $thumbnail = nhk_v3_home_thumbnail((int) get_post_thumbnail_id($postId), $large);
+    if ($thumbnail === null) return '';
+    return sprintf(
+        '<img src="%s" width="%d" height="%d" alt="%s" class="%s" loading="lazy" decoding="async">',
+        esc_url($thumbnail['url']),
+        $thumbnail['width'],
+        $thumbnail['height'],
+        esc_attr($alt),
+        esc_attr($class),
+    );
 }
 
 function nhk_v3_public_language_attributes(string $attributes): string

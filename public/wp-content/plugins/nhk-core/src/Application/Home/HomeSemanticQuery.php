@@ -81,6 +81,7 @@ final class HomeSemanticQuery
                         'description' => (string) ($item['description'] ?? ''),
                         'url' => (string) ($item['url'] ?? ''),
                         'image_url' => $item['media']['representative']['url'] ?? null,
+                        'attachment_id' => $item['media']['representative']['attachment_id'] ?? null,
                         'image_alt' => $item['media']['representative']['alt'] ?? ($item['name'] ?? ''),
                     ];
                 }

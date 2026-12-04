@@ -211,6 +211,7 @@ final class PublicEntityCollectionQuery
         return [
             'url' => (string) $item['url'],
             'thumbnail_url' => $item['thumbnail_url'] ?? null,
+            'attachment_id' => $item['attachment_id'] ?? null,
             'thumbnail' => is_array($item['thumbnail'] ?? null) ? $item['thumbnail'] : null,
             'srcset' => $item['srcset'] ?? null,
             'sizes' => $item['sizes'] ?? null,

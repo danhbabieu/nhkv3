@@ -5,7 +5,13 @@ $title = trim((string) ($item['title'] ?? $item['name'] ?? ''));
 if ($url === '' || $title === '') return;
 $representative = is_array($item['representative'] ?? null) ? $item['representative'] : (is_array($item['media']['representative'] ?? null) ? $item['media']['representative'] : []);
 $mediaItem = $representative !== [] ? $representative : $item;
-$visual = nhk_v3_media_presentation($mediaItem);
+// A card's navigation URL is never an image fallback.
+unset($mediaItem['url']);
+$visual = nhk_v3_media_presentation($mediaItem + ['image_url' => $representative['url'] ?? null]);
+if (($args['homepage'] ?? false) === true) {
+    $visual = (nhk_v3_home_thumbnail((int) ($mediaItem['attachment_id'] ?? 0)) ?? ['url' => '', 'height' => 0, 'width' => 0])
+        + ['srcset' => '', 'sizes' => ''];
+}
 $image = $visual['url'];
 $alt = trim((string) ($item['image_alt'] ?? $mediaItem['alt'] ?? ''));
 $label = trim((string) ($item['profile_label'] ?? $args['label'] ?? ''));
