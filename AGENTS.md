@@ -54,7 +54,9 @@ after the Constitution.
 
 - Do not migrate, import, parse or populate legacy article bodies under the
   current Constitution scope.
-- Do not mutate V2 or production data.
+- Do not mutate V2. Production specimen maintenance on nhakho.vn is allowed
+  only under the Constitution’s governed specimen maintenance amendment.
+  Other production data mutations remain outside this authorization.
 - Staging semantic mutation is normally forbidden, except for an explicitly user-approved, bounded NHK V3 live acceptance on existing objects.
 - A staging acceptance mutation is allowed only when all of the following are true:
   - fresh documentation bootstrap passes;

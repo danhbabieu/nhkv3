@@ -6,6 +6,28 @@
 public projection, WordPress editorial boundary, MCP/Admin, frontend, health và
 deployment. Văn bản này không cấp quyền thay đổi dữ liệu.
 
+## Amendment record — Governed specimen maintenance on nhakho.vn
+
+**OWNER DECISION:** The owner authorizes authenticated wp-admin operators on
+`https://nhakho.vn` to maintain specimen dossiers through the existing
+Governance lifecycle. Initial live acceptance is limited to the existing Odo 24
+Capture, Specimen and Product, the six existing images and supplied YouTube
+source, and verified dossier facts. The acceptance scope is operational
+evidence, never an object-specific rule in implementation.
+
+**ADMISSION:** Each operation requires a registered canonical owner, exact
+target and dependency revisions, idempotency key, separate proposal, approval
+and apply capabilities, and explicit approval of the server-derived content
+and dependency fingerprints. Controlled Apply produces an audit and canonical
+read-back. Public completion requires verification of the actual projection.
+The owner must review the exact plan fingerprint before the first live apply.
+
+**BOUNDARY:** Production uses its own Governance admission. Staging packets
+remain invalid on production. The amendment authorizes neither generic
+WordPress or database writers, unverified facts, duplicate assets, unregistered
+operations, nor changing deployment identity. Existing admission checks remain
+fail-closed until the production path is implemented and verified.
+
 ## Amendment record — 2026-11-29 — Isolated PHPUnit TEST Runtime
 
 **WHY:** PHPUnit integration tests must run against an isolated disposable test
