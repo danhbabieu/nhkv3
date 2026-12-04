@@ -201,17 +201,20 @@ final class GovernanceRuntimeFactory
         $stagingScopeResolver = static function (\NHK\Core\Domain\Governance\Proposal $proposal) use ($authorityScopeResolver, $semanticDependencyScopeResolver): ?array {
             return $authorityScopeResolver($proposal) ?? $semanticDependencyScopeResolver($proposal);
         };
-        $eligibility->setStagingScopeVerifier(static function (\NHK\Core\Domain\Governance\Proposal $proposal) use ($stagingScopeVerifier, $environment, $stagingScopeResolver): bool|string {
-            if (strtolower(trim($environment())) !== 'staging') return true;
-            $scope = $proposal->payload['staging_acceptance'] ?? null;
-            if (!is_array($scope)) {
-                try { $scope = $stagingScopeResolver($proposal); }
-                catch (\Throwable $error) { return trim($error->getMessage()) ?: 'STAGING_SCOPE_REQUIRED'; }
-            }
-            return is_array($scope) ? ($stagingScopeVerifier->proposalFailureReason($scope, $proposal) ?? true) : 'STAGING_SCOPE_REQUIRED';
-        });
-        $eligibility->setStagingScopeResolver($stagingScopeResolver);
-        $eligibility->setStagingScopeDiagnosticProvider([$stagingScopeVerifier, 'proposalDescriptorDiagnostic']);
+        // The staging resolver must not run before production admission.
+        if ($environment() === 'staging') {
+            $eligibility->setStagingScopeVerifier(static function (\NHK\Core\Domain\Governance\Proposal $proposal) use ($stagingScopeVerifier, $environment, $stagingScopeResolver): bool|string {
+                if (strtolower(trim($environment())) !== 'staging') return true;
+                $scope = $proposal->payload['staging_acceptance'] ?? null;
+                if (!is_array($scope)) {
+                    try { $scope = $stagingScopeResolver($proposal); }
+                    catch (\Throwable $error) { return trim($error->getMessage()) ?: 'STAGING_SCOPE_REQUIRED'; }
+                }
+                return is_array($scope) ? ($stagingScopeVerifier->proposalFailureReason($scope, $proposal) ?? true) : 'STAGING_SCOPE_REQUIRED';
+            });
+            $eligibility->setStagingScopeResolver($stagingScopeResolver);
+            $eligibility->setStagingScopeDiagnosticProvider([$stagingScopeVerifier, 'proposalDescriptorDiagnostic']);
+        }
         $mediaBinding = new MediaBindingService($media, $assets, $usages, $authority, $types, new \NHK\Core\Infrastructure\Media\WpdbMediaBindingOperationRepository($wpdb), stagingGuard: new MediaBindingStagingGuard($environment, [$stagingScopeVerifier, 'verifyBindingRequest'], static fn (string $capability): bool => function_exists('current_user_can') && current_user_can($capability), targetNormalizer: new MediaTargetNormalizer($endpoints, $types, $authority)), capabilities: $mediaCapabilities, targetResolver: $mediaTargetResolver, targetNormalizer: new MediaTargetNormalizer($endpoints, $types, $authority), attachmentUrlResolver: $mediaAttachmentUrlResolver);
         $stagingGuard = new OperationScopedStagingGuard(
             $environment,
