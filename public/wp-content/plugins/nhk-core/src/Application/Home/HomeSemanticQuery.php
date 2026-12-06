@@ -81,6 +81,7 @@ final class HomeSemanticQuery
                         'description' => (string) ($item['description'] ?? ''),
                         'url' => (string) ($item['url'] ?? ''),
                         'image_url' => $item['media']['representative']['url'] ?? null,
+                        'thumbnail_url' => $item['media']['representative']['thumbnail_url'] ?? $item['media']['representative']['url'] ?? null,
                         'attachment_id' => $item['media']['representative']['attachment_id'] ?? null,
                         'image_alt' => $item['media']['representative']['alt'] ?? ($item['name'] ?? ''),
                     ];
@@ -97,6 +98,7 @@ final class HomeSemanticQuery
                         'title' => $item['name'],
                         'url' => (new PublicSeoProjection())->project(['path' => $item['url'], 'eligible' => true, 'readiness' => SeoReadinessResult::READY, 'canonical_url' => $item['url'], 'public_eligible' => true], ['type' => 'Entity'])['internal_link'],
                         'image_url' => $item['media']['representative']['url'] ?? null,
+                        'thumbnail_url' => $item['media']['representative']['thumbnail_url'] ?? $item['media']['representative']['url'] ?? null,
                         'image_alt' => $item['media']['representative']['alt'] ?? $item['name'],
                     ];
                     if (++$entityCount >= 8) break 2;

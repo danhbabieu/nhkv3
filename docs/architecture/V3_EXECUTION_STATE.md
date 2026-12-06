@@ -1,5 +1,29 @@
 # NHK V3 Execution State
 
+## Checkpoint — 2026-12-07 — Local and GitHub branch integration
+
+Reviewed 67 local branch refs, all 44 GitHub branches, and detached worktree
+tips against main using ancestry, patch equivalence and current behavior.
+Open PR #16's qualified subject resolution is covered by `4dd4f51c` and
+its successors. The typed Dictionary routing from PR #32 is covered by
+`2304fa6a` and its regressions. The four local commits ahead on that branch
+are separate from PR #32. They include unrelated social operations files
+and a PHP syntax error in the Dictionary editorial transport. The
+Production editorial feature remains gated pending a clean scoped branch
+and runtime acceptance.
+
+Ported compact representative thumbnails from `37321300` in PR #23 to
+the current home projection. The media test fixtures previously ported
+from PR #14 are included in the integration. Fixed the Music dossier local
+navigation so it omits the hidden reader-guide section. Updated frontend
+assertions for the current homepage's collection, native editorial
+selection, bounded thumbnails and reader entry points.
+
+Unit and Contract ran 3,884 tests and 25,857 assertions with no failures.
+Existing output included 29 warnings, 68 deprecations and 69 PHPUnit
+deprecations. PHP lint and whitespace checks passed. No schema change,
+WordPress data mutation, deployment or production acceptance was run.
+
 ## Checkpoint — 2026-12-07 — Local main integration and media test fixtures
 
 Local main fast-forwarded to the verified GitHub revision `d4b35145`.

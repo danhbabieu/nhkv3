@@ -22,47 +22,54 @@ final class FrontendPresentationContractTest extends TestCase
         self::assertStringContainsString('has_post_thumbnail()', $source);
     }
 
-    public function test_homepage_exposes_visual_media_video_knowledge_and_dictionary_modules(): void
+    public function test_homepage_exposes_collection_knowledge_dictionary_and_visual_discovery(): void
     {
         $source = $this->read('front-page.php');
         $videoCard = $this->read('template-parts/presentation/video-card.php');
-        foreach (['image_url', "['knowledge']", "['dictionary']", '/thu-vien/', '/video/', '/tu-dien/'] as $needle) self::assertStringContainsString($needle, $source);
+        foreach (['template-parts/specimen-collection', 'home-start-title', "['dictionary']", '/tri-thuc/', '/thu-vien/', '/video/', '/tu-dien/'] as $needle) {
+            self::assertStringContainsString($needle, $source);
+        }
         self::assertStringContainsString('thumbnail_url', $videoCard);
         self::assertStringContainsString('template-parts/presentation/video-card', $source);
         self::assertStringContainsString('Khám phá theo nhóm đồng hồ', $source);
         self::assertStringContainsString('$hubLabel', $source);
     }
 
-    public function test_homepage_places_unified_latest_feed_after_the_compact_hero(): void
+    public function test_homepage_places_recent_articles_after_editorial_picks(): void
     {
         $source = $this->read('front-page.php');
-        self::assertStringContainsString('class="home-latest-feed"', $source);
-        self::assertStringContainsString('$home[\'latest_feed\']', $source);
-        self::assertStringContainsString('latest-feed-row', $source);
-        self::assertLessThan(strpos($source, 'class="featured-section"'), strpos($source, 'class="home-latest-feed"'));
+        $featured = strpos($source, 'class="featured-section"');
+        $latest = strpos($source, 'class="home-latest-feed"');
+        self::assertNotFalse($featured);
+        self::assertNotFalse($latest);
+        self::assertLessThan($latest, $featured);
+        self::assertStringContainsString("\$home['latest_feed']", $source);
+        self::assertStringContainsString("(\$item['type'] ?? '') === 'article'", $source);
         self::assertSame(1, substr_count($source, 'class="home-latest-feed"'));
     }
 
     public function test_homepage_latest_feed_is_bounded_and_image_led(): void
     {
         $source = $this->read('front-page.php');
-
+        $functions = $this->read('functions.php');
         self::assertStringContainsString('array_slice($latestFeed, 0, 4)', $source);
         self::assertStringContainsString('class="latest-feed-card latest-feed-row"', $source);
-        self::assertStringContainsString('wp_get_attachment_image((int) $item[\'attachment_id\']', $source);
-        self::assertStringContainsString("\$item['image_srcset'] ?? \$item['srcset']", $source);
-        self::assertStringContainsString("\$item['image_sizes'] ?? \$item['sizes']", $source);
+        self::assertStringContainsString("nhk_v3_home_article_thumbnail((int) \$item['post_id'], false, '', 'latest-feed-card-image')", $source);
+        self::assertStringContainsString('nhk_v3_home_thumbnail((int) get_post_thumbnail_id($postId), $large)', $functions);
+        self::assertStringContainsString('width="%d" height="%d"', $functions);
         self::assertStringContainsString('latest-feed-card-link', $source);
     }
 
-    public function test_homepage_featured_selection_remains_sticky_first_with_existing_fallbacks(): void
+    public function test_homepage_featured_selection_uses_sticky_posts_without_duplicates(): void
     {
         $query = $this->read('inc/class-nhk-home-page-query.php');
-
-        self::assertStringContainsString('sticky_posts are the editorial selection mechanism for homepage featured content', $query);
+        $source = $this->read('front-page.php');
         self::assertStringContainsString("get_option('sticky_posts')", $query);
-        self::assertStringContainsString("if (\$featured === []) \$featured = \$this->posts(['posts_per_page' => 3, 'offset' => 6, 'ignore_sticky_posts' => true]);", $query);
-        self::assertStringContainsString("if (\$featured === []) \$featured = array_slice(\$latest, 0, 3);", $query);
+        self::assertStringContainsString('$featured = $stickyIds === [] ? []', $query);
+        self::assertStringContainsString("'post__in' => \$stickyIds", $query);
+        self::assertStringContainsString("'orderby' => 'post__in'", $query);
+        self::assertStringContainsString("'posts_per_page' => 4, 'post__not_in' => \$featuredIds", $query);
+        self::assertStringContainsString("if (!empty(\$home['featured']))", $source);
     }
 
     public function test_homepage_does_not_render_sidebar_or_empty_two_column_home_layout(): void
@@ -124,16 +131,16 @@ final class FrontendPresentationContractTest extends TestCase
         self::assertStringNotContainsString('overflow-x:hidden', $css);
     }
 
-    public function test_homepage_prioritizes_only_the_hero_lcp_image(): void
+    public function test_homepage_does_not_request_high_priority_images_for_editorial_cards(): void
     {
         $source = $this->read('front-page.php');
-        $query = (string) file_get_contents(dirname(__DIR__, 2) . '/src/Application/Home/HomeSemanticQuery.php');
-        self::assertStringContainsString('loading="eager" fetchpriority="high"', $source);
+        $functions = $this->read('functions.php');
         self::assertStringNotContainsString('data-nhk-hero-slider', $source);
         self::assertStringNotContainsString('hero-slider-controls', $source);
-        self::assertStringContainsString('select((array) $manualIds, $heroCandidates, 1, 1)', $query);
-        self::assertStringContainsString("['loading' => 'lazy', 'alt' => get_the_title()]", $source);
-        self::assertStringNotContainsString("['loading' => 'eager', 'fetchpriority' => 'high', 'alt' => get_the_title()]", $source);
+        self::assertStringNotContainsString('fetchpriority="high"', $source);
+        self::assertStringContainsString('nhk_v3_home_article_thumbnail((int) get_the_ID(), true, get_the_title())', $source);
+        self::assertStringContainsString('nhk_v3_home_article_thumbnail((int) get_the_ID(), false, get_the_title())', $source);
+        self::assertStringContainsString('loading="lazy" decoding="async"', $functions);
     }
 
     public function test_homepage_presentation_css_keeps_only_active_hero_and_uncropped_thumbnails(): void
@@ -155,14 +162,14 @@ final class FrontendPresentationContractTest extends TestCase
         self::assertStringNotContainsString('hero-visual-slider', $source);
     }
 
-    public function test_homepage_hero_and_video_cards_keep_responsive_and_lazy_image_contracts(): void
+    public function test_homepage_collection_and_video_cards_keep_lazy_image_contracts(): void
     {
-        $home = $this->read('front-page.php');
+        $collection = $this->read('template-parts/specimen-collection.php');
         $video = $this->read('template-parts/presentation/video-card.php');
-        self::assertStringContainsString("\$item['srcset']", $home);
-        self::assertStringContainsString("\$item['sizes']", $home);
-        self::assertStringContainsString('fetchpriority="high"', $home);
-        self::assertStringContainsString('loading="lazy"', $home);
+        self::assertStringContainsString("\$image['thumbnail_url'] ?? \$image['url']", $collection);
+        self::assertStringContainsString("if (\$imageUrl !== '')", $collection);
+        self::assertStringContainsString('loading="lazy" decoding="async"', $collection);
+        self::assertStringContainsString('loading="lazy"', $video);
         self::assertStringContainsString('decoding="async"', $video);
         self::assertStringNotContainsString('fetchpriority="high"', $video);
     }
@@ -199,16 +206,17 @@ final class FrontendPresentationContractTest extends TestCase
         self::assertStringNotContainsString('<span aria-hidden="true">⌄</span>', $header);
     }
 
-    public function test_homepage_has_four_reader_gateways_and_compact_feed_derivative(): void
+    public function test_homepage_has_reader_gateways_and_compact_feed_derivative(): void
     {
         $source = $this->read('front-page.php');
-        $definition = (string) file_get_contents(dirname(__DIR__, 2) . '/src/Application/Presentation/PublicNavigationDefinition.php');
-        foreach (['Sản phẩm', 'Thương hiệu', 'Loại đồng hồ', 'Từ điển', 'hero-gateways'] as $needle) {
-            self::assertStringContainsString($needle, $source);
-        }
-        self::assertStringContainsString("'medium'", $source);
-        self::assertStringNotContainsString("wp_get_attachment_image((int) \$item['attachment_id'], 'medium_large'", $source);
-        self::assertStringContainsString("'label' => 'Sản phẩm'", $definition);
+        $functions = $this->read('functions.php');
+        self::assertStringContainsString('href="#hien-vat-suu-tam"', $source);
+        self::assertStringContainsString("home_url('/tri-thuc/')", $source);
+        self::assertStringContainsString("home_url('/video/')", $source);
+        self::assertStringContainsString('aria-label="Bắt đầu khám phá"', $source);
+        self::assertStringContainsString("\$limit = \$large ? 480 : 300", $functions);
+        self::assertStringContainsString('max($width, $height) > $limit', $functions);
+        self::assertStringNotContainsString('medium_large', $source);
     }
 
     public function test_entity_cards_prioritize_thumbnail_projection_and_preserve_responsive_metadata(): void
@@ -232,8 +240,8 @@ final class FrontendPresentationContractTest extends TestCase
         $entity = $this->read('entity.php');
 
         self::assertStringContainsString('$readerGuideHasContent', $entity);
-        self::assertStringContainsString("'available' => \$readerGuideHasContent", $entity);
-        self::assertStringContainsString('if ($readerGuideHasContent):', $entity);
+        self::assertStringContainsString("'available' => \$readerGuideHasContent && !\$isMusicDossier", $entity);
+        self::assertStringContainsString('if ($readerGuideHasContent && !$isMusicDossier):', $entity);
         self::assertStringNotContainsString("'dinh-huong' => ['label' => 'Định hướng đọc', 'available' => true]", $entity);
     }
 
@@ -245,14 +253,15 @@ final class FrontendPresentationContractTest extends TestCase
         self::assertStringContainsString('$homeGallery = new PublicMediaGalleryQuery', $plugin);
     }
 
-    public function test_homepage_hero_uses_a_clean_fallback_and_separate_entry_controls(): void
+    public function test_homepage_collection_distinguishes_unavailable_and_empty_results(): void
     {
         $source = $this->read('front-page.php');
-
-        self::assertStringContainsString('hero-entry-points', $source);
-        self::assertStringContainsString('hero-empty', $source);
-        self::assertStringContainsString('($item[\'image_url\'] ?? \'\')', $source);
-        self::assertStringContainsString("trim((string) (\$heroMedia[0]['image_url'] ?? '')) !== ''", $source);
+        $collection = $this->read('template-parts/specimen-collection.php');
+        self::assertStringContainsString('aria-label="Bắt đầu khám phá"', $source);
+        self::assertStringContainsString("if ((\$catalogue['status'] ?? '') !== 'available')", $collection);
+        self::assertStringContainsString('Kho hiện vật tạm thời chưa thể tải.', $collection);
+        self::assertStringContainsString('elseif ($items === [])', $collection);
+        self::assertStringContainsString('Chưa có hiện vật đủ điều kiện hiển thị.', $collection);
     }
 
     public function test_homepage_hero_layout_has_a_bounded_media_column_without_fixed_viewport_height(): void
@@ -281,13 +290,13 @@ final class FrontendPresentationContractTest extends TestCase
         self::assertStringContainsString("'nhk-v3-entity' => ['nhk-v3-style', 'nhk-v3-presentation']", $manifest);
     }
 
-    public function test_homepage_hero_and_video_archive_use_stable_centered_media_frames(): void
+    public function test_homepage_and_video_archive_share_stable_centered_video_frames(): void
     {
         $home = $this->read('front-page.php');
         $video = $this->read('template-parts/presentation/video-card.php');
         $css = $this->read('presentation.css');
 
-        self::assertStringContainsString('<span class="hero-image-frame">', $home);
+        self::assertStringContainsString('template-parts/presentation/video-card', $home);
         self::assertStringContainsString('video-card-link', $video);
         self::assertStringContainsString('.video-card-link{display:flex;flex-direction:column;height:100%', $css);
         self::assertStringContainsString('.video-poster{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:16/9', $css);

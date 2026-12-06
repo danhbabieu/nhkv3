@@ -104,14 +104,17 @@ final class FrontendSemanticProjectionV2Test extends TestCase
         }
     }
 
-    public function test_home_latest_article_thumbnails_use_wordpress_responsive_image_api(): void
+    public function test_home_latest_article_thumbnails_use_bounded_wordpress_assets(): void
     {
-        $template = (string) file_get_contents(dirname(__DIR__, 4) . '/themes/nhk-v3/front-page.php');
-        $query = (string) file_get_contents(dirname(__DIR__, 4) . '/themes/nhk-v3/inc/class-nhk-home-page-query.php');
+        $theme = dirname(__DIR__, 4) . '/themes/nhk-v3';
+        $template = (string) file_get_contents($theme . '/front-page.php');
+        $functions = (string) file_get_contents($theme . '/functions.php');
 
-        self::assertStringContainsString('wp_get_attachment_image((int) $item[\'attachment_id\']', $template);
-        self::assertStringContainsString('wp_get_attachment_image_srcset', $query);
-        self::assertStringContainsString('wp_get_attachment_image_sizes', $query);
+        self::assertStringContainsString("nhk_v3_home_article_thumbnail((int) \$item['post_id'], false", $template);
+        self::assertStringContainsString('get_post_thumbnail_id($postId)', $functions);
+        self::assertStringContainsString('wp_get_attachment_image_src($attachmentId, $size)', $functions);
+        self::assertStringContainsString('wp_get_attachment_metadata($attachmentId)', $functions);
+        self::assertStringContainsString('max($width, $height) > $limit', $functions);
     }
 
     public function test_entity_knowledge_projection_groups_only_public_subject_scoped_claims_with_public_evidence(): void
