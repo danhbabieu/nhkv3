@@ -27,6 +27,8 @@ $relationLabels = ['brands' => 'Thương hiệu', 'models' => 'Mẫu đồng h�
   $dictionaryTerms = apply_filters('nhk_v3_public_dictionary_terms_for_text', [], get_the_title() . ' ' . wp_strip_all_tags((string) get_the_content(null, false, $postId)));
   $dictionaryTerms = is_array($dictionaryTerms) ? $dictionaryTerms : [];
   $articleDiscovery = nhk_v3_contextual_discovery_items('article', array_fill_keys(array_keys(array_filter($relationSections)), true));
+  $articleModules = nhk_v3_contextual_discovery_content_modules($relationSections, 'article');
+  $hasReadingContext = $articleModules !== [] || $dictionaryTerms !== [] || $articleDiscovery !== [];
 ?>
   <p class="breadcrumb"><a href="<?php echo esc_url(home_url('/')); ?>">NHK</a> <span>/</span> <?php echo nhk_v3_post_categories(', '); ?></p>
   <div class="article-context-layout">
@@ -36,6 +38,7 @@ $relationLabels = ['brands' => 'Thương hiệu', 'models' => 'Mẫu đồng h�
         <h1><?php the_title(); ?></h1>
         <p class="standfirst"><?php echo esc_html(nhk_v3_excerpt()); ?></p>
         <div class="article-meta"><?php echo esc_html(get_the_author()); ?> · <?php echo esc_html(nhk_v3_public_date()); ?><?php if (get_the_modified_time('U') !== get_the_time('U')): ?> · Cập nhật <?php echo esc_html(nhk_v3_public_date((int) get_the_modified_time('U'))); ?><?php endif; ?></div>
+        <?php if ($hasReadingContext): ?><a class="text-link" href="#article-reading-context">Khám phá thêm từ bài viết này</a><?php endif; ?>
       </header>
 
       <figure class="article-featured">
@@ -99,11 +102,13 @@ $relationLabels = ['brands' => 'Thương hiệu', 'models' => 'Mẫu đồng h�
       <?php endif; ?>
     </article>
 
-    <aside class="context-rail article-rail" aria-label="Ngữ cảnh bài viết">
-      <?php get_template_part('template-parts/presentation/contextual-discovery', null, ['modules' => nhk_v3_contextual_discovery_content_modules($relationSections, 'article'), 'context' => 'article']); ?>
+    <?php if ($hasReadingContext): ?>
+    <aside id="article-reading-context" class="context-rail article-rail" aria-label="Khám phá thêm từ bài viết này" tabindex="-1">
+      <?php get_template_part('template-parts/presentation/contextual-discovery', null, ['modules' => $articleModules, 'context' => 'article']); ?>
       <?php if ($dictionaryTerms !== []): ?><div class="context-box"><p class="eyebrow">Từ điển trong bài</p><ul class="context-list"><?php foreach ($dictionaryTerms as $term): $url = nhk_v3_public_url($term['url'] ?? null); if ($url === '') continue; ?><li><a href="<?php echo esc_url($url); ?>"><strong><?php echo esc_html((string) ($term['title'] ?? '')); ?></strong><?php if (($term['description'] ?? '') !== ''): ?><span><?php echo esc_html(wp_trim_words((string) $term['description'], 13)); ?></span><?php endif; ?></a></li><?php endforeach; ?></ul></div><?php endif; ?>
       <?php if ($articleDiscovery !== []): ?><div class="context-box"><p class="eyebrow">Khám phá thêm</p><nav aria-label="Khám phá theo bài viết"><?php foreach ($articleDiscovery as $item): ?><a href="<?php echo esc_url(home_url($item['path'])); ?>"><?php echo esc_html($item['label']); ?> <span aria-hidden="true">→</span></a><?php endforeach; ?></nav></div><?php endif; ?>
     </aside>
+    <?php endif; ?>
   </div>
 
   <?php if ($postDossier !== null): foreach ($relationLabels as $group => $heading): $items = is_array($relationSections[$group] ?? null) ? $relationSections[$group] : []; if ($items === []) continue; ?>

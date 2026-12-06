@@ -7,7 +7,14 @@ $fallback = get_theme_file_uri('/assets/default-archive.svg');
 get_header();
 ?>
 <main id="main-content" class="site-main home-page-v2">
-  <h1 class="screen-reader-text">Đồng Hồ Nhà Kho</h1>
+  <section class="home-semantic-section" aria-labelledby="home-start-title">
+    <div class="section-head"><h1 id="home-start-title">Khám phá đồng hồ cổ cùng Nhà Kho</h1></div>
+    <nav class="topic-cloud" aria-label="Bắt đầu khám phá">
+      <a href="#hien-vat-suu-tam">Xem hiện vật sưu tầm</a>
+      <a href="<?php echo esc_url(home_url('/tri-thuc/')); ?>">Học cách nhận diện đồng hồ</a>
+      <a href="<?php echo esc_url(home_url('/video/')); ?>">Xem đồng hồ và nghe tiếng chuông</a>
+    </nav>
+  </section>
   <?php get_template_part('template-parts/specimen-collection'); ?>
 
   <?php $music = array_filter((array) ($semantic['music'] ?? []), static fn (array $item): bool => nhk_v3_public_url($item['url'] ?? null) !== ''); ?>
