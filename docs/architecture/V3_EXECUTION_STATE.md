@@ -1,5 +1,23 @@
 # NHK V3 Execution State
 
+## Proposal checkpoint — 2026-12-07 — Dictionary specialist scope and automatic authoring
+
+A documentation-only proposal introduces domain-first lexical admission,
+field-by-field automatic research and reconciliation, reader-facing section
+order, and acceptance scenarios in Dictionary Lexical Knowledge Contract
+§6.1.7, with a matching authoring worksheet. It is not an activated runtime
+rule. No schema, code, generated manifest, deployment or publication gate
+has been changed by this branch. Runtime enforcement, test execution,
+controlled acceptance and release remain open. The existing owner,
+capability, idempotency and canonical read-back boundaries remain binding.
+
+The observed live Dictionary workflow can create and approve a scoped local
+term; however, submitted context may be normalized away, and detection can
+emit sentence fragments rather than the full headword. Acceptance must prove
+field-level persistence and whole-span capture, not merely COMPLETE or a
+public URL. Do not bulk-import or retire legacy terms under this proposal.
+
+
 ## Checkpoint — 2026-12-07 — Vietnamese Dictionary browse order
 
 The public archive, its letter filters, and the rendered groups now share
