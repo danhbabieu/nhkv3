@@ -455,12 +455,46 @@ final class DictionaryPublicQueryTest extends TestCase
         self::assertTrue($first['pagination']['total_exact']);
         self::assertSame(5, $first['pagination']['total_count']);
         self::assertSame(2, count($first['items']));
-        self::assertSame(29, count($first['alphabet']));
+        self::assertSame(
+            explode(' ', 'ALL 0–9 A Ă Â B C D Đ E Ê F G H I J K L M N O Ô Ơ P Q R S T U Ư V W X Y Z'),
+            array_column($first['alphabet'], 'key'),
+        );
         self::assertSame(5, $second['pagination']['total_count']);
         self::assertSame([], array_intersect(array_column($first['items'], 'entry_id'), array_column($second['items'], 'entry_id')));
         self::assertSame(1, array_values(array_filter($first['alphabet'], static fn (array $bucket): bool => $bucket['key'] === 'A'))[0]['count']);
         self::assertSame(1, array_values(array_filter($first['alphabet'], static fn (array $bucket): bool => $bucket['key'] === 'Đ'))[0]['count']);
         self::assertSame(1, array_values(array_filter($first['alphabet'], static fn (array $bucket): bool => $bucket['key'] === '0–9'))[0]['count']);
+    }
+
+    public function test_archive_uses_vietnamese_order_for_headwords_groups_and_filters(): void
+    {
+        $terms = [
+            '400 ngày' => '0–9', 'Áo' => 'A', 'Ắc' => 'Ă', 'Âm' => 'Â', 'Búa' => 'B',
+            'Ca' => 'C', 'Cà' => 'C', 'Cả' => 'C', 'Cã' => 'C', 'Cá' => 'C', 'Cạ' => 'C',
+            'Căn' => 'C', 'Cân' => 'C', 'Dây' => 'D', 'Đồng' => 'Đ', 'Ébauche' => 'E', 'Ếch' => 'Ê',
+            'Ong' => 'O', 'Ốc' => 'Ô', 'Ớt' => 'Ơ', 'Úp' => 'U', 'Ứng' => 'Ư', '時計' => '#',
+        ];
+        $concepts = [];
+        foreach (array_reverse(array_keys($terms)) as $index => $title) {
+            $concepts[] = new DictionaryConcept('ordered-' . $index, $title, 'Định nghĩa.', DictionaryConcept::APPROVED, null, null, null, ['public_slug' => 'ordered-' . $index]);
+        }
+        $query = new DictionaryPublicQuery($this->repository($concepts, []));
+
+        $read = [];
+        $cursor = null;
+        do {
+            $packet = $query->archive(['page_size' => 3, 'cursor' => $cursor]);
+            self::assertSame('AVAILABLE', $packet['status']);
+            array_push($read, ...$packet['items']);
+            $cursor = $packet['pagination']['next_cursor'];
+        } while ($cursor !== null && count($read) < count($terms));
+
+        self::assertNull($cursor);
+        self::assertSame(array_keys($terms), array_column($read, 'title'));
+        self::assertSame(array_values($terms), array_column($read, 'initial'));
+        foreach (["a\u{0323}\u{0306}" => 'Ắc', 'Â' => 'Âm', 'd' => 'Dây', 'đ' => 'Đồng', 'ê' => 'Ếch', 'ô' => 'Ốc', 'ơ' => 'Ớt', 'ư' => 'Ứng', '#' => '時計'] as $initial => $title) {
+            self::assertSame([$title], array_column($query->archive(['initial' => $initial])['items'], 'title'));
+        }
     }
 
     public function test_archive_normalizes_nfc_nfd_and_keeps_d_and_d_stroke_buckets_distinct(): void

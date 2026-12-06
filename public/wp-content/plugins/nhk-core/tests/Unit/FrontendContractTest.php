@@ -80,14 +80,15 @@ final class FrontendContractTest extends TestCase
         self::assertStringContainsString('Từ điển đang được biên tập', $dictionary);
     }
 
-    public function test_dictionary_numeric_initial_groups_are_normalized_and_string_safe(): void
+    public function test_dictionary_groups_use_archive_initials_and_distinct_anchors(): void
     {
         $theme = dirname(__DIR__, 4) . '/themes/nhk-v3';
-        $functions = (string) file_get_contents($theme . '/functions.php');
         $dictionary = (string) file_get_contents($theme . '/dictionary.php');
 
-        self::assertStringContainsString("if (preg_match('/^[0-9]$/', \$initial)) return '0–9';", $functions);
-        self::assertSame(1, substr_count($dictionary, 'nhk_v3_dictionary_anchor((string) $initial)'));
+        self::assertStringContainsString("\$item['initial']", $dictionary);
+        self::assertStringNotContainsString('uksort($groups', $dictionary);
+        self::assertStringContainsString("'0–9' => '0-9'", $dictionary);
+        self::assertStringContainsString("mb_strtolower(\$initial, 'UTF-8')", $dictionary);
     }
 
     public function test_dictionary_hub_consumes_archive_totals_alphabet_metadata_and_cursor_pagination(): void

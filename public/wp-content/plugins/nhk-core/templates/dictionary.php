@@ -13,7 +13,17 @@ get_header();
         <p>Tra cứu thuật ngữ kỹ thuật, cách gọi dân gian Việt Nam, tên giới thợ và các khái niệm liên quan.</p>
     </header>
     <nav class="nhk-dictionary__az" aria-label="Tra cứu theo chữ cái">
-        <?php foreach (range('A', 'Z') as $letter): ?><a href="#dictionary-<?php echo esc_attr(strtolower($letter)); ?>"><?php echo esc_html($letter); ?></a><?php endforeach; ?>
+        <?php foreach ($result['alphabet'] ?? [] as $bucket):
+            $key = $bucket['key'];
+            $active = ($result['initial'] ?? '') === ($key === 'ALL' ? '' : $key);
+            $url = add_query_arg('initial', $key === 'ALL' ? false : rawurlencode($key), home_url('/tu-dien/'));
+            ?>
+            <?php if ($bucket['available'] || $active): ?>
+                <a href="<?php echo esc_url($url); ?>"<?php if ($active): ?> aria-current="true"<?php endif; ?>><?php echo esc_html($bucket['label']); ?></a>
+            <?php else: ?>
+                <span aria-disabled="true"><?php echo esc_html($bucket['label']); ?></span>
+            <?php endif; ?>
+        <?php endforeach; ?>
     </nav>
     <div class="nhk-dictionary__list">
         <?php foreach ((array) ($result['items'] ?? []) as $item): if (!is_array($item) || empty($item['url'])) continue; ?>

@@ -1,5 +1,18 @@
 # NHK V3 Execution State
 
+## Checkpoint — 2026-12-07 — Vietnamese Dictionary browse order
+
+The public archive, its letter filters, and the rendered groups now share
+Vietnamese browse ordering. The index retains F, J, W and Z for international
+terms. Display order distinguishes vowel letters from tones and uses a new
+pagination ordering identifier. The change is a read-only projection with no
+schema changes or editorial activation.
+
+Focused release suites passed 39 tests / 217 assertions and 6 Contract tests /
+48 assertions. The broader Dictionary name filter also ran a pre-existing
+homepage assertion about its Knowledge section, which fails on the release
+base. PHP lint, whitespace checks and the staged secret review passed.
+
 ## Live gallery planning — 2026-12-03
 
 At demo revision 34 the owner API read six Media but supplemental PLAN returned MEDIA_BINDING_MEDIA_NOT_FOUND. The adapter passed media_id to the canonical resolver, which requires id. Corrected both lookup sites and reproduced the failure with an exact-locator regression before verifying the fix.

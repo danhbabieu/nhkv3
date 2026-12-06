@@ -10,6 +10,8 @@ use NHK\Core\Shared\Encoding\Utf8String;
 
 final class DictionaryPublicQuery
 {
+    private const ARCHIVE_SORT = 'LEXICAL_ASC_V2';
+
     private DictionaryLexicalBrowsePolicy $browsePolicy;
 
     public function __construct(private DictionaryConceptRepository $concepts, private $imageResolver = null, private $destinationValidator = null, private $entries = null, private $entrySenseReady = null, private $semanticProjection = null, private ?DictionaryDetailQuery $detailQuery = null, private ?DictionaryDetailPresentationComposer $presentationComposer = null)
@@ -53,14 +55,14 @@ final class DictionaryPublicQuery
                 $seen[$identity] = true;
                 $item['_browse_sort_key'] = $this->browsePolicy->sortKey((string) ($item['title'] ?? ''));
                 $total++;
-                $bucket = $this->browsePolicy->initial((string) ($item['title'] ?? ''));
+                $bucket = $item['initial'] = $this->browsePolicy->initial((string) ($item['title'] ?? ''));
                 if ($bucket === '#' && array_filter($alphabet, static fn (array $metadata): bool => $metadata['key'] === '#') === []) $alphabet[] = ['key' => '#', 'label' => '#', 'count' => 0, 'available' => false];
                 foreach ($alphabet as &$metadata) if ($metadata['key'] === $bucket) { $metadata['count']++; $metadata['available'] = true; break; }
                 unset($metadata);
                 if ($cursor !== null) {
                     $tuple = $this->archiveItemTuple($item);
                     if ($tuple === $cursor['last']) { $cursorSeen = true; continue; }
-                    if (!$cursorSeen && $this->compareArchiveTuples($tuple, $cursor['last']) <= 0) continue;
+                    if ($this->compareArchiveTuples($tuple, $cursor['last']) <= 0) continue;
                 }
                 $remaining++;
                 $selected[] = $item;
@@ -206,7 +208,7 @@ final class DictionaryPublicQuery
 
     private function encodeArchiveCursor(string $query, string $initial, array $last): string
     {
-        $payload = ['version' => 1, 'query' => $query, 'initial' => $initial, 'sort' => 'LEXICAL_ASC_V1', 'last' => $last];
+        $payload = ['version' => 1, 'query' => $query, 'initial' => $initial, 'sort' => self::ARCHIVE_SORT, 'last' => $last];
         $json = function_exists('wp_json_encode') ? wp_json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         return rtrim(strtr(base64_encode((string) $json), '+/', '-_'), '=');
     }
@@ -219,7 +221,7 @@ final class DictionaryPublicQuery
         $decoded = base64_decode($encoded, true);
         if ($decoded === false || $decoded === '') return null;
         $payload = json_decode($decoded, true);
-        if (!is_array($payload) || ($payload['version'] ?? null) !== 1 || ($payload['query'] ?? null) !== $query || ($payload['initial'] ?? null) !== $initial || ($payload['sort'] ?? null) !== 'LEXICAL_ASC_V1') return null;
+        if (!is_array($payload) || ($payload['version'] ?? null) !== 1 || ($payload['query'] ?? null) !== $query || ($payload['initial'] ?? null) !== $initial || ($payload['sort'] ?? null) !== self::ARCHIVE_SORT) return null;
         $last = $payload['last'] ?? null;
         return is_array($last) && isset($last['sort_key'], $last['title'], $last['identity']) ? ['last' => ['sort_key' => (string) $last['sort_key'], 'title' => (string) $last['title'], 'identity' => (string) $last['identity']]] : null;
     }
