@@ -24,6 +24,37 @@ support; Graph sở hữu relation; Media/MediaAsset/MediaUsage và Video giữ 
 giới riêng; WordPress `wp_posts` sở hữu bài viết. Dictionary không sao chép
 payload của các owner đó thành sự thật thứ hai.
 
+## 0.1. Đề xuất chuẩn chuyên ngành và tự điền dữ liệu — 2026-12-07
+
+Đọc cùng đề xuất §6.1.7 của DICTIONARY_LEXICAL_KNOWLEDGE_CONTRACT.md. Đây là
+worksheet triển khai đề xuất, chưa phải bằng chứng runtime đã thực thi.
+
+NHK chỉ biên soạn nghĩa dùng trong đồng hồ, cơ khí đồng hồ, sửa chữa và sưu
+tầm đồng hồ. Với từ dân gian hoặc từ đồng âm, nghĩa chuyên ngành được xác định
+từ ngữ cảnh thật. Ví dụ, “máng lợn” chỉ một kiểu thùng đồng hồ dài, ngang hẹp,
+thiết kế tối giản và thường không chạm trổ; không phải nghĩa nông nghiệp.
+Không tự gán cho từ này hãng, niên đại, kích thước chính xác hay bản nhạc.
+
+Khi người dùng chỉ đưa một từ, hệ thống phải tự thực hiện đủ các bước tìm
+kiếm, phân giải, nghiên cứu, soạn, đối chiếu, đề xuất và đọc lại tại §6.1.7.
+Không yêu cầu nhập lại các trường đã có ở Entry/Sense hoặc owner canonical.
+Bộ kiểm tra phải phân biệt đã tìm thấy, chưa tìm thấy, mâu thuẫn, không áp
+dụng và chưa thực hiện tìm kiếm. Chỉ hỏi bổ sung khi thiếu ngữ cảnh thiết yếu
+sau khi đã tận dụng nguồn được phép. Cách gọi dân gian hiếm được giữ riêng
+để rà soát thay vì loại vì không có trong từ điển phổ thông.
+
+Bố cục công khai mặc định: tên mục từ và phạm vi → định nghĩa → cách gọi
+khác (nếu có) → đặc điểm/cách dùng và phân biệt (nếu có) → ảnh minh họa đúng
+nghĩa (nếu có) → thuật ngữ, bài viết, video và owner liên quan đủ điều kiện.
+Không hiển thị khối trống, báo cáo kỹ thuật hoặc nguồn chưa đủ điều kiện
+công khai. Không tự tạo ảnh/quan hệ/claim chỉ để lấp chỗ trống.
+
+Bản ghi review cần có kết quả từng trường, quyết định owner, phần còn thiếu
+và biên nhận đọc lại. Dùng các trường/trạng thái đã đăng ký; worksheet
+không phải payload mới. Nếu runtime bỏ một trường đã gửi, ghi rõ chưa lưu,
+không báo hoàn thành giả. Mỗi lần làm giàu chỉ nghiên cứu phần thiếu hoặc
+cũ, bảo tồn dữ liệu đã duyệt và cập nhật qua đúng revision/owner.
+
 ## 1. Một trang từ điển chuẩn gồm những lớp nào?
 
 ```text

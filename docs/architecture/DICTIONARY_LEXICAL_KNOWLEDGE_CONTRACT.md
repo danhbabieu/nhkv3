@@ -741,6 +741,235 @@ the curation workflow must still apply this completeness contract before
 claiming that a new Dictionary item is complete, approved or public-ready.
 
 
+
+### 6.1.7 Domain-first admission and automatic authoring completeness — proposed 2026-12-07
+
+**OWNER REQUEST / PROPOSED CONTRACT AMENDMENT.** NHK is a specialist dictionary of
+clocks, horology, clockmaking, repair and collecting, not a general Vietnamese
+dictionary or a generic antique-product keyword catalogue. This subsection
+specifies the intended editorial and executable acceptance behavior. It does
+not claim that enforcement has shipped, grant production mutation authority,
+or introduce new persisted types, operations, or fields. Review and the normal
+release gate remain necessary before runtime activation.
+
+#### A. Admission: the specialist meaning comes first
+
+Evaluate a candidate in its actual horological context before judging its
+surface form, word frequency, dictionary spelling or ordinary meaning.
+
+- Admit a term when it has a reusable clock-specific meaning, identifies a
+  meaningful technical concept, component, function, clock type, construction,
+  material/finish, style, acoustic feature, inscription, workshop practice,
+  historical terminology or collector/condition concept **as used for clocks**.
+  An otherwise ordinary scientific or artistic term is eligible only when
+  explaining its particular relevance adds value to a clock reader.
+- Treat collector, workshop, regional and historical vocabulary as first-class
+  lexical input. A direct explanation by the owner/collector can establish
+  bounded community usage. Do not require an overseas source to attest a
+  Vietnamese collector nickname, and do not confuse that attestation with
+  evidence of a manufacturer specification or historical fact.
+- If a surface form also has an everyday meaning, prefer the supported
+  horological Sense in this domain; do not import the everyday definition or
+  unrelated senses into the public dictionary. If multiple horological senses
+  remain possible, maintain separate scoped Senses or defer to review.
+- Preserve the observed wording. Do not silently correct an unfamiliar
+  nickname into a common word, replace an established collector label with a
+  machine translation, or claim that a descriptive translation is a documented
+  foreign-language synonym.
+- Reject unrelated ordinary words, sales superlatives, generic SEO combinations,
+  incomplete sentence fragments, arbitrary numeric combinations, file names,
+  workflow jargon and synthetic fixtures. Do not turn every brand/model/code
+  or property combination into a standalone Dictionary page; resolve the
+  canonical owner first. A proper name can have lexical value only when a
+  distinct, attested meaning justifies curation.
+- Missing web results, low occurrence counts, an unknown name, or an
+  unresolved semantic subject are not sufficient reasons to discard an
+  otherwise eligible lexical observation. Preserve it privately with context
+  and lineage; do not manufacture a definition to satisfy a quota.
+
+Regression illustration, not a term-specific rule or automatic write:
+**Máng lợn** in Vietnamese clock collecting denotes a long, narrow, minimally
+decorated clock case, often lacking carved ornament. The ordinary agricultural
+meaning is outside this Dictionary. The definition does not establish a maker,
+movement, date, exact dimensional ratio, sound or universal construction rule.
+Look for an attested case-style classification and real specimen images, but
+do not invent one or assert that it is equivalent to every long case.
+A standalone case description may remain a legitimate lexical Sense.
+Equivalent behavior is required for unseen homographs and workshop nicknames,
+not a hardcoded allowlist of NHK examples.
+
+#### B. A single mandatory research pass for every proposed lexical item
+
+An operator may submit just a term or a term plus context. The shared
+interpreter and Dictionary planning/curation path must automatically attempt
+the following checks for every new or revised Entry/Sense, including bulk,
+chat, Article, Knowledge, Video, Media and transcript inputs. Do not require
+the user to repeat these instructions or manually fill a full form.
+
+1. **Extract:** retain the complete lexical span and enough surrounding
+   context to explain its actual use. Keep raw observed spelling separate from
+   normalized lookup. Suppress non-lexical fragments under the shared
+   interpretation contract; a human-supplied explicit headword is a strong
+   scope hint, not a semantic-write permission.
+2. **Admit and disambiguate:** establish specialist relevance, the lexical
+   class/role, one bounded meaning, competing readings, usage scope and
+   language/register. Preserve distinct meanings even if spelling matches.
+3. **Search internal owners first:** existing Entry/Form/Sense/Concept/Label,
+   including draft, retired/suppressed/rejected Candidates where authorized;
+   canonical Authority, Knowledge, Article, Media, Video and existing
+   relation projections. Search spelling variants and precise context; do not
+   treat a partial prefix or a similar title as exact identity.
+4. **Research gaps:** derive specific queries from the still-missing fields,
+   not generic search for a bare ambiguous word. Combine the observed term
+   with clock, movement, case or component context; use relevant
+   French/German/English technical vocabulary only after checking equivalence.
+   For local usage, prioritize recoverable NHK and collector attestations;
+   for mechanism, history, materials and attribution, prefer manuals,
+   catalogues, standards, museum archives and specialist publications.
+   Record what each source actually supports, disagreements, and the
+   search stop condition. Do not copy another dictionary's wording.
+5. **Resolve:** choose reuse, add attested Form, add a distinct bounded Sense,
+   enrich existing content, preserve a private Candidate, or create a new
+   lexical identity only where justified by the duplicate and owner audit.
+   If the term matches an exact canonical owner, plan its existing typed
+   reference instead of a competing indexable page.
+6. **Compose and reconcile:** fill every applicable editorial field supported
+   by retrieved data, check for missing fields and conflicting values, compare
+   with the current stored revision, and submit only the necessary change via
+   the registered owner and Capture/Governance path. Do not overwrite an
+   existing reviewed definition or verified reference with weaker AI text.
+7. **Verify:** read back stored fields, Forms, Senses, mapping, provenance and
+   public projection where applicable. A successful request or Capture status
+   is not proof that context/notes/attestation survived normalization or that
+   the requested page is public. Report field-level loss and incomplete
+   outcomes explicitly.
+
+The same path must be used for a one-term request and a batch. One ambiguous
+item must not hide the disposition of the other items. Keep idempotency,
+revision checks, capability checks and per-item receipts. Search/curation
+plans are bounded and ephemeral; resume from existing owner state and search
+only unresolved or stale needs, rather than recreating an entry each time.
+
+#### C. Required field-by-field authoring matrix
+
+For each applicable row, the planner must attempt to populate it from a
+recoverable source, an existing validated owner or a system-derived value.
+The review packet of §6.1.4 must distinguish found, missing, ambiguous and
+not-applicable items; it must not treat an unsearched item as absent.
+These are worksheet/research requirements, not new runtime field names.
+
+| Field / section | Required behavior | Readiness |
+| --- | --- | --- |
+| Preferred form and locale | Preserve readable Vietnamese headword or attested foreign form; normalize only for lookup | Draft identity |
+| Domain, role and usage scope | Explicit clock-specific meaning and bounded area such as case construction, movement, sound, collecting, service | Draft identity / context before curation |
+| Sense and definition | Concise Vietnamese-first definition naming the general class and distinguishing meaning; no marketing, unrelated meanings or unproven absolutes | Draft identity |
+| Distinctions and ambiguity | Check ordinary meanings, other horological meanings and near concepts; retain competing interpretations and limitations | Required where applicable before curation |
+| Alternate / colloquial / technical Forms | Find attested equivalent names, spelling, register, language, context; do not equate broader, narrower or approximate terms | Recommended when applicable |
+| Usage note and example | Explain how to use or recognize the term; short sourced example or clearly editorial example that adds no factual claim | Recommended when applicable |
+| Lexical attestation | Source kind, recoverable locator, observed text/context, date, lineage and scope; respect public source-display policy | Required before curated readiness |
+| Existing lexical / owner decision | Exact duplicate, near match, private candidate, retired state, owner ID/revision/revalidation or explicit standalone decision | Required before curated readiness |
+| Related terms | Search broader/narrower, same-family, near-synonym or related terms only after the Sense is clear; use approved relation boundaries | Optional, actively research relevant candidates |
+| Recognition context | Identify relevant case features, components, functions or distinguishing features without turning a definition into a second Authority record | Optional; project from owner or retain bounded lexical note |
+| Illustration / media | Find existing eligible images that actually illustrate this Sense; verify identity, rights, usage and caption; no unrelated stock or generated evidence | Optional; no fake media |
+| Audio / video | Search relevant recordings or demonstrations only if meaningful to the Sense, e.g. acoustic or mechanical terms | Optional |
+| Further reading | Reuse relevant approved Article, Knowledge and canonical pages; verify scope and links | Optional |
+| Historical and technical context | Research only relevant questions; route factual assertions to canonical Knowledge/Authority and Evidence | Optional owner-backed |
+| Public SEO / route | Derive from eligible live public identity: title, description, canonical, indexability, sitemap, internal links, DefinedTerm metadata | System-derived |
+| Editorial review and receipt | Record status, gaps, selected operation, canonical read-back, revision and actual publication outcome | Required |
+
+Mandatory checks do not mean that every optional section must contain data.
+Use explicit not-applicable/missing/ambiguous outcomes in the internal
+research packet, never invented values, filler, duplicate facts, fabricated
+citations or a fake photo. If required identity is incomplete, keep a
+Candidate; if required curation research remains incomplete, keep a Draft or
+review state under §6.1. Do not block a valid lexical item solely because an
+optional picture, sound, translation, article or relation is unavailable.
+
+#### D. Reader-facing presentation and discovery
+
+Use the existing Entry/Sense and canonical-owner presentation/projection,
+not a hand-authored Article or a second truth store. Present consistently:
+
+- Headword, concise scope/register label (for example "Cách gọi dân gian —
+  Kiểu dáng thùng đồng hồ"), then definition first.
+- Accepted equivalent names, practical recognition/usage, and distinctions
+  when supported; use separate numbered meanings for true polysemy.
+- Relevant eligible illustration, related terms and reading/media cards only
+  when nonempty and useful. Order sections consistently, use existing
+  responsive typography/tokens and accessible semantic HTML; do not expose
+  internal audit fields, empty section shells or fake counts.
+- Search both accented Vietnamese and supported normalized variants;
+  maintain the correct Vietnamese display form and match sense scope.
+  Show the scoped definition or clarifier in search/autocomplete so a
+  homograph does not resolve to the everyday meaning.
+- Do not create redundant indexable pages for Forms or delegated owners.
+  Respect the existing canonical public-route, SEO, rights and public
+  source-display contracts. Preserve internal lexical provenance even if
+  it cannot be publicly cited.
+
+#### E. Enforcement and acceptance required before claiming completion
+
+Implement these checks in the existing shared interpretation, Dictionary
+planning and authoring/publication boundaries, including MCP and Admin;
+reuse existing validators, owner services, status vocabulary and research
+packet. Do not make a parallel Dictionary schema or side-channel writer.
+Any necessary new persisted metadata or operation must follow the normal
+contract/registry approval process. Merely adding a prompt, checklist to UI,
+or prose to documentation does not establish runtime enforcement.
+
+Required regression and acceptance scenarios:
+
+1. Explicit local homograph with a scoped clock meaning; ordinary meaning
+   excluded, observed span retained, no artificial translation or generic
+   search replacement. Test additional unseen terms as well.
+2. Unknown community term with recoverable attestation; retained as
+   Candidate or valid bounded Draft, not rejected for lack of an ISO entry.
+3. Ordinary unrelated word, marketing phrase, SEO concatenation, broken
+   text span, synthetic fixture; no public lexical identity.
+4. Existing Form/Sense and same-spelled distinct Sense; correct reuse,
+   ambiguity or separate Sense, including hidden/rejected/retired states.
+5. Exact canonical owner vs partial name match; correct delegation or
+   scoped review, no competing indexable page or inferred Graph relation.
+6. Required metadata missing vs optional field not applicable; readiness
+   remains truthful and optional empty blocks do not appear on public detail.
+7. Human attestation survives intake, and supplied context/notes are either
+   retained in registered storage or reported as an explicit unsupported
+   field; a receipt cannot claim successful persistence for dropped fields.
+8. Capture detector retains the complete explicit headword instead of
+   sentence fragments; preserve source lineage without multiplying occurrences
+   or producing evidence from generated prose.
+9. Batch and repeat submission preserve previously completed work, report
+   per-item dispositions and fetch only unresolved or stale research needs.
+10. Dedicated/delegated/blocked public routes, normalized search, accessibility,
+    Vietnamese typography, and desktop/mobile layout; canonical read-back
+    and actual live projection agree after the separately approved release.
+
+Measure precision and useful recall on a held-out domain vocabulary set,
+not total number of generated keys. Review the existing dictionary and
+candidate inventory for ordinary-language noise, duplicated meanings,
+incomplete sources and owner conflicts through read-only audit before any
+governed cleanup; do not bulk retire, merge or republish automatically.
+
+#### F. Research references (design guidance, not lexical evidence)
+
+- Getty AAT editorial scope notes and term qualifiers:
+  https://www.getty.edu/publications/vocabularies-editorial-guidelines/aat-guidelines/3_editorial_rules/3.4/
+  and https://www.getty.edu/publications/vocabularies-editorial-guidelines/aat-guidelines/3_editorial_rules/3.3/
+  inform domain meaning, homograph qualification and true synonyms.
+- TEI P5 Dictionaries: https://tei-c.org/release/doc/tei-p5-doc/en/html/DI.html
+  informs separation of headword, sense, usage, example and citation.
+- W3C OntoLex community lexicography module:
+  https://www.w3.org/2019/09/lexicog/ informs the lexical-entry/sense/reference
+  distinction, not an obligation to replace NHK storage with RDF.
+- ISO 6426-2:2026: https://www.iso.org/standard/88512.html
+  and British Watch & Clock Makers' Guild:
+  https://bwcmg.org/index.php/glossary/ are technical terminology references;
+  they do not govern Vietnamese collector nicknames.
+- Schema.org https://schema.org/DefinedTerm and
+  https://schema.org/DefinedTermSet inform the existing derived semantic
+  metadata; metadata never substitutes for lexical quality.
+
+
 ## 7. Duplicate prevention
 
 Before any new concept proposal, the system must search:
