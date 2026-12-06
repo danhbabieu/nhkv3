@@ -154,7 +154,7 @@ final class MediaVideoPageQuery
             // rebuilt as well, so a correction cannot serve stale copy/SEO.
             $seoProjection = $storedProjection !== null && (int) ($storedProjection['source_revision'] ?? 0) === $video->revision
                 ? $storedProjection
-                : (new VideoSeoProjection())->project(['source' => array_merge($source, ['external_video_id' => $video->externalVideoId]), 'thumbnail' => $presentation['thumbnail'], 'editorial' => $editorial, 'seo' => is_array($metadata['seo'] ?? null) ? $metadata['seo'] : []], function_exists('home_url') ? home_url((string) $publicUrl) : (string) $publicUrl);
+                : (new VideoSeoProjection())->projectStoredCopy(['source' => array_merge($source, ['external_video_id' => $video->externalVideoId]), 'thumbnail' => $presentation['thumbnail'], 'editorial' => $editorial, 'seo' => is_array($metadata['seo'] ?? null) ? $metadata['seo'] : []], function_exists('home_url') ? home_url((string) $publicUrl) : (string) $publicUrl);
         }
         $result = [
             'title' => is_array($projection['item'] ?? null) ? (string) ($projection['item']['title'] ?? '') : (string) ($editorial['title'] ?? $video->title),

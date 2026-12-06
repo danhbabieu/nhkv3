@@ -9,6 +9,27 @@ use NHK\Core\Application\Seo\PublicSeoProjection;
 
 final class VideoSeoProjection
 {
+    /** Build public SEO from stored copy while excluding internal workflow text. */
+    public function projectStoredCopy(array $package, string|array $watchUrl): array
+    {
+        $guard = new PublicEditorialCopyGuard();
+        foreach (['editorial', 'seo'] as $section) {
+            if (!is_array($package[$section] ?? null)) continue;
+            foreach (['title', 'summary', 'description'] as $field) {
+                $copy = $package[$section][$field] ?? null;
+                if (!is_string($copy)) continue;
+                if ($guard->findings(['title' => $copy]) !== []) {
+                    $package[$section][$field] = $field === 'title' ? 'Video tham chiếu NHK' : 'Video tham chiếu từ nguồn bên ngoài.';
+                }
+            }
+        }
+        $subject = $package['subject_resolution_packet']['name'] ?? null;
+        if (is_string($subject) && $guard->findings(['title' => $subject]) !== []) {
+            unset($package['subject_resolution_packet']);
+        }
+        return $this->project($package, $watchUrl);
+    }
+
     /** @param array<string,mixed> $package @return array<string,mixed> */
     public function project(array $package, string|array $watchUrl): array
     {

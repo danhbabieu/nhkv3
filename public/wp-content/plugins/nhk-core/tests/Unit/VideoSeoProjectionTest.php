@@ -8,6 +8,16 @@ use PHPUnit\Framework\TestCase;
 
 final class VideoSeoProjectionTest extends TestCase
 {
+    public function test_legacy_workflow_copy_is_replaced_in_public_video_seo(): void
+    {
+        $result = (new \NHK\Core\Application\Video\VideoSeoProjection())->projectStoredCopy([
+            'editorial' => ['title' => 'Knowledge candidate'],
+            'seo' => ['title' => 'Knowledge candidate', 'description' => 'stable_key'],
+        ], '/video/clock/');
+        self::assertSame('Video tham chiếu NHK', $result['title']);
+        self::assertStringNotContainsString('stable_key', $result['description']);
+    }
+
     public function test_ineligible_watch_page_does_not_emit_video_object(): void
     {
         $result = (new VideoSeoProjection())->project(['source' => ['external_video_id' => 'bad'], 'editorial' => ['title' => 'Video', 'summary' => 'Summary']], ['path' => null, 'eligible' => false, 'blockers' => ['VIDEO_THUMBNAIL_UNAVAILABLE']]);
