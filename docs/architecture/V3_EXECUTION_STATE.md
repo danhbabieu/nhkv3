@@ -1,5 +1,25 @@
 # NHK V3 Execution State
 
+## Checkpoint — 2026-12-07 — Local main integration and media test fixtures
+
+Local main fast-forwarded to the verified GitHub revision `d4b35145`.
+This checkpoint integrates the self-contained media test fixtures from
+`dd2af6fb` and `ef7641f0`. The tests now generate a valid WebP fixture
+and exercise delivery and byte-range behavior in a clean checkout.
+
+Focused media tests passed 12 tests with 51 assertions. The same clean
+Unit and Contract suites ran 3,883 tests before and after the change.
+Four missing-fixture failures were resolved. Eleven existing frontend
+contract failures remained, with the same failing tests on both runs.
+PHP lint and whitespace checks passed. Remote main publication remains
+pending the frontend gate.
+
+Dictionary editorial Issue 31 remains separate. Its committed MCP
+transport fails PHP lint, a full branch merge conflicts with current
+Capture and documentation, and the branch carries unrelated social
+operations data. The Dictionary domain-first branch remains a proposal.
+No database merge, migration, deployment or runtime acceptance was run.
+
 ## Checkpoint — 2026-12-07 — Vietnamese Dictionary browse order
 
 The public archive, its letter filters, and the rendered groups now share
