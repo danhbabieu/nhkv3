@@ -28480,3 +28480,12 @@ còn thiếu batch, runbook chưa đọc được, Project Build tắt.
 Unit + Contract 3.910 / 26.038, Integration trên TEST riêng 149 / 1.771,
 không có assertion failure. Còn warning/deprecation. Không ghi staging
 hay Production. Trạng thái release NO-GO.
+
+# Checkpoint — 2026-12-07 — Thu hẹp phạm vi phát hành Dictionary
+
+Chủ dự án chốt phát hành batch `dictionary_items`, Form đa ngôn ngữ,
+resolver và runbook canonical từ `87a5d021`. Loại reader/projection thử
+nghiệm khỏi cây phát hành, giữ benchmark và mã thử nghiệm tại revision cũ.
+Archive tiếp tục dùng đường đọc đã kiểm thử. Ánh xạ quốc tế durable,
+autocomplete và tối ưu nâng cao vào backlog. Mọi gate an toàn, phạm vi
+quyền, kiểm thử và phê duyệt cutover vẫn áp dụng theo Constitution §25.2.

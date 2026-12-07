@@ -108,50 +108,6 @@ final class DictionaryPublicQuery
             'status' => $total === 0 ? 'EMPTY' : 'AVAILABLE', 'canonical_url' => '/tu-dien/', 'items' => $selected, 'alphabet' => $alphabet, 'pagination' => $pagination, 'count' => count($selected), 'total_count' => $total, 'query' => $displayQuery, 'initial' => $initial, 'warnings' => []];
     }
 
-    /**
-     * Canonical source for rebuilds of the public browse projection.
-     * The first eligible row for each public identity matches archive deduplication.
-     *
-     * @return \Generator<int,array<string,mixed>,void,void>
-     */
-    public function browseProjectionRows(bool $includeSearchTerms = false): \Generator
-    {
-        $seen = [];
-        foreach ($this->archiveItemStream('', '', !$includeSearchTerms) as $item) {
-            $title = trim((string) ($item['title'] ?? ''));
-            $id = trim((string) ($item['entry_id'] ?? $item['concept_id'] ?? ''));
-            $url = trim((string) ($item['url'] ?? ''));
-            if ($id === '' || $title === '' || $url === '') continue;
-            $titleKey = $this->browsePolicy->searchKey($title);
-            $delegated = ($item['destination_mode'] ?? '') === 'DELEGATED';
-            $publicIdentity = $delegated ? 'delegated:' . $titleKey . ':' . $url : 'entry:' . $id;
-            if (isset($seen[$publicIdentity])) continue;
-            $seen[$publicIdentity] = true;
-            $row = [
-                'sort_key' => $this->browsePolicy->sortKey($title),
-                'title_key' => $titleKey,
-                'identity' => $id,
-                'initial' => $this->browsePolicy->initial($title),
-                'topic' => $delegated && is_callable($this->destinationValidator) ? (string) ($item['destination_type'] ?? '') : '',
-                'title' => $title,
-                'url' => $url,
-                'description' => (string) ($item['description'] ?? ''),
-            ];
-            if ($includeSearchTerms) {
-                $terms = [];
-                foreach ([['form' => $title], ...($item['forms'] ?? []), ...($item['labels'] ?? [])] as $form) {
-                    if (($form['kind'] ?? '') === 'HIDDEN') continue;
-                    $text = trim((string) ($form['form'] ?? $form['label'] ?? ''));
-                    $key = $this->browsePolicy->withoutDiacritics($text);
-                    if ($key === '') continue;
-                    $terms[$key] ??= $text;
-                }
-                $row['search_terms'] = $terms;
-            }
-            yield $row;
-        }
-    }
-
     /** Suggestions never change result eligibility or resolve a lexical identity. */
     private function considerSpelling(array &$suggestions, string $query, array $item): void
     {
