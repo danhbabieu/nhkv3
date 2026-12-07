@@ -11,6 +11,7 @@ use NHK\Core\Shared\Encoding\Utf8String;
 final class DictionaryPublicQuery
 {
     private const ARCHIVE_SORT = 'LEXICAL_ASC_V2';
+    private const SEARCH_SORT = 'LEXICAL_RELEVANCE_V1';
 
     private DictionaryLexicalBrowsePolicy $browsePolicy;
 
@@ -29,7 +30,8 @@ final class DictionaryPublicQuery
      */
     public function archive(array $request = []): array
     {
-        $query = $this->browsePolicy->searchKey((string) ($request['query'] ?? ''));
+        $displayQuery = trim((string) ($request['query'] ?? ''));
+        $query = $this->browsePolicy->searchKey($displayQuery);
         $initial = $this->browsePolicy->normalizeInitial(isset($request['initial']) ? (string) $request['initial'] : null);
         $pageSize = max(1, min(500, (int) ($request['page_size'] ?? 24)));
         if ($initial === null) return $this->archiveConflict('DICTIONARY_INITIAL_INVALID');
@@ -48,12 +50,15 @@ final class DictionaryPublicQuery
         $cursorSeen = $cursor === null;
         try {
             foreach ($this->archiveItemStream($query, $initial) as $item) {
+                $searchScore = $query === '' ? null : $this->itemMatchScore($item, $query);
+                if ($query !== '' && $searchScore === null) continue;
                 $identity = (($item['destination_mode'] ?? '') === 'DELEGATED')
                     ? 'delegated:' . $this->browsePolicy->searchKey((string) ($item['title'] ?? '')) . ':' . trim((string) ($item['url'] ?? ''))
                     : 'entry:' . trim((string) ($item['entry_id'] ?? $item['concept_id'] ?? ''));
                 if ($identity === 'entry:' || isset($seen[$identity])) continue;
                 $seen[$identity] = true;
-                $item['_browse_sort_key'] = $this->browsePolicy->sortKey((string) ($item['title'] ?? ''));
+                $sortKey = $this->browsePolicy->sortKey((string) ($item['title'] ?? ''));
+                $item['_browse_sort_key'] = $searchScore === null ? $sortKey : sprintf('%03d.%s', 999 - $searchScore, $sortKey);
                 $total++;
                 $bucket = $item['initial'] = $this->browsePolicy->initial((string) ($item['title'] ?? ''));
                 if ($bucket === '#' && array_filter($alphabet, static fn (array $metadata): bool => $metadata['key'] === '#') === []) $alphabet[] = ['key' => '#', 'label' => '#', 'count' => 0, 'available' => false];
@@ -65,8 +70,9 @@ final class DictionaryPublicQuery
                     if ($this->compareArchiveTuples($tuple, $cursor['last']) <= 0) continue;
                 }
                 $remaining++;
+                if (count($selected) === $pageSize && $this->browsePolicy->compare($item, $selected[$pageSize - 1]) >= 0) continue;
                 $selected[] = $item;
-                usort($selected, fn (array $left, array $right): int => $this->browsePolicy->compare($left, $right));
+                usort($selected, $this->browsePolicy->compare(...));
                 if (count($selected) > $pageSize) array_pop($selected);
             }
         } catch (\Throwable) {
@@ -74,11 +80,12 @@ final class DictionaryPublicQuery
         }
         if (!$cursorSeen) return $this->archiveConflict('DICTIONARY_CURSOR_STALE');
         $alphabet = array_values(array_filter($alphabet, static fn (array $metadata): bool => $metadata['key'] !== '#' || $metadata['count'] > 0));
-        usort($selected, fn (array $left, array $right): int => $this->browsePolicy->compare($left, $right));
         $hasNext = $remaining > $pageSize;
         $nextCursor = $hasNext && $selected !== [] ? $this->encodeArchiveCursor($query, $initial, $this->archiveItemTuple($selected[array_key_last($selected)])) : null;
+        foreach ($selected as &$item) unset($item['_browse_sort_key']);
+        unset($item);
         $pagination = ['page_size' => $pageSize, 'next_cursor' => $nextCursor, 'has_next' => $hasNext, 'total_count' => $total, 'total_exact' => true];
-        return ['status' => $total === 0 ? 'EMPTY' : 'AVAILABLE', 'canonical_url' => '/tu-dien/', 'items' => $selected, 'alphabet' => $alphabet, 'pagination' => $pagination, 'count' => count($selected), 'total_count' => $total, 'query' => $query, 'initial' => $initial, 'warnings' => []];
+        return ['status' => $total === 0 ? 'EMPTY' : 'AVAILABLE', 'canonical_url' => '/tu-dien/', 'items' => $selected, 'alphabet' => $alphabet, 'pagination' => $pagination, 'count' => count($selected), 'total_count' => $total, 'query' => $displayQuery, 'initial' => $initial, 'warnings' => []];
     }
 
     /** @return \Generator<int,array<string,mixed>,void,void> */
@@ -98,7 +105,7 @@ final class DictionaryPublicQuery
                 if (!$entry instanceof LexicalEntry) continue;
                 $item = $this->entryHubItem($entry, $senses, is_array($row['forms'] ?? null) ? $row['forms'] : null, is_array($row['labels'] ?? null) ? $row['labels'] : []);
                 if (($item['eligible'] ?? false) !== true || trim((string) ($item['url'] ?? '')) === '') continue;
-                if (!$this->archiveMatches($item, $query, $initial)) continue;
+                if ($initial !== '' && $this->browsePolicy->initial((string) ($item['title'] ?? '')) !== $initial) continue;
                 yield $item;
             }
             $cursor = $page['next_cursor'] ?? null;
@@ -112,17 +119,11 @@ final class DictionaryPublicQuery
                 if (!$concept instanceof DictionaryConcept || !$concept->approved()) continue;
                 $item = $this->item($concept, is_array($row['labels'] ?? null) ? $row['labels'] : null);
                 if (($item['eligible'] ?? false) !== true || trim((string) ($item['url'] ?? '')) === '') continue;
-                if (!$this->archiveMatches($item, $query, $initial)) continue;
+                if ($initial !== '' && $this->browsePolicy->initial((string) ($item['title'] ?? '')) !== $initial) continue;
                 yield $item;
             }
             $cursor = $page['next_cursor'] ?? null;
         } while ($cursor !== null);
-    }
-
-    private function archiveMatches(array $item, string $query, string $initial): bool
-    {
-        if ($initial !== '' && $this->browsePolicy->initial((string) ($item['title'] ?? '')) !== $initial) return false;
-        return $query === '' || $this->filterAndRank([$item], $query, '') !== [];
     }
 
     /** @param array{sort_key:string,title:string,identity:string} $left @param array{sort_key:string,title:string,identity:string} $right */
@@ -208,7 +209,7 @@ final class DictionaryPublicQuery
 
     private function encodeArchiveCursor(string $query, string $initial, array $last): string
     {
-        $payload = ['version' => 1, 'query' => $query, 'initial' => $initial, 'sort' => self::ARCHIVE_SORT, 'last' => $last];
+        $payload = ['version' => 1, 'query' => $query, 'initial' => $initial, 'sort' => ($query === '' ? self::ARCHIVE_SORT : self::SEARCH_SORT), 'last' => $last];
         $json = function_exists('wp_json_encode') ? wp_json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         return rtrim(strtr(base64_encode((string) $json), '+/', '-_'), '=');
     }
@@ -221,7 +222,7 @@ final class DictionaryPublicQuery
         $decoded = base64_decode($encoded, true);
         if ($decoded === false || $decoded === '') return null;
         $payload = json_decode($decoded, true);
-        if (!is_array($payload) || ($payload['version'] ?? null) !== 1 || ($payload['query'] ?? null) !== $query || ($payload['initial'] ?? null) !== $initial || ($payload['sort'] ?? null) !== self::ARCHIVE_SORT) return null;
+        if (!is_array($payload) || ($payload['version'] ?? null) !== 1 || ($payload['query'] ?? null) !== $query || ($payload['initial'] ?? null) !== $initial || ($payload['sort'] ?? null) !== ($query === '' ? self::ARCHIVE_SORT : self::SEARCH_SORT)) return null;
         $last = $payload['last'] ?? null;
         return is_array($last) && isset($last['sort_key'], $last['title'], $last['identity']) ? ['last' => ['sort_key' => (string) $last['sort_key'], 'title' => (string) $last['title'], 'identity' => (string) $last['identity']]] : null;
     }
@@ -453,10 +454,7 @@ final class DictionaryPublicQuery
         foreach ($items as $item) {
             $title = $this->normalize((string) ($item['title'] ?? ''));
             if ($initial !== '' && $this->normalizeInitial($title) !== $initial) continue;
-            $fields = [$title];
-            foreach ((array) ($item['search_labels'] ?? $item['labels'] ?? []) as $label) if (is_array($label)) $fields[] = $this->normalize((string) ($label['label'] ?? ''));
-            $fields[] = $this->normalize((string) ($item['description'] ?? ''));
-            $score = $query === '' ? 0 : $this->matchScore($title, $fields, $query);
+            $score = $query === '' ? 0 : $this->itemMatchScore($item, $query);
             if ($query !== '' && $score === null) continue;
             $item['_public_search_score'] = $score ?? 0;
             $ranked[] = $item;
@@ -471,17 +469,25 @@ final class DictionaryPublicQuery
         return $ranked;
     }
 
-    /** @param list<string> $fields */
-    private function matchScore(string $title, array $fields, string $query): ?int
+    private function itemMatchScore(array $item, string $query): ?int
     {
+        $unaccented = $this->browsePolicy->withoutDiacritics($query) === $query;
+        $matchKey = $unaccented ? $this->browsePolicy->withoutDiacritics(...) : $this->browsePolicy->searchKey(...);
+        $title = $matchKey((string) ($item['title'] ?? ''));
+        $labels = array_column((array) ($item['search_labels'] ?? $item['labels'] ?? []), 'label');
+        $aliases = array_map(fn (mixed $label): string => $matchKey((string) $label), $labels);
         if ($title === $query) return 700;
-        foreach (array_slice($fields, 1) as $field) if ($field === $query) return 600;
+        foreach ($aliases as $alias) if ($alias === $query) return 600;
         if (str_starts_with($title, $query)) return 500;
-        foreach (array_slice($fields, 1) as $field) if (str_starts_with($field, $query)) return 400;
+        foreach ($aliases as $alias) if (str_starts_with($alias, $query)) return 400;
         if (str_contains($title, $query)) return 300;
-        foreach (array_slice($fields, 1) as $field) if (str_contains($field, $query)) return 200;
-        $definition = end($fields);
-        return is_string($definition) && str_contains($definition, $query) ? 100 : null;
+        foreach ($aliases as $alias) if (str_contains($alias, $query)) return 200;
+        $definitions = [(string) ($item['description'] ?? '')];
+        foreach ((array) ($item['senses'] ?? []) as $sense) {
+            if (is_array($sense)) $definitions[] = (string) ($sense['description'] ?? $sense['definition'] ?? '');
+        }
+        foreach ($definitions as $definition) if (str_contains($matchKey($definition), $query)) return 100;
+        return null;
     }
 
     private function entryItem(LexicalEntry $entry, array $senses): array

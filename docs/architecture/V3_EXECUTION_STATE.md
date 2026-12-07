@@ -1,5 +1,19 @@
 # NHK V3 Execution State
 
+## Checkpoint — 2026-12-07 — Public Dictionary search from local work
+
+Integrated the independent read-only archive search changes from the local
+Dictionary work. Unaccented Vietnamese searches match approved headwords,
+aliases and definitions. Exact headwords rank before exact aliases and
+definition matches. Search results keep their order across pages and retain
+the query when a letter filter changes. Search cursors carry a new sort
+identifier. Plain alphabetical browse keeps its existing cursor format.
+
+Unit and Contract passed 3,885 tests and 25,863 assertions with baseline
+warnings and deprecations. Changed PHP files passed lint and diff checks.
+The local editorial-write changes, schema, WordPress records and deployments
+were outside this integration.
+
 ## Checkpoint — 2026-12-07 — Local and GitHub branch integration
 
 Reviewed 67 local branch refs, all 44 GitHub branches, and detached worktree

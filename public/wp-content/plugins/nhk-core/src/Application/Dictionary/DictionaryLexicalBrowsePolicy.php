@@ -40,6 +40,27 @@ final class DictionaryLexicalBrowsePolicy
         return (new DictionaryTermNormalizer())->normalize($this->normalize($value));
     }
 
+    public function withoutDiacritics(string $value): string
+    {
+        $value = $this->searchKey($value);
+        if (function_exists('remove_accents')) return str_replace('đ', 'd', remove_accents($value));
+        if (class_exists('Normalizer')) $value = (string) \Normalizer::normalize($value, \Normalizer::FORM_D);
+        $value = preg_replace('/\p{M}+/u', '', $value) ?? $value;
+        static $map = null;
+        if ($map === null) {
+            $map = ['đ' => 'd'];
+            foreach (self::VOWELS as $set) {
+                $letters = mb_str_split($set, 1, 'UTF-8');
+                $base = match ($letters[0]) {
+                    'ă', 'â' => 'a', 'ê' => 'e', 'ô', 'ơ' => 'o', 'ư' => 'u',
+                    default => $letters[0],
+                };
+                foreach ($letters as $letter) $map[$letter] = $base;
+            }
+        }
+        return strtr($value, $map);
+    }
+
     public function initial(string $value): string
     {
         preg_match('/^\P{M}\p{M}*/u', $this->normalize($value), $matches);

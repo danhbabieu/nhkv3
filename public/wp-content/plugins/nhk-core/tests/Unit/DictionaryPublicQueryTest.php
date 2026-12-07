@@ -28,6 +28,26 @@ final class DictionaryPublicQueryTest extends TestCase
         self::assertSame(['Côn'], array_column(array_slice($items, 0, 1), 'title'));
     }
 
+    public function test_public_archive_search_paginates_exact_title_then_alias_then_definition(): void
+    {
+        $exact = new DictionaryConcept('c1', 'Con lắc', 'Bộ phận dao động.', DictionaryConcept::APPROVED, null, null, null, ['public_slug' => 'con-lac']);
+        $alias = new DictionaryConcept('c2', 'Bộ dao động', 'Một tên gọi khác.', DictionaryConcept::APPROVED, null, null, null, ['public_slug' => 'bo-dao-dong']);
+        $description = new DictionaryConcept('c3', 'Bù nhiệt', 'Đặc điểm của con lắc.', DictionaryConcept::APPROVED, null, null, null, ['public_slug' => 'bu-nhiet']);
+        $query = new DictionaryPublicQuery($this->repository([$description, $alias, $exact], [
+            'c2' => [new DictionaryLabel('c2', 'Con lắc', 'con lắc', DictionaryLabel::ALTERNATE)],
+        ]));
+        $first = $query->archive(['query' => 'Con lắc', 'page_size' => 1]);
+        $second = $query->archive(['query' => 'Con lắc', 'page_size' => 1, 'cursor' => $first['pagination']['next_cursor']]);
+        $last = $query->archive(['query' => 'Con lắc', 'page_size' => 1, 'cursor' => $second['pagination']['next_cursor']]);
+
+        self::assertSame('Con lắc', $first['query']);
+        self::assertSame(['Con lắc'], array_column($first['items'], 'title'));
+        self::assertSame(['Bộ dao động'], array_column($second['items'], 'title'));
+        self::assertSame(['Bù nhiệt'], array_column($last['items'], 'title'));
+        self::assertFalse($last['pagination']['has_next']);
+        self::assertSame(['Con lắc', 'Bộ dao động', 'Bù nhiệt'], array_column($query->archive(['query' => 'con lac'])['items'], 'title'));
+    }
+
     public function test_numeric_entry_search_resolves_preferred_and_all_forms(): void
     {
         $sense = new DictionaryConcept('400-sense', '400 ngày', 'Loại đồng hồ.', DictionaryConcept::APPROVED, null, null, null, ['public_slug' => '400-ngay']);
