@@ -28452,3 +28452,31 @@ owner; chưa khóa delta, dependency closure hay packet. Registry hiện chưa
 cho phép staged Dictionary editorial bằng packet server ký, cũng chưa đăng
 ký loại lưu external mapping có scope/verification/license. Chưa triển khai
 hoặc ghi staging/Production. Release vẫn NO-GO.
+
+# Checkpoint — 2026-12-07 — Dictionary keyset projection và khớp lexical
+
+Đã xây dựng reader keyset và prefix range cho dữ liệu dẫn xuất, lấy nguồn từ
+cùng logic public eligibility, mục canonical, chuẩn hóa và thứ tự tiếng Việt
+của archive. Benchmark dùng bảng tạm gắn kết nối trên MySQL TEST, không đổi
+bảng Dictionary. Profiling ở 10.000 và 50.002 Entry chứng minh đường đọc
+trang riêng sử dụng chỉ mục PRIMARY. Hai trang đầu ở 50.002 Entry đối chiếu
+khớp URL và thứ tự với archive hiện hành; ở 10.000 so với sắp xếp PHP trên
+cùng mẫu. Đây là thời gian SQL riêng, chưa phải nghiệm thu HTTP. Chưa nối
+reader vào route vì chưa có publisher generation và invalidation bền vững
+theo thay đổi Entry/Sense/Form, public identity và canonical owner. Tìm kiếm
+đầy đủ và gợi ý chính tả vẫn dùng đường đọc hiện hành.
+
+Staging 2304fa6a đã xác minh lại “côn” rev 9/7 và “400 ngày” rev 6/8 với
+owner classification rev 2. “Côn” có chính xác lexical Entry/Sense nhưng
+thiếu public identity. Đã sửa MCP projection của bản ứng viên trả
+exact_lexical_match cùng lý do khi đích public chưa sẵn sàng, bỏ kết quả
+legacy cùng từ và không tạo URL giả. Các Form tiếng Anh, Pháp, Đức đã có ở
+“côn”, một số Form thiếu locale; thêm lại cùng chữ không phải delta phù hợp.
+“400 ngày” vẫn đọc về canonical classification. Chưa có packet staging:
+registry chưa đăng ký luồng Dictionary editorial có issuer và apply đầy đủ.
+Chưa triển khai vòng đời ghi ánh xạ quốc tế. Connector Production b34e8047
+còn thiếu batch, runbook chưa đọc được, Project Build tắt.
+
+Unit + Contract 3.910 / 26.038, Integration trên TEST riêng 149 / 1.771,
+không có assertion failure. Còn warning/deprecation. Không ghi staging
+hay Production. Trạng thái release NO-GO.

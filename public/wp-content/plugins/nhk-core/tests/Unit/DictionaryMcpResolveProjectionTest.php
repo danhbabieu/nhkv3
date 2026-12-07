@@ -51,6 +51,9 @@ final class DictionaryMcpResolveProjectionTest extends TestCase
             ['status' => 'UNKNOWN', 'term' => 'Không còn công khai', 'normalized_term' => 'không còn công khai', 'entry_id' => 'entry-3', 'reason' => 'DICTIONARY_ENTRY_PUBLIC_IDENTITY_MISSING'],
         );
         self::assertSame([], $blocked['resolved_terms']);
+        self::assertSame('entry-3', $blocked['exact_lexical_match']['entry_id']);
+        self::assertSame('DICTIONARY_ENTRY_PUBLIC_IDENTITY_MISSING', $blocked['exact_lexical_match']['reason']);
+        self::assertArrayNotHasKey('destination_url', $blocked['exact_lexical_match']);
     }
 
     public function test_polysemy_replaces_legacy_single_owner_and_removes_automatic_link(): void

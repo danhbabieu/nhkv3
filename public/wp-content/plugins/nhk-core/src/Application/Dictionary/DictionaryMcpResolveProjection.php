@@ -92,6 +92,15 @@ final class DictionaryMcpResolveProjection
         if (trim((string) ($entrySense['entry_id'] ?? '')) !== '' && in_array((string) ($entrySense['reason'] ?? ''), ['DICTIONARY_ENTRY_PUBLIC_IDENTITY_MISSING', 'DICTIONARY_SEMANTIC_REFERENCE_INVALID', 'DICTIONARY_SEMANTIC_REFERENCE_UNAVAILABLE', 'DICTIONARY_SEMANTIC_DESTINATION_UNAVAILABLE'], true)) {
             $preview['resolved_terms'] = $removeTerm((array) ($preview['resolved_terms'] ?? []));
             $preview['internal_link_candidates'] = $removeTerm((array) ($preview['internal_link_candidates'] ?? []));
+            $preview['ambiguous_terms'] = $removeTerm((array) ($preview['ambiguous_terms'] ?? []));
+            $preview['candidate_terms'] = $removeTerm((array) ($preview['candidate_terms'] ?? []));
+            $preview['exact_lexical_match'] = [
+                'term' => $term,
+                'entry_id' => $entrySense['entry_id'],
+                'sense_id' => $entrySense['sense_id'] ?? null,
+                'status' => 'PUBLIC_DESTINATION_UNAVAILABLE',
+                'reason' => $entrySense['reason'],
+            ];
         }
 
         return $preview;
