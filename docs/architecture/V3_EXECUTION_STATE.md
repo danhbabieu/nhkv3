@@ -28429,3 +28429,26 @@ Connector Production chưa công bố `dictionary_items` và đọc runbook mớ
 `DOC_PATH_NOT_ALLOWED`. Staging write acceptance cần đối tượng đã được phê
 duyệt và packet do server ký. Cutover Production vẫn yêu cầu phê duyệt riêng.
 Trạng thái phát hành **NO-GO**.
+
+# Checkpoint — 2026-12-07 — Integration riêng và projection archive Dictionary
+
+TEST Integration có datastore mới, Unix socket riêng với benchmark, MySQL
+`skip_networking=1` và guard xác minh đầy đủ tuple Constitution. Toàn bộ
+Integration đạt 149 test / 1.771 assertion, không skip hoặc lỗi assertion.
+Unit + Contract đạt 3.910 test / 26.035 assertion. Các cảnh báo và deprecation
+còn xuất hiện trong log.
+
+Profile ở 50.002 Entry cho thấy 501 lượt đọc mỗi nhóm Entry, Sense, Form và
+Label và 502 lượt Concept. Form mất 887 ms trong profile. Projection archive
+không truy vấn tìm kiếm đọc lô 500, bỏ Form và Label. Chế độ có tìm kiếm giữ
+dữ liệu lexical để bảo toàn ranking và gợi ý. Archive summary còn 313 SQL
+query. Các truy vấn vẫn tăng theo số lô; mục tiêu quy mô lớn chưa đạt.
+
+Staging build `2304fa6a` đã trả 51 cặp Entry–Sense từ 50 Entry được kiểm kê
+chỉ đọc. Các đối tượng gợi ý cho lần chuẩn bị tiếp theo là “côn” (Entry rev 9,
+Sense rev 7, chưa có mapping) và “400 ngày” (Entry rev 6, Sense rev 8,
+classification rev 2). Phạm vi dự kiến ENRICH lexical và kiểm tra lại URL /
+owner; chưa khóa delta, dependency closure hay packet. Registry hiện chưa
+cho phép staged Dictionary editorial bằng packet server ký, cũng chưa đăng
+ký loại lưu external mapping có scope/verification/license. Chưa triển khai
+hoặc ghi staging/Production. Release vẫn NO-GO.

@@ -45,7 +45,7 @@ final class PublicDictionaryRoutes
             $initial = isset($_GET['initial']) && is_string($_GET['initial']) ? sanitize_text_field(wp_unslash($_GET['initial'])) : '';
             $cursor = isset($_GET['cursor']) && is_string($_GET['cursor']) ? sanitize_text_field(wp_unslash($_GET['cursor'])) : null;
             $topic = isset($_GET['topic']) && is_string($_GET['topic']) ? sanitize_key(wp_unslash($_GET['topic'])) : '';
-            $packet = $this->query->archive(['query' => $query, 'initial' => $initial, 'topic' => $topic, 'page_size' => 24, 'cursor' => $cursor]);
+            $packet = $this->query->archive(['query' => $query, 'initial' => $initial, 'topic' => $topic, 'page_size' => 24, 'cursor' => $cursor, 'summary_only' => true]);
             if (($packet['status'] ?? '') === 'UNAVAILABLE') {
                 status_header(503);
                 nocache_headers();

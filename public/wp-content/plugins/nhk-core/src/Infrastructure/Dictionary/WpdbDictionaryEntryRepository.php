@@ -295,7 +295,7 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
      *
      * @return array{rows:list<array{kind:string,entry:LexicalEntry,senses:list<DictionaryConcept>,forms:list<LexicalEntryForm>,labels:array<string,list<\NHK\Core\Domain\Dictionary\DictionaryLabel>>}>,next_cursor:?string}
      */
-    public function readArchiveCandidates(int $limit = 100, ?string $cursor = null, string $query = ''): array
+    public function readArchiveCandidates(int $limit = 100, ?string $cursor = null, string $query = '', bool $includeLexicalForms = true): array
     {
         $limit = max(1, min(500, $limit));
         // Storage pages use the primary key. The public ranking and cursor
@@ -343,8 +343,11 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
         }
         $concepts = method_exists($this->concepts, 'findByIds') ? $this->concepts->findByIds(array_keys($conceptIds)) : [];
         if (!method_exists($this->concepts, 'findByIds')) foreach (array_keys($conceptIds) as $conceptId) { $concept = $this->concepts->findById($conceptId); if ($concept instanceof DictionaryConcept) $concepts[$conceptId] = $concept; }
-        $labels = method_exists($this->concepts, 'listLabelsForConcepts') ? $this->concepts->listLabelsForConcepts(array_keys($conceptIds)) : [];
-        $forms = $this->listFormsForEntries(array_keys($entryIds));
+        $labels = array_fill_keys(array_keys($conceptIds), []);
+        if ($includeLexicalForms && method_exists($this->concepts, 'listLabelsForConcepts')) {
+            $labels = $this->concepts->listLabelsForConcepts(array_keys($conceptIds));
+        }
+        $forms = $includeLexicalForms ? $this->listFormsForEntries(array_keys($entryIds)) : [];
         $mapped = [];
         foreach ($rows as $row) {
             if (!is_array($row)) continue;

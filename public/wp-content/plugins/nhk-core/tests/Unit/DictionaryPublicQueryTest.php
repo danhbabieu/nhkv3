@@ -615,21 +615,28 @@ final class DictionaryPublicQueryTest extends TestCase
         };
         $entries = new class($sense) {
             public int $batches = 0;
+            public array $formLoads = [];
             public function __construct(private DictionaryConcept $sense) {}
-            public function readArchiveCandidates(int $limit = 100, ?string $cursor = null, string $query = ''): array
+            public function readArchiveCandidates(int $limit = 100, ?string $cursor = null, string $query = '', bool $includeLexicalForms = true): array
             {
                 $this->batches++;
+                $this->formLoads[] = $includeLexicalForms;
                 if ($this->batches > 1) return ['rows' => [], 'next_cursor' => null];
                 return ['rows' => [['kind' => 'ENTRY', 'entry' => new LexicalEntry('batch-entry', 'Côn', 'côn', DictionaryConcept::APPROVED, 'vi-VN', ['public_slug' => 'con'], 1, [$this->sense->conceptId]), 'senses' => [$this->sense], 'forms' => [], 'labels' => [$this->sense->conceptId => []]]], 'next_cursor' => 'batch-2'];
             }
             public function listForms(LexicalEntry $entry): array { throw new \LogicException('per-entry form query'); }
         };
 
-        $result = (new DictionaryPublicQuery($repo, null, null, $entries))->archive(['page_size' => 20]);
+        $result = (new DictionaryPublicQuery($repo, null, null, $entries))->archive(['page_size' => 20, 'summary_only' => true]);
 
         self::assertSame('AVAILABLE', $result['status']);
         self::assertSame(1, $result['pagination']['total_count']);
         self::assertSame(2, $entries->batches);
+        self::assertSame([false, false], $entries->formLoads);
+        $entries->batches = 0;
+        $entries->formLoads = [];
+        (new DictionaryPublicQuery($repo, null, null, $entries))->archive(['query' => 'côn', 'summary_only' => true]);
+        self::assertSame([true, true], $entries->formLoads);
     }
 
     private function repository(array $concepts, array $labels): DictionaryConceptRepository

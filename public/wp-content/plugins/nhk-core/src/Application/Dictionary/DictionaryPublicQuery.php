@@ -10,6 +10,7 @@ use NHK\Core\Shared\Encoding\Utf8String;
 
 final class DictionaryPublicQuery
 {
+    private const ARCHIVE_STORAGE_PAGE_SIZE = 500;
     private const ARCHIVE_SORT = 'LEXICAL_ASC_V2';
     private const SEARCH_SORT = 'LEXICAL_RELEVANCE_V1';
     private const TOPICS = ['component' => 'Linh kiện', 'movement' => 'Bộ máy', 'classification' => 'Phân loại', 'music' => 'Bản nhạc'];
@@ -26,7 +27,7 @@ final class DictionaryPublicQuery
      * separate from the legacy hub signature so existing bounded consumers can
      * migrate without creating a second eligibility or destination policy.
      *
-     * @param array{query?:string,initial?:string,topic?:string,page_size?:int,cursor?:string|null} $request
+     * @param array{query?:string,initial?:string,topic?:string,page_size?:int,cursor?:string|null,summary_only?:bool} $request
      * @return array<string,mixed>
      */
     public function archive(array $request = []): array
@@ -56,7 +57,7 @@ final class DictionaryPublicQuery
         $remaining = 0;
         $cursorSeen = $cursor === null;
         try {
-            foreach ($this->archiveItemStream($query, $initial) as $item) {
+            foreach ($this->archiveItemStream($query, $initial, $query === '' && ($request['summary_only'] ?? false) === true) as $item) {
                 $itemTopic = (is_callable($this->destinationValidator) && ($item['destination_mode'] ?? '') === 'DELEGATED') ? (string) ($item['destination_type'] ?? '') : '';
                 $inTopic = $topic === '' || $itemTopic === $topic;
                 $searchScore = $query === '' ? null : $this->itemMatchScore($item, $query);
@@ -120,7 +121,7 @@ final class DictionaryPublicQuery
     }
 
     /** @return \Generator<int,array<string,mixed>,void,void> */
-    private function archiveItemStream(string $query, string $initial): \Generator
+    private function archiveItemStream(string $query, string $initial, bool $summaryOnly): \Generator
     {
         $hasBatchReaders = $this->entrySenseAvailable() && is_object($this->entries) && method_exists($this->entries, 'readArchiveCandidates') && method_exists($this->concepts, 'readApprovedArchiveCandidates');
         if (!$hasBatchReaders) {
@@ -129,7 +130,7 @@ final class DictionaryPublicQuery
         }
         $cursor = null;
         do {
-            $page = $this->entries->readArchiveCandidates(100, $cursor, $query);
+            $page = $this->entries->readArchiveCandidates(self::ARCHIVE_STORAGE_PAGE_SIZE, $cursor, $query, !$summaryOnly);
             foreach ((array) ($page['rows'] ?? []) as $row) {
                 $entry = $row['entry'] ?? null;
                 $senses = array_values(array_filter((array) ($row['senses'] ?? []), static fn (mixed $sense): bool => $sense instanceof DictionaryConcept && $sense->approved()));
@@ -144,7 +145,7 @@ final class DictionaryPublicQuery
 
         $cursor = null;
         do {
-            $page = $this->concepts->readApprovedArchiveCandidates(100, $cursor, $query);
+            $page = $this->concepts->readApprovedArchiveCandidates(self::ARCHIVE_STORAGE_PAGE_SIZE, $cursor, $query);
             foreach ((array) ($page['rows'] ?? []) as $row) {
                 $concept = $row['concept'] ?? null;
                 if (!$concept instanceof DictionaryConcept || !$concept->approved()) continue;
@@ -176,7 +177,7 @@ final class DictionaryPublicQuery
             if (method_exists($this->entries, 'readArchiveCandidates')) {
                 $cursor = null;
                 do {
-                    $page = $this->entries->readArchiveCandidates(100, $cursor, $query);
+                    $page = $this->entries->readArchiveCandidates(self::ARCHIVE_STORAGE_PAGE_SIZE, $cursor, $query);
                     foreach ((array) ($page['rows'] ?? []) as $row) $entryRows[] = $row;
                     $cursor = $page['next_cursor'] ?? null;
                 } while ($cursor !== null);
@@ -202,7 +203,7 @@ final class DictionaryPublicQuery
         if (method_exists($this->concepts, 'readApprovedArchiveCandidates')) {
             $cursor = null;
             do {
-                $page = $this->concepts->readApprovedArchiveCandidates(100, $cursor, $query);
+                $page = $this->concepts->readApprovedArchiveCandidates(self::ARCHIVE_STORAGE_PAGE_SIZE, $cursor, $query);
                 foreach ((array) ($page['rows'] ?? []) as $row) $conceptRows[] = $row;
                 $cursor = $page['next_cursor'] ?? null;
             } while ($cursor !== null);
