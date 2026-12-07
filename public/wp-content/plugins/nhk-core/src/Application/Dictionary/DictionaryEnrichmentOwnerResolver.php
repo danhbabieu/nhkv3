@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace NHK\Core\Application\Dictionary;
 
+use NHK\Core\Application\Semantic\CanonicalAuthoritySubjectResolver;
+
 use NHK\Core\Domain\Dictionary\DictionaryConcept;
 
 /** Resolves only explicit, governed evidence; lexical similarity is never enough. */
@@ -41,6 +43,7 @@ final class DictionaryEnrichmentOwnerResolver
             $canonicalResolver = $this->canonicalResolver;
             $matches = array_values(array_filter((array) ($canonicalResolver($sense->preferredLabel) ?? []), static function (mixed $match): bool {
                 if (!is_array($match) || trim((string) ($match['type'] ?? '')) === '' || trim((string) ($match['id'] ?? '')) === '') return false;
+                if (($match['match'] ?? '') === CanonicalAuthoritySubjectResolver::IDENTIFIER_PREFIX_MATCH) return false;
                 return in_array((string) ($match['match_class'] ?? ''), [
                     'EXACT_CANONICAL_IDENTITY', 'EXACT_STABLE_KEY', 'EXACT_CANONICAL_NAME',
                     'EXACT_NORMALIZED_NAME_OR_ALIAS', 'EXACT_COMPOSITE_IDENTITY',

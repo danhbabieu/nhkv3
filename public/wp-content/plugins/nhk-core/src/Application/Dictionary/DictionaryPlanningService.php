@@ -77,6 +77,11 @@ final class DictionaryPlanningService
             $mentionReplay = false;
 
             if ($persist) {
+                $locator = $this->observedLocator($text, (string) $observation['term']);
+                if ($locator === null) {
+                    $warnings[] = 'DICTIONARY_OBSERVED_SPAN_UNVERIFIED';
+                    continue;
+                }
                 $mention = new DictionaryMention(
                     $this->id(),
                     $this->fingerprint($sourceKind, $sourceId, $observedNormalized, $contextHash),
@@ -85,7 +90,7 @@ final class DictionaryPlanningService
                     $observedNormalized,
                     $contextHash,
                     $conceptId,
-                    $context,
+                    $context + ['locator' => $locator],
                     (string) $observation['strength'],
                     gmdate('Y-m-d H:i:s'),
                 );
@@ -274,6 +279,18 @@ final class DictionaryPlanningService
         if (!array_is_list($value)) ksort($value);
         foreach ($value as $key => $item) $value[$key] = $this->sort($item);
         return $value;
+    }
+
+    /** @return array{kind:string,byte_offset:int,byte_length:int,observed_text:string}|null */
+    private function observedLocator(string $text, string $term): ?array
+    {
+        $words = preg_split('/\s+/u', trim($term), -1, PREG_SPLIT_NO_EMPTY);
+        if (!$words) return null;
+        $window = implode('\s+', array_map(static fn (string $word): string => preg_quote($word, '/'), $words));
+        if (preg_match('/(?<![\p{L}\p{M}\p{N}_])' . $window . '(?![\p{L}\p{M}\p{N}_])/iu', $text, $match, PREG_OFFSET_CAPTURE) !== 1) return null;
+        [$observed, $offset] = $match[0];
+        if (strlen($observed) > 512) return null;
+        return ['kind' => 'OBSERVED_TEXT_SPAN', 'byte_offset' => $offset, 'byte_length' => strlen($observed), 'observed_text' => $observed];
     }
 
     private function fingerprint(string $kind, string $id, string $term, string $contextHash): string

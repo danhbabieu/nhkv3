@@ -9,6 +9,25 @@ use PHPUnit\Framework\TestCase;
 
 final class DictionaryResolverTest extends TestCase
 {
+    public function test_identifier_prefixed_owner_does_not_resolve_a_generic_lexical_query(): void
+    {
+        $resolver = new DictionaryResolver(
+            fn () => [],
+            static fn (string $term): array => [[
+                'destination_type' => 'component',
+                'destination_id' => 'component-1',
+                'preferred_label' => 'Thanh vang 208',
+                'match' => $term === 'thanh vang' ? 'exact_canonical_prefix' : 'exact_canonical_name',
+            ]],
+            fn () => [],
+            fn () => [],
+            fn () => false,
+        );
+
+        self::assertSame(DictionaryResolution::UNKNOWN, $resolver->resolve('thanh vang')->status);
+        self::assertSame('component-1', $resolver->resolve('thanh vang 208')->destinationId);
+    }
+
     public function test_approved_label_reuses_existing_canonical_destination(): void
     {
         $resolver = new DictionaryResolver(

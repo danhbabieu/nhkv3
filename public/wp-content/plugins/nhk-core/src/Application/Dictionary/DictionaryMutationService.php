@@ -49,7 +49,7 @@ final class DictionaryMutationService
         if ($definitionDelta === '') throw new \InvalidArgumentException('DICTIONARY_ENRICHMENT_CONTENT_REQUIRED');
         $field = strtolower(trim($field));
         if (!in_array($field, ['definition_refinement', 'usage_note', 'lexical_context'], true)) throw new \InvalidArgumentException('DICTIONARY_ENRICHMENT_FIELD_INVALID');
-        $mergedContext = $this->mergeEnrichmentContext($current->context, $context, $field === 'usage_note' ? $definitionDelta : null);
+        $mergedContext = $this->mergeEnrichmentContext($current->context, $context, in_array($field, ['usage_note', 'lexical_context'], true) ? $definitionDelta : null);
         if (($mergedContext['status'] ?? '') === 'REVIEW_REQUIRED') return $mergedContext;
         $definition = trim($current->definition);
         if ($field === 'definition_refinement') {
@@ -64,19 +64,26 @@ final class DictionaryMutationService
         $identityKeys = ['locale', 'lexical_locale', 'domain', 'usage_scope', 'region', 'community', 'scope', 'term_type', 'subject', 'semantic_reference', 'public_slug'];
         foreach ($incoming as $key => $value) {
             if ($value === null || $value === '' || $value === []) continue;
-            if (in_array($key, $identityKeys, true) && array_key_exists($key, $current) && $this->canonicalContextValue($current[$key]) !== $this->canonicalContextValue($value)) {
+            if (in_array($key, $identityKeys, true) && array_key_exists($key, $current) && !in_array($current[$key], ['', null, []], true) && $this->canonicalContextValue($current[$key]) !== $this->canonicalContextValue($value)) {
                 return ['status' => 'REVIEW_REQUIRED', 'dictionary_mutation' => false, 'diagnostics' => ['DICTIONARY_ENRICHMENT_CONTEXT_CONFLICT']];
             }
-            if (!in_array($key, $identityKeys, true) && $key !== 'usage_notes') {
+            if (!in_array($key, [...$identityKeys, 'usage_note', 'usage_notes'], true)) {
                 return ['status' => 'REVIEW_REQUIRED', 'dictionary_mutation' => false, 'diagnostics' => ['DICTIONARY_ENRICHMENT_CONTEXT_FIELD_UNGOVERNED']];
             }
         }
         $merged = $current;
-        foreach ($incoming as $key => $value) if (!array_key_exists($key, $merged) || $merged[$key] === '' || $merged[$key] === null) $merged[$key] = $value;
-        if ($usageNote !== null) {
-            $notes = array_values(array_filter(array_map('strval', (array) ($merged['usage_notes'] ?? [])), static fn (string $note): bool => trim($note) !== ''));
-            if (!in_array($usageNote, $notes, true)) $notes[] = $usageNote;
-            $merged['usage_notes'] = array_slice(array_values(array_unique($notes)), 0, 20);
+        foreach ($incoming as $key => $value) {
+            if (in_array($key, ['usage_note', 'usage_notes'], true)) continue;
+            if (!array_key_exists($key, $merged) || in_array($merged[$key], ['', null, []], true)) $merged[$key] = $value;
+        }
+        if ($usageNote !== null || isset($incoming['usage_note']) || isset($incoming['usage_notes'])) {
+            $notes = array_merge((array) ($current['usage_note'] ?? []), (array) ($current['usage_notes'] ?? []),
+                (array) ($incoming['usage_note'] ?? []), (array) ($incoming['usage_notes'] ?? []), [$usageNote]);
+            $notes = array_values(array_unique(array_filter($notes, static fn (mixed $note): bool => is_string($note) && trim($note) !== '')));
+            if (count($notes) > 20) {
+                return ['status' => 'REVIEW_REQUIRED', 'dictionary_mutation' => false, 'diagnostics' => ['DICTIONARY_ENRICHMENT_USAGE_NOTES_LIMIT']];
+            }
+            $merged['usage_notes'] = $notes;
         }
         ksort($merged, SORT_STRING);
         return $merged;
@@ -169,7 +176,7 @@ final class DictionaryMutationService
             return $result;
         };
         if (!$this->preCreateResolver instanceof DictionaryPreCreateResolver) throw new \RuntimeException('PRE_CREATE_RESOLUTION_REQUIRED');
-        return $this->mutateResolved($idempotencyKey, ['operation' => 'entry.create-with-sense'] + $payload, fn (): DictionaryPreCreateResolution => $this->preCreateResolver->resolveEntryCreate($preferredForm, $context), $operation);
+        return $this->mutateResolved($idempotencyKey, ['operation' => 'entry.create-with-sense'] + $payload, fn (): DictionaryPreCreateResolution => $this->preCreateResolver->resolveEntryCreate($preferredForm, array_diff_key($context, array_flip(['usage_note', 'usage_notes']))), $operation);
     }
 
     /** @return array<string,mixed> */
@@ -210,7 +217,12 @@ final class DictionaryMutationService
             $entry = method_exists($this->entryRepository, 'findById') ? $this->entryRepository->findById($entryId) : null;
             if (!$entry instanceof LexicalEntry) throw new \RuntimeException($resolution instanceof DictionaryPreCreateResolution ? 'DICTIONARY_ENTRY_NOT_FOUND' : 'DICTIONARY_ENTRY_FORM_COLLISION');
             if ($entry->revision !== $expectedRevision) throw new \RuntimeException('DICTIONARY_ENTRY_REVISION_CONFLICT');
-            if ($resolution instanceof DictionaryPreCreateResolution && $resolution->action === DictionaryPreCreateResolution::REUSE_EXISTING) return ['entry' => $entry, 'form' => new LexicalEntryForm($entryId, $form, $normalized, $kind, $locale, $context), 'duplicate' => true];
+            if ($resolution instanceof DictionaryPreCreateResolution && $resolution->action === DictionaryPreCreateResolution::REUSE_EXISTING) {
+                $forms = method_exists($this->entryRepository, 'listForms') ? $this->entryRepository->listForms($entry) : [];
+                $matches = array_values(array_filter($forms, fn (LexicalEntryForm $stored): bool => $stored->normalizedForm === $normalized && $this->sort($stored->context) === $this->sort($context)));
+                if (count($matches) !== 1) throw new \RuntimeException('DICTIONARY_ENTRY_FORM_READBACK_FAILED');
+                return ['entry' => $entry, 'form' => $matches[0], 'duplicate' => true];
+            }
             if ($resolution instanceof DictionaryPreCreateResolution && $resolution->action !== DictionaryPreCreateResolution::ADD_FORM_TO_ENTRY) throw new \RuntimeException('DICTIONARY_PRE_CREATE_REVIEW_REQUIRED');
             if ($normalized === $entry->normalizedPreferredForm) throw new \RuntimeException('DICTIONARY_ENTRY_FORM_COLLISION');
             $saved = ($this->entryRepository)->addFormToEntry($entryId, $expectedRevision, new LexicalEntryForm($entryId, $form, $normalized, $kind, $locale, $context));
@@ -218,7 +230,7 @@ final class DictionaryMutationService
             return $saved;
         };
         if (!$this->preCreateResolver instanceof DictionaryPreCreateResolver) throw new \RuntimeException('PRE_CREATE_RESOLUTION_REQUIRED');
-        return $this->mutateResolved($idempotencyKey, $payload, fn (): DictionaryPreCreateResolution => $this->preCreateResolver->resolveFormAddition($entryId, $form, $context), $operation);
+        return $this->mutateResolved($idempotencyKey, $payload, fn (): DictionaryPreCreateResolution => $this->preCreateResolver->resolveFormAddition($entryId, $form, array_diff_key($context, array_flip(['usage_note', 'usage_notes']))), $operation);
     }
 
     public function addSenseToEntry(string $entryId, int $expectedRevision, string $conceptId, array $context, string $idempotencyKey, ?string $semanticType = null, ?string $semanticId = null, ?int $semanticRevision = null): array

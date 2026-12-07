@@ -124,12 +124,12 @@ final class DictionaryAdminPage
 
     public static function approve(): void
     {
-        self::authorize(); self::verifyNonce();
+        self::authorizePublication(); self::verifyNonce();
         $runtime = self::$runtime; if (!$runtime) wp_die('Dictionary runtime unavailable.');
         $conceptId = sanitize_text_field((string) ($_POST['concept_id'] ?? ''));
         $current = $runtime->concepts()->findById($conceptId); if (!$current) wp_die('Dictionary concept not found.');
         $slug = sanitize_title((string) ($_POST['public_slug'] ?? ($current->context['public_slug'] ?? '')));
-        $runtime->curation()->approveConcept($conceptId, self::revision(), self::nullable('destination_type'), self::nullable('destination_id'), self::nullable('destination_url'), ['public_slug' => $slug]);
+        $runtime->approveCuratedSense($conceptId, self::revision(), self::nullable('destination_type'), self::nullable('destination_id'), self::nullable('destination_url'), $slug);
         $runtime->invalidateLabelCache(); self::redirect();
     }
 
@@ -152,7 +152,7 @@ final class DictionaryAdminPage
 
     public static function lifecycle(): void
     {
-        self::authorize(); self::verifyNonce();
+        self::authorizePublication(); self::verifyNonce();
         $runtime = self::$runtime; if (!$runtime) wp_die('Dictionary runtime unavailable.');
         $conceptId = sanitize_text_field((string) ($_POST['concept_id'] ?? ''));
         $revision = self::revision();
@@ -169,6 +169,11 @@ final class DictionaryAdminPage
     private static function nonce(): void { wp_nonce_field('nhk_dictionary_curate', 'nhk_dictionary_nonce'); }
     private static function verifyNonce(): void { check_admin_referer('nhk_dictionary_curate', 'nhk_dictionary_nonce'); }
     private static function authorize(): void { if (!current_user_can('nhk_curate_dictionary')) wp_die('Dictionary curation capability required.'); }
+    private static function authorizePublication(): void
+    {
+        self::authorize();
+        if (!current_user_can('nhk_approve_proposals')) wp_die('Bạn chưa có quyền duyệt mục từ.', '', ['response' => 403]);
+    }
     private static function candidateId(): string { return sanitize_text_field((string) ($_POST['candidate_id'] ?? '')); }
     private static function revision(): int { return max(1, (int) ($_POST['revision'] ?? 0)); }
     private static function nullable(string $key): ?string { $value = trim(sanitize_text_field((string) ($_POST[$key] ?? ''))); return $value === '' ? null : $value; }

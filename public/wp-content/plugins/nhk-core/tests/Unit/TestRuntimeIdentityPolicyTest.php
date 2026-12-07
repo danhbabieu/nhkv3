@@ -38,23 +38,24 @@ final class TestRuntimeIdentityPolicyTest extends TestCase
         self::assertTrue(TestRuntimeIdentityPolicy::evaluate($this->identity())['allowed']);
     }
 
-    public function test_regression_runtime_is_separate_from_acceptance_runtime(): void
+    public function test_former_regression_tuple_cannot_authorize_any_test_role(): void
     {
-        self::assertTrue(TestRuntimeIdentityPolicy::evaluate([
-            'environment' => 'staging',
-            'database' => TestRuntimeIdentityPolicy::REGRESSION_DATABASE,
-            'site_url' => TestRuntimeIdentityPolicy::REGRESSION_SITE_URL,
-            'project' => 'nhk-v3',
-            'runtime_identity' => 'nhk-v3',
-            'role' => 'regression',
-        ])['allowed']);
-        self::assertFalse(TestRuntimeIdentityPolicy::evaluate([
-            'environment' => 'staging',
-            'database' => TestRuntimeIdentityPolicy::REGRESSION_DATABASE,
-            'site_url' => TestRuntimeIdentityPolicy::REGRESSION_SITE_URL,
-            'project' => 'nhk-v3',
-            'runtime_identity' => 'nhk-v3',
-        ])['allowed']);
+        foreach (['acceptance', 'regression'] as $role) {
+            $result = TestRuntimeIdentityPolicy::evaluate($this->identity(
+                database: 'nhk_v3_regression',
+                site_url: 'http://nhk-v3-regression.local',
+            ) + ['role' => $role]);
+            self::assertSame('TEST_RUNTIME_DATABASE_MISMATCH', $result['reason']);
+        }
+    }
+
+    public function test_integration_requires_a_local_mysql_transport(): void
+    {
+        self::assertTrue(TestRuntimeIdentityPolicy::isLocalDatabaseTransport('Localhost via UNIX socket'));
+        self::assertTrue(TestRuntimeIdentityPolicy::isLocalDatabaseTransport('127.0.0.1 via TCP/IP'));
+        self::assertFalse(TestRuntimeIdentityPolicy::isLocalDatabaseTransport('demo.1945.vn via TCP/IP'));
+        self::assertFalse(TestRuntimeIdentityPolicy::isLocalDatabaseTransport('localhost.example via TCP/IP'));
+        self::assertSame('TEST_RUNTIME_CONNECTION_UNAVAILABLE', TestRuntimeIdentityPolicy::evaluateWordPress(null)['reason']);
     }
 
     public function test_same_database_on_wrong_site_is_blocked(): void

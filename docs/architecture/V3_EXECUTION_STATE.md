@@ -696,6 +696,27 @@ remain unverified. See outputs/NHK_V3_SPECIMEN_PHASE_1 for report and matrix.
 STATUS: LOCAL_IMPLEMENTED / FOCUSED_LOCAL_VERIFIED / RUNTIME_UNVERIFIED /
 PUBLIC_UNVERIFIED. No deployment, live mutation, migration, push or merge.
 
+## Checkpoint — 2026-12-06 — Dictionary Production editorial policy (LOCAL)
+
+Owner approved a bounded Constitution §25.2 Dictionary lexical editorial
+amendment. Local code adds default-off `NHK_DICTIONARY_EDITORIAL_ENABLED`,
+`nhk_curate_dictionary` admission for exact typed Dictionary Capture packets,
+pre-observation Candidate gate, and per-item `dictionary_items` batch dispatch
+through the same Capture entry point. Authority `PROJECT_BUILD` Production
+denial remains. Focused Dictionary/policy/contract tests passed 68 tests,
+993 assertions before the final batch classification refinement; subsequent
+batch tests passed 3 tests, 6 assertions. PHP lint and diff check passed on
+changed paths. The full Unit run before documentation regeneration had 10
+failures, including 8 pre-existing frontend presentation assertions in a
+dirty worktree, one then-stale documentation snapshot, and one Dictionary
+contract fixture corrected for the exact packet law. Deployment preflight
+failed 5/11 because WordPress bootstrap is unavailable in this checkout.
+
+**NO-GO:** No guarded TEST acceptance, Production deployment, connected
+capability proof or canonical Production read-back. The current working tree
+contains unrelated pre-existing changes and is not a release package. No
+Production data mutation or publication was attempted.
+
 # Checkpoint — 2026-10-15 — Dictionary Capture CREATE routing (LOCAL)
 
 ROOT_CAUSE: `ContentIntentRouter` selected article/knowledge heuristics before
@@ -28344,3 +28365,127 @@ Final Unit + Contract regression passes 3,879 tests / 25,796 assertions
 deprecations, matching the preceding consolidation run. PHP lint on all four
 selected PHP files, selected-diff secret review and `git diff --check` pass.
 No schema change or Integration database operation is part of this checkpoint.
+
+# Checkpoint — 2026-12-07 — Tiếp tục nghiệm thu Dictionary
+
+Bản ứng viên cô lập `codex/dictionary-operational-release` dựa trên
+`origin/main` `b34e8047`. Giữ đường ghi Capture → Dictionary owner và áp
+dụng quy tắc tương thích từ PR #35 trong cùng bộ hợp đồng. Bổ sung provenance
+từ đoạn nguồn có thật, khóa phạm vi tìm kiếm và gợi ý chính tả, và đồng bộ
+trạng thái Entry khi reviewer phê duyệt Sense. Quy trình biên tập MCP cùng
+các tài liệu biên tập đã đăng ký vào canonical manifest của bản ứng viên.
+
+Unit + Contract đạt 3.905 test / 26.016 assertion, còn 29 warning, 68
+deprecation và 69 PHPUnit deprecation. Workspace gốc đạt 3.842 test /
+25.546 assertion khi đặt giới hạn PHP CLI là 256 MB. Preflight trên
+WordPress và MySQL cô lập đạt 11/11 sau guarded UP và schema 26/26. Fixture xác minh tạo, bổ sung, duyệt, public projection,
+canonical read-back và replay; WordPress Abilities của cùng bản đọc được bốn
+tài liệu hướng dẫn và công bố schema batch tối đa 100 item. Trang danh sách
+và chi tiết hiển thị ở 1440×900, 768×1024 và 390×844. Benchmark projection
+PHP bằng dữ liệu tổng hợp đạt khoảng 181–197 ms ở 10.000 mục và 994–1.225 ms
+ở 50.000 mục. Chưa có benchmark SQL/HTTP trên bộ dữ liệu cùng kích thước.
+
+Health chỉ đọc qua SSH đã kết nối đúng database `erourxcg_nhkv3`, staging
+`https://demo.1945.vn`. Integration dừng trước ghi với
+`TEST_RUNTIME_DATABASE_MISMATCH`. **CONSTITUTION_CONFLICT**: Constitution
+trên `origin/main` quy định `nhk_v3_test` cho destructive PHPUnit; guard
+hiện hành quy định `nhk_v3_regression`; AGENTS của workspace chỉ định
+tuple demo. Cần chủ dự án xác nhận quy định áp dụng trước khi chạy lại.
+Staging write acceptance vẫn cần phạm vi chính xác được phê duyệt và packet
+do server ký. Connector ChatGPT Production chỉ đọc và vẫn phục vụ bản
+`d4b35145b3e36309b1042d6e3b2a533821f5bfeb`. Schema live thiếu
+`dictionary_items`; đọc runbook mới trả `DOC_PATH_NOT_ALLOWED`. Bản ứng
+viên chưa triển khai.
+Dict editorial chưa kích hoạt và Project Build vẫn tắt trên Production.
+Release và live write/read-back giữ trạng thái **NO-GO**.
+
+# Checkpoint — 2026-12-07 — Dictionary đa ngôn ngữ và TEST cô lập
+
+Chủ dự án đã xác nhận áp dụng Constitution từ origin/main. Shared policy,
+guard Integration và migration DOWN kiểm tra cùng một tuple TEST cục bộ
+`staging / nhk_v3_test / http://nhk-v3-test.local / nhk-v3`. Guard xác nhận
+cơ sở dữ liệu mà MySQL đã chọn, home/site URL, project/runtime và transport.
+Demo/staging giữ chính sách riêng. Không có thao tác ghi trên Demo hoặc
+Production trong checkpoint.
+
+Unit + Contract đạt 3.910 test / 26.033 assertion. Integration trên WordPress
+và Easy MCP AI 1.7.18 đạt 148 test / 1.724 assertion trước vòng tối ưu cuối.
+Preflight 11/11 sau guarded UP. Thực hiện lại các bài Dictionary và MCP
+tập trung sau thay đổi cuối. Tài liệu canonical gồm quy trình Form đa ngôn
+ngữ, phân biệt scope và cách dùng gói tham chiếu Getty chỉ đọc.
+
+Resolver Dictionary không xem tiền tố của mã linh kiện là bằng chứng cho
+nghĩa chung. Truy vấn còn nhiều Sense trả về các nghĩa cần chọn. Tên Anh,
+Pháp, Đức đã thử cùng dẫn đến một Sense và URL. Getty AAT qua SPARQL đã trả
+một bản ghi thật ở trạng thái nghiên cứu. Chưa có ánh xạ quốc tế durable qua
+Governance. Audit Production chỉ đọc 300 dòng Form–Sense và 489 Candidate.
+
+Với 10.000 Entry tổng hợp và bốn Form mỗi mục, tối ưu gom tham chiếu vào
+lô và keyset theo ID giảm từ 10.514 xuống 513 SQL query mỗi lượt archive.
+HTTP trung vị browse giảm từ 2.665 xuống 808 ms trên localhost. Kết quả
+50.000 phải ghi sau khi xác minh đủ dữ liệu và kiểm tra response.
+
+Connector Production chưa công bố `dictionary_items` và đọc runbook mới trả
+`DOC_PATH_NOT_ALLOWED`. Staging write acceptance cần đối tượng đã được phê
+duyệt và packet do server ký. Cutover Production vẫn yêu cầu phê duyệt riêng.
+Trạng thái phát hành **NO-GO**.
+
+# Checkpoint — 2026-12-07 — Integration riêng và projection archive Dictionary
+
+TEST Integration có datastore mới, Unix socket riêng với benchmark, MySQL
+`skip_networking=1` và guard xác minh đầy đủ tuple Constitution. Toàn bộ
+Integration đạt 149 test / 1.771 assertion, không skip hoặc lỗi assertion.
+Unit + Contract đạt 3.910 test / 26.035 assertion. Các cảnh báo và deprecation
+còn xuất hiện trong log.
+
+Profile ở 50.002 Entry cho thấy 501 lượt đọc mỗi nhóm Entry, Sense, Form và
+Label và 502 lượt Concept. Form mất 887 ms trong profile. Projection archive
+không truy vấn tìm kiếm đọc lô 500, bỏ Form và Label. Chế độ có tìm kiếm giữ
+dữ liệu lexical để bảo toàn ranking và gợi ý. Archive summary còn 313 SQL
+query. Các truy vấn vẫn tăng theo số lô; mục tiêu quy mô lớn chưa đạt.
+
+Staging build `2304fa6a` đã trả 51 cặp Entry–Sense từ 50 Entry được kiểm kê
+chỉ đọc. Các đối tượng gợi ý cho lần chuẩn bị tiếp theo là “côn” (Entry rev 9,
+Sense rev 7, chưa có mapping) và “400 ngày” (Entry rev 6, Sense rev 8,
+classification rev 2). Phạm vi dự kiến ENRICH lexical và kiểm tra lại URL /
+owner; chưa khóa delta, dependency closure hay packet. Registry hiện chưa
+cho phép staged Dictionary editorial bằng packet server ký, cũng chưa đăng
+ký loại lưu external mapping có scope/verification/license. Chưa triển khai
+hoặc ghi staging/Production. Release vẫn NO-GO.
+
+# Checkpoint — 2026-12-07 — Dictionary keyset projection và khớp lexical
+
+Đã xây dựng reader keyset và prefix range cho dữ liệu dẫn xuất, lấy nguồn từ
+cùng logic public eligibility, mục canonical, chuẩn hóa và thứ tự tiếng Việt
+của archive. Benchmark dùng bảng tạm gắn kết nối trên MySQL TEST, không đổi
+bảng Dictionary. Profiling ở 10.000 và 50.002 Entry chứng minh đường đọc
+trang riêng sử dụng chỉ mục PRIMARY. Hai trang đầu ở 50.002 Entry đối chiếu
+khớp URL và thứ tự với archive hiện hành; ở 10.000 so với sắp xếp PHP trên
+cùng mẫu. Đây là thời gian SQL riêng, chưa phải nghiệm thu HTTP. Chưa nối
+reader vào route vì chưa có publisher generation và invalidation bền vững
+theo thay đổi Entry/Sense/Form, public identity và canonical owner. Tìm kiếm
+đầy đủ và gợi ý chính tả vẫn dùng đường đọc hiện hành.
+
+Staging 2304fa6a đã xác minh lại “côn” rev 9/7 và “400 ngày” rev 6/8 với
+owner classification rev 2. “Côn” có chính xác lexical Entry/Sense nhưng
+thiếu public identity. Đã sửa MCP projection của bản ứng viên trả
+exact_lexical_match cùng lý do khi đích public chưa sẵn sàng, bỏ kết quả
+legacy cùng từ và không tạo URL giả. Các Form tiếng Anh, Pháp, Đức đã có ở
+“côn”, một số Form thiếu locale; thêm lại cùng chữ không phải delta phù hợp.
+“400 ngày” vẫn đọc về canonical classification. Chưa có packet staging:
+registry chưa đăng ký luồng Dictionary editorial có issuer và apply đầy đủ.
+Chưa triển khai vòng đời ghi ánh xạ quốc tế. Connector Production b34e8047
+còn thiếu batch, runbook chưa đọc được, Project Build tắt.
+
+Unit + Contract 3.910 / 26.038, Integration trên TEST riêng 149 / 1.771,
+không có assertion failure. Còn warning/deprecation. Không ghi staging
+hay Production. Trạng thái release NO-GO.
+
+# Checkpoint — 2026-12-07 — Thu hẹp phạm vi phát hành Dictionary
+
+Chủ dự án chốt phát hành batch `dictionary_items`, Form đa ngôn ngữ,
+resolver và runbook canonical từ `87a5d021`. Loại reader/projection thử
+nghiệm khỏi cây phát hành, giữ benchmark và mã thử nghiệm tại revision cũ.
+Archive tiếp tục dùng đường đọc đã kiểm thử. Ánh xạ quốc tế durable,
+autocomplete và tối ưu nâng cao vào backlog. Mọi gate an toàn, phạm vi
+quyền, kiểm thử và phê duyệt cutover vẫn áp dụng theo Constitution §25.2.

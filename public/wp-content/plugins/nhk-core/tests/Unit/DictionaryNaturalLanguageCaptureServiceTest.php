@@ -122,7 +122,11 @@ final class DictionaryNaturalLanguageCaptureServiceTest extends TestCase
             new DictionaryPreCreateResolver($this->repository([], [], [])),
             static function (array $plan, string $key) use (&$calls): array {
                 $calls[] = [$plan['operation'], $key];
-                return ['entry_id' => 'entry-readback', 'revision' => 2];
+                return [
+                    'entry' => new LexicalEntry('entry-readback', $plan['term'], $plan['term'], DictionaryConcept::DRAFT, 'vi-VN', [], 2, ['sense-readback']),
+                    'sense' => new DictionaryConcept('sense-readback', $plan['term'], $plan['definition'], DictionaryConcept::DRAFT),
+                    'forms' => [new LexicalEntryForm('entry-readback', $plan['term'], $plan['term'], LexicalEntryForm::PREFERRED, 'vi-VN')],
+                ];
             },
         );
 
@@ -131,7 +135,30 @@ final class DictionaryNaturalLanguageCaptureServiceTest extends TestCase
 
         self::assertSame('APPLIED', $result['status']);
         self::assertSame(['CREATE', 'capture-7:dictionary'], $calls[0]);
-        self::assertSame(['entry_id' => 'entry-readback', 'revision' => 2], $result['canonical_readback']);
+        self::assertSame('entry-readback', $result['canonical_readback']['entry']['entry_id']);
+        self::assertSame(2, $result['canonical_readback']['entry']['revision']);
+        self::assertSame($plan['definition'], $result['canonical_readback']['sense']['definition']);
+    }
+
+    public function test_lexical_notes_and_form_readback_survive_capture_serialization(): void
+    {
+        $notes = ['usage_notes' => ['Cách gọi tại địa phương.']];
+        $entry = $this->entry('entry-1', 'Côn', ['sense-1']);
+        $service = new DictionaryNaturalLanguageCaptureService(
+            new DictionaryPreCreateResolver($this->repository([$entry], [$this->sense('sense-1', 'Côn')], ['côn' => [$entry]])),
+            static fn (array $plan): array => [
+                'entry' => $entry,
+                'form' => get_object_vars(new LexicalEntryForm($entry->entryId, $plan['form'], $plan['form'], LexicalEntryForm::ALTERNATE, 'vi-VN', $plan['context'])),
+            ],
+        );
+        $plan = $service->plan('Côn còn gọi là côn máng.', 'capture-notes', $notes);
+        $result = $service->apply($plan, 'capture-notes:dictionary');
+
+        self::assertSame($notes, $plan['context']);
+        self::assertSame([], $plan['pre_create_resolution']['context']);
+        self::assertSame('côn máng', $result['canonical_readback']['form']['form']);
+        self::assertSame($notes, $result['canonical_readback']['form']['context']);
+        self::assertSame('APPROVED', $result['canonical_readback']['entry']['status']);
     }
 
     private function service(array $entries = [], array $senses = [], array $forms = []): DictionaryNaturalLanguageCaptureService

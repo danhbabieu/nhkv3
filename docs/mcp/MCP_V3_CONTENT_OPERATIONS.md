@@ -162,6 +162,41 @@ the existing governance-read capability.
 
 ### Runtime semantic-write policy — 2026-09-13
 
+Dictionary lexical editing is a separate, default-off operational admission
+under Constitution §25.2. A Production `nhk.capture.ingest` request must carry
+`purpose=EDITORIAL`, `intent=KNOWLEDGE_DELTA` and one typed
+`dictionary_owner_plan`; it needs `nhk_curate_dictionary` and
+`NHK_DICTIONARY_EDITORIAL_ENABLED=1`. The packet excludes Authority, relation,
+Article, Media, Video, publish and continuation fields. Direct Dictionary
+writers retain `nhk_internal_content_operations`. This admission does not
+change the `PROJECT_BUILD_FORBIDDEN_IN_PRODUCTION` result for Authority.
+
+The same `nhk.capture.ingest` Ability accepts a bounded `dictionary_items`
+array for 1..100 independently processed terms. The batch envelope contains
+only `idempotency_key`, `documentation_checkpoint` and `dictionary_items`.
+Each item requires a unique ASCII `item_key` (letters, digits, `.`, `_`, `-`,
+at most 80 characters), non-empty `text`, and a `dictionary_owner_plan` with
+one registered operation `CREATE`, `ADD_FORM`, `ADD_SENSE` or `ENRICH`. The
+server derives item idempotency as `<batch-key>:<item-key>` and submits each
+through the same Capture and Dictionary owner path. Batch validation rejects
+duplicate keys before any item runs. Each item returns its own outcome,
+Capture ID and lexical read-back when present; a failed item does not roll
+back or suppress later items. The batch envelope cannot carry publish,
+Authority, Graph, Article, Media or Video fields.
+
+For the single-item form, the exact top-level fields are
+`idempotency_key`, `documentation_checkpoint`, `purpose=EDITORIAL`,
+`intent=KNOWLEDGE_DELTA`, `text` and `dictionary_owner_plan`. The typed plan
+allows `operation`, `term`, `preferred_form`, `form`, `definition`,
+`enrichment_field`, `context`. New Entry/Sense requires a non-empty definition;
+`ADD_FORM` requires `form`; the operation and target are re-resolved server
+side. The current batch result may report `REUSED_EXISTING`, `NEW_CANDIDATE`,
+`NEW_DRAFT`, `AMBIGUOUS`, `DUPLICATE`, `REVIEW_REQUIRED`, `APPLIED` or `BLOCKED`.
+`ENRICHMENT_REQUIRED` remains a planning/review outcome until the owner audit
+emits an exact enrichment requirement; it must not be guessed from a missing
+definition. Publication is a separate curator/reviewer lifecycle and is never
+implied by this Capture schema.
+
 The deployed runtime resolves semantic mutation policy from
 `NHK_SEMANTIC_WRITE_POLICY`; a missing or invalid value is `READ_ONLY`. The
 supported values are `READ_ONLY`, `PROJECT_BUILD` and

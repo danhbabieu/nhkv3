@@ -11,14 +11,7 @@ $wpLoad = $root . '/public/wp-load.php';
 if (!is_readable($wpLoad)) { fwrite(STDERR, "P4 acceptance database preflight failed: WordPress bootstrap unavailable.\n"); exit(3); }
 require_once $wpLoad;
 global $wpdb;
-$identity = [
-    'environment' => defined('WP_ENVIRONMENT_TYPE') ? (string) constant('WP_ENVIRONMENT_TYPE') : '',
-    'database' => isset($wpdb) && is_object($wpdb) ? (string) $wpdb->get_var('SELECT DATABASE()') : '',
-    'site_url' => function_exists('home_url') ? (string) home_url('/') : '',
-    'project' => class_exists('NHK\\Core\\Plugin') ? 'nhk-v3' : '',
-    'runtime_identity' => class_exists('NHK\\Core\\Plugin') ? 'nhk-v3' : '',
-];
-$decision = \NHK\Core\Shared\TestRuntimeIdentityPolicy::evaluate($identity);
+$decision = \NHK\Core\Shared\TestRuntimeIdentityPolicy::evaluateWordPress($wpdb ?? null);
 if (($decision['allowed'] ?? false) !== true) {
     fwrite(STDERR, "P4 acceptance runtime identity rejected: " . (string) ($decision['reason'] ?? 'IDENTITY_REJECTED') . "\n");
     exit(3);

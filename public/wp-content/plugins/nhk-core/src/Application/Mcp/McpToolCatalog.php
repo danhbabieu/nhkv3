@@ -184,6 +184,22 @@ final class McpToolCatalog
                     'required' => ['operation'],
                     'additionalProperties' => false,
                 ],
+                'dictionary_items' => [
+                    'type' => 'array', 'minItems' => 1, 'maxItems' => 100,
+                    'items' => ['type' => 'object', 'properties' => [
+                        'item_key' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 80, 'pattern' => '^[a-zA-Z0-9._-]+$'],
+                        'text' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 20000],
+                        'dictionary_owner_plan' => ['type' => 'object', 'properties' => [
+                            'operation' => ['type' => 'string', 'enum' => ['CREATE', 'ADD_FORM', 'ADD_SENSE', 'ENRICH']],
+                            'term' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 255],
+                            'preferred_form' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 255],
+                            'form' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 255],
+                            'definition' => ['type' => 'string', 'maxLength' => 4000],
+                            'enrichment_field' => ['type' => 'string', 'enum' => ['definition_refinement', 'usage_note', 'lexical_context']],
+                            'context' => ['type' => 'object'],
+                        ], 'required' => ['operation'], 'additionalProperties' => false],
+                    ], 'required' => ['item_key', 'text', 'dictionary_owner_plan'], 'additionalProperties' => false],
+                ],
                 'dry_run' => ['type' => 'boolean'],
                 'relationship_operations' => [
                     'type' => 'array', 'minItems' => 1, 'maxItems' => 50,

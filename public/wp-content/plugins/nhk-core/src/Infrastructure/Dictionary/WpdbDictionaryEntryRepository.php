@@ -5,7 +5,7 @@ namespace NHK\Core\Infrastructure\Dictionary;
 
 use NHK\Core\Application\Dictionary\DictionaryEntryPublicIdentityWriter;
 use NHK\Core\Contracts\Dictionary\{DictionaryConceptRepository, DictionaryDuplicateAuditReader, DictionaryEntryRepository};
-use NHK\Core\Domain\Dictionary\{DictionaryConcept, DictionaryPreCreateResolution, LexicalEntry, LexicalEntryForm};
+use NHK\Core\Domain\Dictionary\{DictionaryConcept, DictionaryLanguageTag, DictionaryPreCreateResolution, LexicalEntry, LexicalEntryForm};
 use NHK\Core\Shared\Uuid\UuidCodec;
 
 final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, DictionaryDuplicateAuditReader
@@ -23,11 +23,26 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
 
     public function findByForm(string $normalizedForm, array $context = []): array
     {
-        $rows = $this->database->get_results($this->database->prepare("SELECT DISTINCT e.* FROM {$this->entries} e INNER JOIN {$this->forms} f ON f.entry_uuid=e.entry_uuid WHERE f.normalized_form=%s AND f.state=1 AND e.status<>%s ORDER BY e.id", $normalizedForm, DictionaryConcept::RETIRED), ARRAY_A) ?: [];
+        $locale = trim((string) ($context['lexical_locale'] ?? ''));
+        $sql = "SELECT DISTINCT e.* FROM {$this->entries} e INNER JOIN {$this->forms} f ON f.entry_uuid=e.entry_uuid WHERE f.normalized_form=%s AND f.state=1 AND e.status<>%s";
+        $arguments = [$normalizedForm, DictionaryConcept::RETIRED];
+        if ($locale !== '') {
+            $locale = DictionaryLanguageTag::canonicalize($locale);
+            if ($locale === null) return [];
+            $sql .= ' AND (f.locale=%s';
+            $arguments[] = $locale;
+            if (!str_contains($locale, '-')) {
+                $sql .= ' OR f.locale LIKE %s';
+                $arguments[] = $locale . '-%';
+            }
+            $sql .= ')';
+        }
+        $rows = $this->database->get_results($this->database->prepare($sql . ' ORDER BY e.id', ...$arguments), ARRAY_A) ?: [];
         $out = array_values(array_filter(array_map(fn (array $row): ?LexicalEntry => $this->hydrateEntry($row), $rows)));
         if ($out !== []) return $out;
         $legacy = $this->concepts->findApprovedByNormalizedLabel($normalizedForm, $context);
         foreach ($legacy as $row) {
+            if ($locale !== '' && !DictionaryLanguageTag::matches($row['locale'] ?? null, $locale)) continue;
             $id = trim((string) ($row['concept_id'] ?? ''));
             $label = trim((string) ($row['label'] ?? $row['preferred_label'] ?? ''));
             if ($id === '' || $label === '') continue;
@@ -103,7 +118,7 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
         $limit = max(1, min(10000, $limit));
         try {
             $rows = $this->database->get_results($this->database->prepare(
-                "SELECT e.entry_uuid,e.preferred_form,e.status AS entry_status,e.revision AS entry_revision,f.id AS form_id,f.form_text,f.normalized_form,f.state,s.concept_uuid,s.context_json AS sense_context_json,s.semantic_reference_type,s.semantic_reference_id,s.state AS sense_state,c.status AS sense_status,c.revision AS sense_revision,c.context_json AS concept_context_json,c.destination_type,c.destination_id FROM {$this->entries} e INNER JOIN {$this->forms} f ON f.entry_uuid=e.entry_uuid INNER JOIN {$this->senses} s ON s.entry_uuid=e.entry_uuid INNER JOIN {$this->conceptsTable()} c ON c.concept_uuid=s.concept_uuid ORDER BY f.normalized_form,e.id,s.id LIMIT %d",
+                "SELECT e.entry_uuid,e.preferred_form,e.status AS entry_status,e.revision AS entry_revision,f.id AS form_id,f.form_text,f.form_kind,f.locale AS form_locale,f.context_json AS form_context_json,f.normalized_form,f.state,s.concept_uuid,s.context_json AS sense_context_json,s.semantic_reference_type,s.semantic_reference_id,s.state AS sense_state,c.status AS sense_status,c.revision AS sense_revision,c.context_json AS concept_context_json,c.destination_type,c.destination_id FROM {$this->entries} e INNER JOIN {$this->forms} f ON f.entry_uuid=e.entry_uuid INNER JOIN {$this->senses} s ON s.entry_uuid=e.entry_uuid INNER JOIN {$this->conceptsTable()} c ON c.concept_uuid=s.concept_uuid ORDER BY f.normalized_form,e.id,s.id,f.id LIMIT %d",
                 $limit,
             ), ARRAY_A);
             if (!is_array($rows)) throw new \RuntimeException('DICTIONARY_DUPLICATE_AUDIT_UNAVAILABLE');
@@ -123,6 +138,9 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
                     'sense_id' => $senseId,
                     'form_text' => (string) ($row['form_text'] ?? ''),
                     'normalized_form' => (string) ($row['normalized_form'] ?? ''),
+                    'form_locale' => ($row['form_locale'] ?? null) ?: null,
+                    'form_kind' => (string) ($row['form_kind'] ?? ''),
+                    'form_context' => $this->decode((string) ($row['form_context_json'] ?? '{}')),
                     'entry_status' => (string) ($row['entry_status'] ?? ''),
                     'sense_status' => (string) ($row['sense_status'] ?? ''),
                     'entry_revision' => (int) ($row['entry_revision'] ?? 0),
@@ -145,11 +163,15 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
         $limit = max(1, min(10000, $limit));
         $after = $this->decodeDuplicateAuditCursor($cursor);
         $where = $after !== null
-            ? " WHERE (f.normalized_form>%s OR (f.normalized_form=%s AND e.id>%d) OR (f.normalized_form=%s AND e.id=%d AND s.id>%d))"
+            ? " WHERE (f.normalized_form>%s OR (f.normalized_form=%s AND e.id>%d) OR (f.normalized_form=%s AND e.id=%d AND s.id>%d) OR (f.normalized_form=%s AND e.id=%d AND s.id=%d AND f.id>%d))"
             : '';
-        $args = $after !== null ? [$after['normalized_form'], $after['normalized_form'], $after['entry_id'], $after['normalized_form'], $after['entry_id'], $after['sense_id']] : [];
+        $args = $after !== null
+            ? [$after['normalized_form'], $after['normalized_form'], $after['entry_id'],
+                $after['normalized_form'], $after['entry_id'], $after['sense_id'],
+                $after['normalized_form'], $after['entry_id'], $after['sense_id'], $after['form_id']]
+            : [];
         $args[] = $limit + 1;
-        $sql = "SELECT e.id AS _entry_audit_id,s.id AS _sense_audit_id,e.entry_uuid,e.preferred_form,e.status AS entry_status,e.revision AS entry_revision,f.id AS form_id,f.form_text,f.normalized_form,f.state,s.concept_uuid,s.context_json AS sense_context_json,s.semantic_reference_type,s.semantic_reference_id,s.state AS sense_state,c.status AS sense_status,c.revision AS sense_revision,c.context_json AS concept_context_json,c.destination_type,c.destination_id FROM {$this->entries} e INNER JOIN {$this->forms} f ON f.entry_uuid=e.entry_uuid INNER JOIN {$this->senses} s ON s.entry_uuid=e.entry_uuid INNER JOIN {$this->conceptsTable()} c ON c.concept_uuid=s.concept_uuid{$where} ORDER BY f.normalized_form,e.id,s.id LIMIT %d";
+        $sql = "SELECT e.id AS _entry_audit_id,s.id AS _sense_audit_id,e.entry_uuid,e.preferred_form,e.status AS entry_status,e.revision AS entry_revision,f.id AS form_id,f.form_text,f.form_kind,f.locale AS form_locale,f.context_json AS form_context_json,f.normalized_form,f.state,s.concept_uuid,s.context_json AS sense_context_json,s.semantic_reference_type,s.semantic_reference_id,s.state AS sense_state,c.status AS sense_status,c.revision AS sense_revision,c.context_json AS concept_context_json,c.destination_type,c.destination_id FROM {$this->entries} e INNER JOIN {$this->forms} f ON f.entry_uuid=e.entry_uuid INNER JOIN {$this->senses} s ON s.entry_uuid=e.entry_uuid INNER JOIN {$this->conceptsTable()} c ON c.concept_uuid=s.concept_uuid{$where} ORDER BY f.normalized_form,e.id,s.id,f.id LIMIT %d";
         $rows = $this->database->get_results($this->database->prepare($sql, ...$args), ARRAY_A);
         if (!is_array($rows)) throw new \RuntimeException('DICTIONARY_DUPLICATE_AUDIT_UNAVAILABLE');
         $hasMore = count($rows) > $limit;
@@ -161,6 +183,9 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
             $senseContext = $this->decode((string) ($row['sense_context_json'] ?? '{}'));
             $mapped[] = [
                 'entry_id' => $entryId, 'form_id' => (string) ($row['form_id'] ?? ''), 'sense_id' => $senseId, 'form_text' => (string) ($row['form_text'] ?? ''), 'normalized_form' => (string) ($row['normalized_form'] ?? ''),
+                'form_locale' => ($row['form_locale'] ?? null) ?: null,
+                'form_kind' => (string) ($row['form_kind'] ?? ''),
+                'form_context' => $this->decode((string) ($row['form_context_json'] ?? '{}')),
                 'entry_status' => (string) ($row['entry_status'] ?? ''), 'sense_status' => (string) ($row['sense_status'] ?? ''), 'entry_revision' => (int) ($row['entry_revision'] ?? 0), 'sense_revision' => (int) ($row['sense_revision'] ?? 0),
                 'context' => $senseContext !== [] ? $senseContext : $this->decode((string) ($row['concept_context_json'] ?? '{}')),
                 'destination_type' => ($row['semantic_reference_type'] ?? null) ?: (($row['destination_type'] ?? null) ?: null),
@@ -181,18 +206,22 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
                 UuidCodec::toBinary($entryId),
                 UuidCodec::toBinary($senseId),
             ), ARRAY_A);
-            if (!is_array($row)) return ['status' => 'ABSENT', 'source' => 'NONE', 'type' => null, 'id' => null, 'revision' => null];
-            $type = trim((string) ($row['semantic_reference_type'] ?? ''));
-            $id = trim((string) ($row['semantic_reference_id'] ?? ''));
-            if ($type === '' && $id === '') return ['status' => 'ABSENT', 'source' => 'MAPPING', 'type' => null, 'id' => null, 'revision' => null];
-            if ($type === '' || $id === '') return ['status' => 'INVALID', 'source' => 'MAPPING', 'type' => $type !== '' ? $type : null, 'id' => $id !== '' ? $id : null, 'revision' => null];
-            return ['status' => 'AVAILABLE', 'source' => 'MAPPING', 'type' => $type, 'id' => $id, 'revision' => ($row['semantic_reference_revision'] ?? null) !== null ? (int) $row['semantic_reference_revision'] : null];
+            return $this->referenceFromMapping(is_array($row) ? $row : []);
         } catch (\Throwable) {
             return ['status' => 'UNAVAILABLE_IMPLEMENTATION_GAP', 'source' => 'MAPPING', 'type' => null, 'id' => null, 'revision' => null];
         }
     }
 
     /** @return array<string,mixed> */
+    private function referenceFromMapping(array $row): array
+    {
+        $type = trim((string) ($row['semantic_reference_type'] ?? ''));
+        $id = trim((string) ($row['semantic_reference_id'] ?? ''));
+        if ($type === '' && $id === '') return ['status' => 'ABSENT', 'source' => $row === [] ? 'NONE' : 'MAPPING', 'type' => null, 'id' => null, 'revision' => null];
+        if ($type === '' || $id === '') return ['status' => 'INVALID', 'source' => 'MAPPING', 'type' => $type !== '' ? $type : null, 'id' => $id !== '' ? $id : null, 'revision' => null];
+        return ['status' => 'AVAILABLE', 'source' => 'MAPPING', 'type' => $type, 'id' => $id, 'revision' => ($row['semantic_reference_revision'] ?? null) !== null ? (int) $row['semantic_reference_revision'] : null];
+    }
+
     public function setSenseSemanticReference(string $entryId, string $senseId, int $expectedRevision, string $semanticType, string $semanticId, ?int $semanticRevision): array
     {
         $entry = $this->findById($entryId);
@@ -241,24 +270,45 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
         return array_values(array_filter(array_map(fn (array $row): ?LexicalEntry => $this->hydrateEntry($row), $rows)));
     }
 
+    /** @return list<LexicalEntry> */
+    public function listEntriesForAudit(int $limit, int $offset, bool $publicOnly): array
+    {
+        $limit = max(1, min(101, $limit));
+        $offset = max(0, $offset);
+        $sql = $publicOnly
+            ? $this->database->prepare("SELECT * FROM {$this->entries} WHERE status=%s ORDER BY id LIMIT %d OFFSET %d", DictionaryConcept::APPROVED, $limit, $offset)
+            : $this->database->prepare("SELECT * FROM {$this->entries} ORDER BY id LIMIT %d OFFSET %d", $limit, $offset);
+        $rows = $this->database->get_results($sql, ARRAY_A);
+        if (!is_array($rows)) throw new \RuntimeException('DICTIONARY_ENRICHMENT_ENTRY_READ_FAILED');
+        $entries = [];
+        foreach ($rows as $row) {
+            $entry = $this->hydrateEntry($row);
+            if (!$entry instanceof LexicalEntry) throw new \RuntimeException('DICTIONARY_ENRICHMENT_ENTRY_INVALID');
+            $entries[] = $entry;
+        }
+        return $entries;
+    }
+
     /**
      * Read one bounded public archive batch. Sense, form and label hydration is
      * batched so the public archive does not perform one query per entry.
      *
      * @return array{rows:list<array{kind:string,entry:LexicalEntry,senses:list<DictionaryConcept>,forms:list<LexicalEntryForm>,labels:array<string,list<\NHK\Core\Domain\Dictionary\DictionaryLabel>>}>,next_cursor:?string}
      */
-    public function readArchiveCandidates(int $limit = 100, ?string $cursor = null, string $query = ''): array
+    public function readArchiveCandidates(int $limit = 100, ?string $cursor = null, string $query = '', bool $includeLexicalForms = true): array
     {
         $limit = max(1, min(500, $limit));
+        // Storage pages use the primary key. The public ranking and cursor
+        // are computed separately from the complete candidate stream.
         $after = $this->decodeArchiveCursor($cursor);
         $where = "e.status=%s AND EXISTS (SELECT 1 FROM {$this->senses} es INNER JOIN {$this->conceptsTable()} ec ON ec.concept_uuid=es.concept_uuid WHERE es.entry_uuid=e.entry_uuid AND es.state=1 AND ec.status=%s)";
         $args = [DictionaryConcept::APPROVED, DictionaryConcept::APPROVED];
         if ($after !== null) {
-            $where .= ' AND (e.preferred_form>%s OR (e.preferred_form=%s AND e.id>%d))';
-            array_push($args, $after['label'], $after['label'], $after['id']);
+            $where .= ' AND e.id>%d';
+            $args[] = $after;
         }
         $args[] = $limit + 1;
-        $rows = $this->database->get_results($this->database->prepare("SELECT e.* FROM {$this->entries} e WHERE {$where} ORDER BY e.preferred_form,e.id LIMIT %d", ...$args), ARRAY_A);
+        $rows = $this->database->get_results($this->database->prepare("SELECT e.* FROM {$this->entries} e WHERE {$where} ORDER BY e.id LIMIT %d", ...$args), ARRAY_A);
         if (!is_array($rows)) throw new \RuntimeException('DICTIONARY_ARCHIVE_ENTRY_READ_FAILED');
         $hasMore = count($rows) > $limit;
         if ($hasMore) array_pop($rows);
@@ -276,10 +326,11 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
         }
         if ($entryBinaries === []) return ['rows' => [], 'next_cursor' => null];
         $placeholders = implode(',', array_fill(0, count($entryBinaries), '%s'));
-        $senseRows = $this->database->get_results($this->database->prepare("SELECT es.entry_uuid,es.concept_uuid FROM {$this->senses} es INNER JOIN {$this->conceptsTable()} ec ON ec.concept_uuid=es.concept_uuid WHERE es.entry_uuid IN ({$placeholders}) AND es.state=1 AND ec.status=%s ORDER BY es.entry_uuid,es.id", ...array_merge(array_values($entryBinaries), [DictionaryConcept::APPROVED])), ARRAY_A);
+        $senseRows = $this->database->get_results($this->database->prepare("SELECT es.entry_uuid,es.concept_uuid,es.semantic_reference_type,es.semantic_reference_id,es.semantic_reference_revision FROM {$this->senses} es INNER JOIN {$this->conceptsTable()} ec ON ec.concept_uuid=es.concept_uuid WHERE es.entry_uuid IN ({$placeholders}) AND es.state=1 AND ec.status=%s ORDER BY es.entry_uuid,es.id", ...array_merge(array_values($entryBinaries), [DictionaryConcept::APPROVED])), ARRAY_A);
         if (!is_array($senseRows)) throw new \RuntimeException('DICTIONARY_ARCHIVE_SENSE_READ_FAILED');
         $senseIdsByEntry = array_fill_keys(array_keys($entryIds), []);
         $conceptIds = [];
+        $referencesByEntry = [];
         foreach ($senseRows as $senseRow) {
             if (!is_array($senseRow)) continue;
             try {
@@ -288,11 +339,15 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
             } catch (\Throwable) { continue; }
             $senseIdsByEntry[$entryId][] = $conceptId;
             $conceptIds[$conceptId] = true;
+            $referencesByEntry[$entryId][$conceptId] = $this->referenceFromMapping($senseRow);
         }
         $concepts = method_exists($this->concepts, 'findByIds') ? $this->concepts->findByIds(array_keys($conceptIds)) : [];
         if (!method_exists($this->concepts, 'findByIds')) foreach (array_keys($conceptIds) as $conceptId) { $concept = $this->concepts->findById($conceptId); if ($concept instanceof DictionaryConcept) $concepts[$conceptId] = $concept; }
-        $labels = method_exists($this->concepts, 'listLabelsForConcepts') ? $this->concepts->listLabelsForConcepts(array_keys($conceptIds)) : [];
-        $forms = $this->listFormsForEntries(array_keys($entryIds));
+        $labels = array_fill_keys(array_keys($conceptIds), []);
+        if ($includeLexicalForms && method_exists($this->concepts, 'listLabelsForConcepts')) {
+            $labels = $this->concepts->listLabelsForConcepts(array_keys($conceptIds));
+        }
+        $forms = $includeLexicalForms ? $this->listFormsForEntries(array_keys($entryIds)) : [];
         $mapped = [];
         foreach ($rows as $row) {
             if (!is_array($row)) continue;
@@ -303,10 +358,10 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
             $senses = [];
             foreach ($senseIds as $senseId) if (($concepts[$senseId] ?? null) instanceof DictionaryConcept && $concepts[$senseId]->approved()) $senses[] = $concepts[$senseId];
             if ($senses === []) continue;
-            $mapped[] = ['kind' => 'ENTRY', 'entry' => $entry, 'senses' => $senses, 'forms' => $forms[$entryId] ?? [], 'labels' => $labels];
+            $mapped[] = ['kind' => 'ENTRY', 'entry' => $entry, 'senses' => $senses, 'forms' => $forms[$entryId] ?? [], 'labels' => $labels, 'semantic_references' => $referencesByEntry[$entryId] ?? []];
         }
         $last = $rows[array_key_last($rows)] ?? null;
-        return ['rows' => $mapped, 'next_cursor' => $hasMore && is_array($last) ? $this->encodeArchiveCursor((string) ($last['preferred_form'] ?? ''), (int) ($last['id'] ?? 0)) : null];
+        return ['rows' => $mapped, 'next_cursor' => $hasMore && is_array($last) ? base64_encode((string) json_encode(['id' => (int) ($last['id'] ?? 0)])) : null];
     }
 
     /** @return array<string,list<LexicalEntryForm>> */
@@ -541,9 +596,10 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
             $this->insertSense($entry->entryId, $sense, $context);
             $read = $this->findById($entry->entryId);
             $senseRead = $this->concepts->findById($sense->conceptId);
-            if (!$read instanceof LexicalEntry || !$senseRead instanceof DictionaryConcept) throw new \RuntimeException('DICTIONARY_ENTRY_READBACK_FAILED');
+            if (!$read instanceof LexicalEntry || !$senseRead instanceof DictionaryConcept || !in_array($senseRead->conceptId, $read->senseIds, true)) throw new \RuntimeException('DICTIONARY_ENTRY_READBACK_FAILED');
+            $form = $this->readWrittenForm($read, $this->form($entry, LexicalEntryForm::PREFERRED));
             $this->database->query('COMMIT');
-            return ['entry' => new LexicalEntry($read->entryId, $read->preferredForm, $read->normalizedPreferredForm, $read->status, $read->locale, $read->context, $read->revision, [$senseRead->conceptId]), 'sense' => $senseRead, 'forms' => [$this->form($read, LexicalEntryForm::PREFERRED)]];
+            return ['entry' => $read, 'sense' => $senseRead, 'forms' => [$form]];
         } catch (\Throwable $e) {
             $this->database->query('ROLLBACK');
             throw $e;
@@ -559,7 +615,11 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
         $this->database->query('START TRANSACTION');
         try {
             $duplicate = $this->database->get_var($this->database->prepare("SELECT id FROM {$this->forms} WHERE entry_uuid=%s AND normalized_form=%s AND context_hash=%s LIMIT 1 FOR UPDATE", UuidCodec::toBinary($entryId), $form->normalizedForm, $hash));
-            if ($duplicate !== null) { $this->database->query('COMMIT'); return ['entry' => $entry, 'form' => $form, 'duplicate' => true]; }
+            if ($duplicate !== null) {
+                $stored = $this->readWrittenForm($entry, $form, false);
+                $this->database->query('COMMIT');
+                return ['entry' => $entry, 'form' => $stored, 'duplicate' => true];
+            }
             $collision = $this->database->get_var($this->database->prepare("SELECT id FROM {$this->forms} WHERE entry_uuid<>%s AND normalized_form=%s AND state=1 LIMIT 1 FOR UPDATE", UuidCodec::toBinary($entryId), $form->normalizedForm));
             if ($collision !== null) throw new \RuntimeException('DICTIONARY_PRE_CREATE_STALE');
             $this->addForm($form);
@@ -567,8 +627,9 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
             if ($ok !== 1) throw new \RuntimeException('DICTIONARY_ENTRY_REVISION_CONFLICT');
             $updated = $this->findById($entryId);
             if (!$updated instanceof LexicalEntry) throw new \RuntimeException('DICTIONARY_ENTRY_READBACK_FAILED');
+            $stored = $this->readWrittenForm($updated, $form);
             $this->database->query('COMMIT');
-            return ['entry' => $updated, 'form' => $form];
+            return ['entry' => $updated, 'form' => $stored];
         } catch (\Throwable $e) { $this->database->query('ROLLBACK'); throw $e; }
     }
 
@@ -580,7 +641,12 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
         $this->database->query('START TRANSACTION');
         try {
             $duplicate = $this->database->get_var($this->database->prepare("SELECT id FROM {$this->senses} WHERE entry_uuid=%s AND concept_uuid=%s AND state=1 LIMIT 1 FOR UPDATE", UuidCodec::toBinary($entryId), UuidCodec::toBinary($sense->conceptId)));
-            if ($duplicate !== null) { $this->database->query('COMMIT'); return ['entry' => $entry, 'sense' => $sense, 'duplicate' => true]; }
+            if ($duplicate !== null) {
+                $stored = $this->concepts->findById($sense->conceptId);
+                if (!$stored instanceof DictionaryConcept) throw new \RuntimeException('DICTIONARY_ENTRY_SENSE_READBACK_FAILED');
+                $this->database->query('COMMIT');
+                return ['entry' => $entry, 'sense' => $stored, 'duplicate' => true];
+            }
             $mapped = $this->database->get_var($this->database->prepare("SELECT id FROM {$this->senses} WHERE concept_uuid=%s AND state=1 LIMIT 1 FOR UPDATE", UuidCodec::toBinary($sense->conceptId)));
             if ($mapped !== null) throw new \RuntimeException('DICTIONARY_PRE_CREATE_STALE');
             if ($this->concepts->findById($sense->conceptId) === null) $this->concepts->createConcept($sense);
@@ -589,9 +655,21 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
             if ($ok !== 1) throw new \RuntimeException('DICTIONARY_ENTRY_REVISION_CONFLICT');
             $updated = $this->findById($entryId);
             if (!$updated instanceof LexicalEntry) throw new \RuntimeException('DICTIONARY_ENTRY_READBACK_FAILED');
+            $stored = $this->concepts->findById($sense->conceptId);
+            if (!$stored instanceof DictionaryConcept || !in_array($stored->conceptId, $updated->senseIds, true)) throw new \RuntimeException('DICTIONARY_ENTRY_SENSE_READBACK_FAILED');
             $this->database->query('COMMIT');
-            return ['entry' => $updated, 'sense' => $sense];
+            return ['entry' => $updated, 'sense' => $stored];
         } catch (\Throwable $e) { $this->database->query('ROLLBACK'); throw $e; }
+    }
+
+    private function readWrittenForm(LexicalEntry $entry, LexicalEntryForm $expected, bool $verifyPresentation = true): LexicalEntryForm
+    {
+        foreach ($this->listForms($entry) as $form) {
+            if ($form->normalizedForm !== $expected->normalizedForm || $this->sort($form->context) !== $this->sort($expected->context)) continue;
+            if ($verifyPresentation && ($form->form !== $expected->form || $form->kind !== $expected->kind || ($form->locale ?: null) !== ($expected->locale ?: null))) break;
+            return $form;
+        }
+        throw new \RuntimeException('DICTIONARY_ENTRY_FORM_READBACK_FAILED');
     }
 
     public function addForm(LexicalEntryForm $form): LexicalEntryForm
@@ -621,15 +699,17 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
         } catch (\Throwable) { return null; }
     }
 
-    /** @return array{label:string,id:int}|null */
-    private function decodeArchiveCursor(?string $cursor): ?array
+    private function decodeArchiveCursor(?string $cursor): ?int
     {
         if ($cursor === null || $cursor === '') return null;
         $value = json_decode((string) base64_decode($cursor, true), true);
-        return is_array($value) && isset($value['label'], $value['id']) ? ['label' => (string) $value['label'], 'id' => (int) $value['id']] : null;
+        if (!is_array($value) || !is_int($value['id'] ?? null) || $value['id'] < 1) {
+            throw new \InvalidArgumentException('DICTIONARY_ARCHIVE_STORAGE_CURSOR_INVALID');
+        }
+        return $value['id'];
     }
 
-    /** @return array{normalized_form:string,entry_id:int,sense_id:int}|null */
+    /** @return array{normalized_form:string,entry_id:int,sense_id:int,form_id:int}|null */
     private function decodeDuplicateAuditCursor(?string $cursor): ?array
     {
         if ($cursor === null || $cursor === '') return null;
@@ -641,7 +721,9 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
         if (!is_array($payload) || ($payload['version'] ?? null) !== 1 || ($payload['sort'] ?? null) !== 'NORMALIZED_FORM_ENTRY_SENSE_ASC_V1' || !is_string($payload['normalized_form'] ?? null) || !is_int($payload['entry_id'] ?? null) || $payload['entry_id'] < 1 || !is_int($payload['sense_id'] ?? null) || $payload['sense_id'] < 1) {
             throw new \InvalidArgumentException('DICTIONARY_DUPLICATE_CURSOR_INVALID');
         }
-        return ['normalized_form' => $payload['normalized_form'], 'entry_id' => $payload['entry_id'], 'sense_id' => $payload['sense_id']];
+        $formId = $payload['form_id'] ?? 0;
+        if (!is_int($formId) || $formId < 0) throw new \InvalidArgumentException('DICTIONARY_DUPLICATE_CURSOR_INVALID');
+        return ['normalized_form' => $payload['normalized_form'], 'entry_id' => $payload['entry_id'], 'sense_id' => $payload['sense_id'], 'form_id' => $formId];
     }
 
     private function encodeDuplicateAuditCursor(array $row): ?string
@@ -650,13 +732,8 @@ final class WpdbDictionaryEntryRepository implements DictionaryEntryRepository, 
         $senseId = (int) ($row['_sense_audit_id'] ?? 0);
         $normalized = (string) ($row['normalized_form'] ?? '');
         if ($entryId < 1 || $senseId < 1 || $normalized === '') return null;
-        $payload = ['version' => 1, 'sort' => 'NORMALIZED_FORM_ENTRY_SENSE_ASC_V1', 'normalized_form' => $normalized, 'entry_id' => $entryId, 'sense_id' => $senseId];
+        $payload = ['version' => 1, 'sort' => 'NORMALIZED_FORM_ENTRY_SENSE_ASC_V1', 'normalized_form' => $normalized, 'entry_id' => $entryId, 'sense_id' => $senseId, 'form_id' => (int) ($row['form_id'] ?? 0)];
         return rtrim(strtr(base64_encode((string) json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)), '+/', '-_'), '=');
-    }
-
-    private function encodeArchiveCursor(string $label, int $id): string
-    {
-        return base64_encode((string) json_encode(['label' => $label, 'id' => $id], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
     private function conceptsTable(): string

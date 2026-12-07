@@ -45,7 +45,7 @@ final class RemoteMcpDocumentationVerifier
             if (!$this->sameFiles($this->filesFromBootstrap($bootstrap), $expectedFiles)) return StageResult::failed('DOC_MANIFEST_MISMATCH');
             if (!$this->sameIdentity($list, $expectedBootstrap) || !$this->sameFiles($list['files'] ?? null, $expectedFiles)) return StageResult::failed('DOC_MANIFEST_MISMATCH');
             if (!$this->sameIdentity($alias, $expectedBootstrap) || ($document['path'] ?? null) !== 'AGENTS.md' || !$this->sameDocumentHash($document, $expectedFiles, 'AGENTS.md')) return StageResult::failed('DOC_MANIFEST_MISMATCH');
-            if (!$this->sameReleaseIdentity($bootstrap)) return StageResult::failed('RELEASE_TUPLE_MISMATCH');
+            if (!$this->sameReleaseIdentity($bootstrap, array_key_exists('dictionary_editorial_enabled', $expectedBootstrap))) return StageResult::failed('RELEASE_TUPLE_MISMATCH');
             if (!$this->callableProbe($url)) return StageResult::failed('MCP_CAPABILITY_PARITY_MISMATCH');
         } catch (\Throwable) {
             return StageResult::failed('MCP_BOOTSTRAP_UNAVAILABLE');
@@ -117,9 +117,13 @@ final class RemoteMcpDocumentationVerifier
     }
 
     /** Live environment/policy belong to the deployed host; the hash must still be self-consistent. */
-    private function sameReleaseIdentity(array $actual): bool
+    private function sameReleaseIdentity(array $actual, bool $requiresDictionaryFlag): bool
     {
         $identityFields = ['environment', 'semantic_write_policy', 'project_build_enabled', 'source_revision', 'runtime_version', 'build_identity', 'documentation_version', 'manifest_hash', 'catalog_version', 'resource_version'];
+        if ($requiresDictionaryFlag || array_key_exists('dictionary_editorial_enabled', $actual)) {
+            if (!is_bool($actual['dictionary_editorial_enabled'] ?? null)) return false;
+            $identityFields[] = 'dictionary_editorial_enabled';
+        }
         foreach ([...$identityFields, 'release_identity'] as $field) if (!array_key_exists($field, $actual)) return false;
         return McpReleaseIdentity::hash(array_intersect_key($actual, array_fill_keys($identityFields, true))) === (string) $actual['release_identity'];
     }

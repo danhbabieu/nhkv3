@@ -16,7 +16,50 @@ final class DictionaryMcpResolveProjection
         $term = trim((string) ($entrySense['term'] ?? ''));
         $status = strtoupper(trim((string) ($entrySense['status'] ?? '')));
 
+        if ($term !== '' && ($preview['status'] ?? '') === 'AVAILABLE'
+            && trim((string) ($entrySense['entry_id'] ?? '')) === ''
+            && in_array($status, ['UNKNOWN', 'AMBIGUOUS'], true)) {
+            $preview['research_needs'] = [
+                'term' => $term,
+                'readiness' => $status === 'AMBIGUOUS' ? 'REVIEW_REQUIRED' : 'CANDIDATE_ONLY',
+                'duplicate_check' => 'CURATOR_CHECK_REQUIRED',
+                'owner_resolution' => 'OWNER_LOOKUP_REQUIRED',
+                'search_plan' => [
+                    ['field' => 'sense_boundary', 'question' => 'Thuật ngữ chỉ điều gì trong ngữ cảnh đồng hồ?',
+                        'target_source_family' => 'Ngữ liệu đồng hồ, tài liệu kỹ thuật và cách dùng của cộng đồng',
+                        'query_seed' => $term . ' đồng hồ', 'stop_condition' => 'Xác định một nghĩa trong phạm vi đã biết hoặc giữ trạng thái mơ hồ.'],
+                    ['field' => 'lexical_attestation', 'question' => 'Ở đâu có thể đọc lại cách dùng?',
+                        'target_source_family' => 'Catalogue, tài liệu gốc hoặc ghi nhận của thợ và người sưu tầm',
+                        'query_seed' => $term, 'stop_condition' => 'Ghi được đoạn xuất hiện và locator đủ để kiểm tra lại.'],
+                ],
+            ];
+        }
+
+        $matchesTerm = static fn (array $row): bool =>
+            ($normalized !== '' && trim((string) ($row['normalized_term'] ?? '')) === $normalized)
+            || ($term !== '' && trim((string) ($row['term'] ?? '')) === $term);
+        $removeTerm = static fn (array $rows): array => array_values(array_filter(
+            $rows,
+            static fn (mixed $row): bool => is_array($row) && !$matchesTerm($row),
+        ));
+
+        if ($status === 'AMBIGUOUS') {
+            $preview['ambiguous_terms'] = $removeTerm((array) ($preview['ambiguous_terms'] ?? []));
+            $preview['ambiguous_terms'][] = [
+                'term' => $term,
+                'normalized_term' => $normalized,
+                'candidates' => $entrySense['candidates'] ?? [],
+                'origin' => 'ENTRY_SENSE_RESOLVER',
+            ];
+            $preview['candidate_terms'] = $removeTerm((array) ($preview['candidate_terms'] ?? []));
+            $preview['resolved_terms'] = $removeTerm((array) ($preview['resolved_terms'] ?? []));
+            $preview['internal_link_candidates'] = $removeTerm((array) ($preview['internal_link_candidates'] ?? []));
+            return $preview;
+        }
+
         if ($status === 'RESOLVED') {
+            $preview['ambiguous_terms'] = $removeTerm((array) ($preview['ambiguous_terms'] ?? []));
+            $preview['candidate_terms'] = $removeTerm((array) ($preview['candidate_terms'] ?? []));
             $row = [
                 'term' => $term,
                 'normalized_term' => $normalized,
@@ -47,14 +90,17 @@ final class DictionaryMcpResolveProjection
         }
 
         if (trim((string) ($entrySense['entry_id'] ?? '')) !== '' && in_array((string) ($entrySense['reason'] ?? ''), ['DICTIONARY_ENTRY_PUBLIC_IDENTITY_MISSING', 'DICTIONARY_SEMANTIC_REFERENCE_INVALID', 'DICTIONARY_SEMANTIC_REFERENCE_UNAVAILABLE', 'DICTIONARY_SEMANTIC_DESTINATION_UNAVAILABLE'], true)) {
-            $preview['resolved_terms'] = array_values(array_filter((array) ($preview['resolved_terms'] ?? []), function (mixed $candidate) use ($normalized, $term): bool {
-                if (!is_array($candidate)) return false;
-                return !(($normalized !== '' && trim((string) ($candidate['normalized_term'] ?? '')) === $normalized) || ($term !== '' && trim((string) ($candidate['term'] ?? '')) === $term));
-            }));
-            $preview['internal_link_candidates'] = array_values(array_filter((array) ($preview['internal_link_candidates'] ?? []), function (mixed $candidate) use ($normalized, $term): bool {
-                if (!is_array($candidate)) return false;
-                return !(($normalized !== '' && trim((string) ($candidate['normalized_term'] ?? '')) === $normalized) || ($term !== '' && trim((string) ($candidate['term'] ?? '')) === $term));
-            }));
+            $preview['resolved_terms'] = $removeTerm((array) ($preview['resolved_terms'] ?? []));
+            $preview['internal_link_candidates'] = $removeTerm((array) ($preview['internal_link_candidates'] ?? []));
+            $preview['ambiguous_terms'] = $removeTerm((array) ($preview['ambiguous_terms'] ?? []));
+            $preview['candidate_terms'] = $removeTerm((array) ($preview['candidate_terms'] ?? []));
+            $preview['exact_lexical_match'] = [
+                'term' => $term,
+                'entry_id' => $entrySense['entry_id'],
+                'sense_id' => $entrySense['sense_id'] ?? null,
+                'status' => 'PUBLIC_DESTINATION_UNAVAILABLE',
+                'reason' => $entrySense['reason'],
+            ];
         }
 
         return $preview;

@@ -318,7 +318,10 @@ final class McpContractTest extends TestCase
             'arguments' => [
                 'idempotency_key' => 'capture-lexical-gate',
                 'documentation_checkpoint' => ['manifest_hash' => $documentation['manifest_hash'], 'documentation_version' => $documentation['documentation_version']],
-                'dictionary_owner_plan' => ['operation' => 'CREATE', 'term' => 'Kính rào', 'context' => []],
+                'purpose' => 'EDITORIAL',
+                'intent' => 'KNOWLEDGE_DELTA',
+                'text' => 'Bổ sung mục từ Kính rào.',
+                'dictionary_owner_plan' => ['operation' => 'CREATE', 'term' => 'Kính rào', 'definition' => 'Tên gọi thử nghiệm của một chi tiết đồng hồ.', 'context' => []],
             ],
         ]]);
 

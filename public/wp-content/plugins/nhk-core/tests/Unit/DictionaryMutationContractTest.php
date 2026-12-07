@@ -375,6 +375,7 @@ final class DictionaryMutationContractTest extends TestCase
         $mappedSense = $service->addSenseToEntry('entry-form', 2, 'sense-form', [], 'sense-reuse-1');
 
         self::assertTrue($form['duplicate']);
+        self::assertSame(LexicalEntryForm::PREFERRED, $form['form']->kind);
         self::assertTrue($mappedSense['duplicate']);
         self::assertSame(0, $entries->formWrites);
         self::assertSame(0, $entries->senseWrites);
@@ -434,6 +435,11 @@ final class DictionaryMutationContractTest extends TestCase
             public int $senseWrites = 0;
             public function __construct(public array $entries, private array $senses) {}
             public function findByForm(string $normalizedForm, array $context = []): array { return array_values(array_filter($this->entries, static fn (LexicalEntry $entry): bool => $entry->normalizedPreferredForm === $normalizedForm)); }
+            public function listForms(LexicalEntry $entry): array
+            {
+                return [new LexicalEntryForm($entry->entryId, $entry->preferredForm, $entry->normalizedPreferredForm, LexicalEntryForm::PREFERRED, $entry->locale, $entry->context)];
+            }
+
             public function findForConcept(string $conceptId): ?LexicalEntry { foreach ($this->entries as $entry) if (in_array($conceptId, $entry->senseIds, true)) return $entry; return null; }
             public function listSenses(LexicalEntry $entry, array $context = []): array { return array_values(array_filter($this->senses, static fn (DictionaryConcept $sense): bool => in_array($sense->conceptId, $entry->senseIds, true) && self::contextMatches($sense, $context))); }
             public function addForm(LexicalEntryForm $form): LexicalEntryForm { return $form; }

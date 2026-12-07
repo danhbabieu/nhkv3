@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace NHK\Core\Application\Dictionary;
 
 use NHK\Core\Application\Semantic\StructuredSemanticInterpreter;
+use NHK\Core\Domain\Dictionary\DictionaryLanguageTag;
 use NHK\Core\Domain\Dictionary\DictionaryPreCreateResolution;
 
 /**
@@ -38,7 +39,10 @@ final class DictionaryNaturalLanguageCaptureService
         $term = $command['term'];
         $definition = $command['definition'] ?? '';
         $context = $this->boundedContext($context);
-        $entryResolution = $this->resolver->resolveEntryCreate($term, $context);
+        $lookupContext = array_intersect_key($context, array_flip(DictionaryEditorialAdmission::RESOLUTION_CONTEXT_FIELDS));
+        $targetContext = $lookupContext;
+        if ($operation === 'ADD_FORM') unset($targetContext['lexical_locale']);
+        $entryResolution = $this->resolver->resolveEntryCreate($term, $targetContext);
 
         $semanticTrack = (array) ($command['semantic_track'] ?? []);
         if ($operation === 'CREATE') {
@@ -65,7 +69,7 @@ final class DictionaryNaturalLanguageCaptureService
 
         if ($operation === 'ADD_FORM') {
             $form = (string) ($command['form'] ?? '');
-            $formResolution = $this->resolver->resolveFormAddition($entryId, $form, $context);
+            $formResolution = $this->resolver->resolveFormAddition($entryId, $form, $lookupContext);
             if ($formResolution->action === DictionaryPreCreateResolution::REUSE_EXISTING) {
                 return $this->ready('REUSE', $term, $context, $formResolution, ['form' => $form, 'entry_id' => $entryId, 'semantic_track' => $semanticTrack]);
             }
@@ -74,7 +78,7 @@ final class DictionaryNaturalLanguageCaptureService
         }
 
         if ($operation === 'ADD_SENSE') {
-            $senseResolution = $this->resolver->resolveNewSenseAddition($entryId, $definition, $context);
+            $senseResolution = $this->resolver->resolveNewSenseAddition($entryId, $definition, $lookupContext);
             if ($senseResolution->action === DictionaryPreCreateResolution::REUSE_EXISTING) return $this->ready('REUSE', $term, $context, $senseResolution, ['entry_id' => $entryId, 'semantic_track' => $semanticTrack]);
             if ($senseResolution->action !== DictionaryPreCreateResolution::ADD_SENSE_TO_ENTRY || ($senseResolution->diagnostics['decision'] ?? '') !== 'NEW_SENSE_ALLOWED') return $this->review($operation, $term, $context, $senseResolution, null, ['semantic_track' => $semanticTrack]);
             $conceptId = trim((string) ($senseResolution->candidates[0]['sense_id'] ?? ''));
@@ -95,7 +99,7 @@ final class DictionaryNaturalLanguageCaptureService
         $enrichmentResolution = DictionaryPreCreateResolution::fromDecision(
             DictionaryPreCreateResolution::ENRICH_EXISTING,
             $entryResolution->normalizedForm,
-            $context,
+            $lookupContext,
             [$candidate],
             $entryResolution->dependencyRevisions,
             ['reason' => 'EXACT_SENSE_REUSE', 'source' => 'CAPTURE_NATURAL_LANGUAGE'],
@@ -123,7 +127,21 @@ final class DictionaryNaturalLanguageCaptureService
         $result = ($this->mutation)($plan, trim($idempotencyKey));
         if (!is_array($result)) throw new \RuntimeException('DICTIONARY_OWNER_READBACK_UNAVAILABLE');
         if (in_array(strtoupper(trim((string) ($result['status'] ?? ''))), ['REVIEW_REQUIRED', 'UNAVAILABLE'], true)) return $result + ['dictionary_mutation' => false];
-        return ['status' => 'APPLIED', 'dictionary_mutation' => true, 'canonical_readback' => $this->readback($result)];
+        $readback = $this->readback($result);
+        $verified = match ((string) ($plan['operation'] ?? '')) {
+            'CREATE' => isset($readback['entry']['entry_id'], $readback['sense']['sense_id'], $readback['forms'][0]['form']),
+            'ADD_FORM' => isset($readback['entry']['entry_id'], $readback['form']['form'])
+                && ($readback['form']['form'] ?? null) === ($plan['form'] ?? null)
+                && (!isset($plan['context']['lexical_locale']) || ($readback['form']['locale'] ?? null) === $plan['context']['lexical_locale']),
+            'ADD_SENSE' => isset($readback['entry']['entry_id'], $readback['sense']['sense_id']),
+            'ENRICH' => isset($readback['concept']['sense_id'], $readback['concept']['revision']),
+            default => false,
+        };
+        if (!$verified) throw new \RuntimeException('DICTIONARY_OWNER_READBACK_UNAVAILABLE');
+        if (!empty($result['duplicate']) || !empty($result['reused'])) {
+            return ['status' => 'REUSED', 'dictionary_mutation' => false, 'canonical_readback' => $readback];
+        }
+        return ['status' => 'APPLIED', 'dictionary_mutation' => true, 'canonical_readback' => $readback];
     }
 
     /** @return array<string,mixed> */
@@ -143,25 +161,38 @@ final class DictionaryNaturalLanguageCaptureService
     /** @return array<string,mixed> */
     private function boundedContext(array $context): array
     {
-        $allowed = ['locale', 'lexical_locale', 'domain', 'usage_scope', 'region', 'community', 'scope', 'term_type'];
+        $allowed = DictionaryEditorialAdmission::AUTHORING_CONTEXT_FIELDS;
         $out = [];
         foreach ($allowed as $key) if (array_key_exists($key, $context) && $context[$key] !== '' && $context[$key] !== null) $out[$key] = $context[$key];
+        foreach (['locale', 'lexical_locale'] as $key) {
+            if (!isset($out[$key])) continue;
+            $out[$key] = is_string($out[$key]) ? DictionaryLanguageTag::canonicalize($out[$key]) : null;
+            if ($out[$key] === null) throw new \InvalidArgumentException('DICTIONARY_LANGUAGE_TAG_INVALID');
+        }
         ksort($out, SORT_STRING);
         return $out;
     }
 
     private function readback(mixed $value): mixed
     {
-        if (is_array($value)) {
-            $out = [];
-            foreach ($value as $key => $item) $out[$key] = $this->readback($item);
-            return $out;
+        if (!is_array($value) && !is_object($value)) return $value;
+        // Durable mutation receipts hydrate the same values as arrays.
+        $fields = is_object($value) ? get_object_vars($value) : $value;
+        if (isset($fields['entryId'], $fields['preferredForm'])) {
+            return ['entry_id' => $fields['entryId'], 'preferred_form' => $fields['preferredForm'],
+                'normalized_preferred_form' => $fields['normalizedPreferredForm'], 'status' => $fields['status'],
+                'locale' => $fields['locale'], 'context' => $fields['context'], 'revision' => $fields['revision'], 'sense_ids' => $fields['senseIds']];
         }
-        if (!is_object($value)) return $value;
-        $fields = get_object_vars($value);
-        if (isset($fields['entryId'])) return ['entry_id' => $fields['entryId'], 'preferred_form' => $fields['preferredForm'] ?? null, 'revision' => $fields['revision'] ?? null, 'sense_ids' => $fields['senseIds'] ?? []];
-        if (isset($fields['conceptId'])) return ['sense_id' => $fields['conceptId'], 'preferred_label' => $fields['preferredLabel'] ?? null, 'definition' => $fields['definition'] ?? null, 'status' => $fields['status'] ?? null, 'revision' => $fields['revision'] ?? null, 'context' => $fields['context'] ?? [], 'destination_type' => $fields['destinationType'] ?? null, 'destination_id' => $fields['destinationId'] ?? null];
-        if (isset($fields['form'])) return ['entry_id' => $fields['entryId'] ?? null, 'form' => $fields['form'], 'normalized_form' => $fields['normalizedForm'] ?? null, 'kind' => $fields['kind'] ?? null, 'locale' => $fields['locale'] ?? null, 'context' => $fields['context'] ?? []];
+        if (isset($fields['conceptId'], $fields['preferredLabel'], $fields['definition'])) {
+            return ['sense_id' => $fields['conceptId'], 'preferred_label' => $fields['preferredLabel'], 'definition' => $fields['definition'],
+                'status' => $fields['status'], 'revision' => $fields['revision'], 'context' => $fields['context'],
+                'destination_type' => $fields['destinationType'] ?? null, 'destination_id' => $fields['destinationId'] ?? null];
+        }
+        if (isset($fields['entryId'], $fields['form'], $fields['normalizedForm'])) {
+            return ['entry_id' => $fields['entryId'], 'form' => $fields['form'], 'normalized_form' => $fields['normalizedForm'],
+                'kind' => $fields['kind'], 'locale' => $fields['locale'], 'context' => $fields['context']];
+        }
+        foreach ($fields as $key => $item) $fields[$key] = $this->readback($item);
         return $fields;
     }
 }

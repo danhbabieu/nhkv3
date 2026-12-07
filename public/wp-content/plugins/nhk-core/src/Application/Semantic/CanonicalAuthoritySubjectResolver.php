@@ -10,6 +10,8 @@ use NHK\Core\Shared\Uuid\UuidCodec;
 /** Read-only Capture subject resolver using the registered identity order. */
 final class CanonicalAuthoritySubjectResolver
 {
+    public const IDENTIFIER_PREFIX_MATCH = 'exact_canonical_prefix';
+
     public function __construct(private AuthorityRepository $authority, private EntityTypeRegistry $types) {}
 
     /** @return list<array<string,mixed>> */
@@ -125,7 +127,7 @@ final class CanonicalAuthoritySubjectResolver
         if ($this->isBoundedIdentifier($needle) && $this->matchesIdentifierSuffix($canonicalName, $needle)) {
             return $entity->entityType === 'variant' && str_contains($needle, '/') ? 'exact_variant_name_reference' : 'exact_identifier_suffix';
         }
-        if ($this->matchesCanonicalPrefixWithIdentifier($canonicalName, $needle)) return 'exact_canonical_prefix';
+        if ($this->matchesCanonicalPrefixWithIdentifier($canonicalName, $needle)) return self::IDENTIFIER_PREFIX_MATCH;
         $phoneticNeedle = $this->phoneticNormalize($needle);
         $phoneticName = $this->phoneticNormalize($canonicalName);
         if ($phoneticNeedle !== $needle && $this->isBoundedIdentifier($phoneticNeedle) && $this->matchesIdentifierSuffix($phoneticName, $phoneticNeedle)) return 'phonetic_identifier_suffix';
@@ -153,7 +155,7 @@ final class CanonicalAuthoritySubjectResolver
                 'uuid_exact' => 'EXACT_CANONICAL_IDENTITY',
                 'stable_key_exact' => 'EXACT_STABLE_KEY',
                 'exact_canonical_name' => 'EXACT_CANONICAL_NAME',
-                'exact_alias', 'exact_identifier_reference', 'exact_identifier_suffix', 'exact_variant_reference', 'exact_variant_name_reference', 'exact_canonical_prefix', 'phonetic_identifier_suffix' => 'EXACT_NORMALIZED_NAME_OR_ALIAS',
+                'exact_alias', 'exact_identifier_reference', 'exact_identifier_suffix', 'exact_variant_reference', 'exact_variant_name_reference', self::IDENTIFIER_PREFIX_MATCH, 'phonetic_identifier_suffix' => 'EXACT_NORMALIZED_NAME_OR_ALIAS',
                 'composite_exact_identity' => 'EXACT_COMPOSITE_IDENTITY',
                 'composite_expanded_match' => 'PARTIAL_OR_EXPANDED_MATCH',
                 default => 'STRUCTURAL_COMPATIBLE_CONTEXT',

@@ -5,6 +5,7 @@ namespace NHK\Core\Application\Dictionary;
 
 use NHK\Core\Application\Entity\{EntityMediaProjection, PublicRouteResolver};
 use NHK\Core\Domain\Authority\{AuthorityEntity, CanonicalEntityTypeCatalog, EntityTypeRegistry};
+use NHK\Core\Domain\Dictionary\DictionaryLanguageTag;
 use NHK\Core\Domain\Dictionary\{DictionaryConcept, DictionaryLabel};
 use NHK\Core\Domain\Knowledge\KnowledgeClaim;
 use NHK\Core\Infrastructure\Authority\WpdbAuthorityRepository;
@@ -17,6 +18,7 @@ use NHK\Core\Infrastructure\Governance\WpdbAuditSink;
 use NHK\Core\Domain\Graph\PredicateRegistry;
 use NHK\Core\Application\Graph\SemanticRelationGovernanceAdapter;
 use NHK\Core\Application\Semantic\CanonicalAuthoritySubjectResolver;
+use NHK\Core\Application\Runtime\SemanticWritePolicyResolver;
 use NHK\Core\Application\Media\PublicMediaGalleryQuery;
 use NHK\Core\Application\Video\{VideoPublicContextSelector, VideoUrlPolicy};
 
@@ -341,6 +343,43 @@ final class DictionaryRuntime
     }
 
     public function curation(): DictionaryCurationService { return $this->curation; }
+    /** Approve one reviewed Sense and synchronize its durable Entry. */
+    public function approveCuratedSense(string $senseId, int $expectedRevision, ?string $destinationType, ?string $destinationId, ?string $destinationUrl, string $slug): array
+    {
+        $key = 'dictionary-admin-approve:' . $senseId . ':' . $expectedRevision;
+        $payload = compact('senseId', 'expectedRevision', 'destinationType', 'destinationId', 'destinationUrl', 'slug');
+        if ($this->database->query('START TRANSACTION') === false) throw new \RuntimeException('DICTIONARY_APPROVAL_TRANSACTION_UNAVAILABLE');
+        try {
+            $result = $this->mutation()->idempotent('concept.approve', $payload, $key, function () use ($senseId, $expectedRevision, $destinationType, $destinationId, $destinationUrl, $slug): array {
+                $current = $this->concepts->findById($senseId);
+                if (!$current instanceof DictionaryConcept || $current->revision !== $expectedRevision) throw new \RuntimeException('DICTIONARY_CONCEPT_REVISION_CONFLICT');
+                if ($current->status !== DictionaryConcept::DRAFT || trim($current->definition) === '') throw new \RuntimeException('DICTIONARY_APPROVAL_REVIEW_REQUIRED');
+                $entry = $this->entries->findDurableForConcept($senseId);
+                if ($entry !== null) {
+                    if (($destinationType ?: null) !== ($current->destinationType ?: null)
+                        || ($destinationId ?: null) !== ($current->destinationId ?: null)
+                        || ($destinationUrl ?: null) !== ($current->destinationUrl ?: null)) {
+                        throw new \RuntimeException('DICTIONARY_OWNER_ASSOCIATION_REVIEW_REQUIRED');
+                    }
+                    foreach ($this->entries->findPreCreateCandidates($entry->normalizedPreferredForm) as $candidate) {
+                        if ($candidate->entryId !== $entry->entryId && $candidate->status !== DictionaryConcept::RETIRED) throw new \RuntimeException('DICTIONARY_APPROVAL_DUPLICATE_REVIEW_REQUIRED');
+                    }
+                    $slug = (string) ($entry->context['public_slug'] ?? '');
+                    if ($slug !== '' && $this->entries->publicSlugTaken($slug, $entry->entryId)) throw new \RuntimeException('DICTIONARY_ENTRY_PUBLIC_IDENTITY_COLLISION');
+                }
+                $approved = $this->curation->approveConcept($senseId, $expectedRevision, $destinationType, $destinationId, $destinationUrl, ['public_slug' => $slug]);
+                $entryReadback = $entry !== null ? $this->entries->syncStatusForSense($senseId, $approved->status) : null;
+                if ($entry !== null && $entryReadback === null) throw new \RuntimeException('DICTIONARY_ENTRY_READBACK_FAILED');
+                return ['sense' => $approved, 'entry' => $entryReadback];
+            });
+            if ($this->database->query('COMMIT') === false) throw new \RuntimeException('DICTIONARY_APPROVAL_COMMIT_FAILED');
+            return $result;
+        } catch (\Throwable $error) {
+            $this->database->query('ROLLBACK');
+            throw $error;
+        }
+    }
+
     public function publicQuery(): DictionaryPublicQuery { return $this->publicQuery; }
     public function enrichmentCoverage(): DictionaryEnrichmentCoverage { return $this->enrichmentCoverage; }
     public function enrichmentAudit(array $input): array
@@ -356,6 +395,13 @@ final class DictionaryRuntime
                 $context['persisted_semantic_reference'] = $reference;
             }
             return $ownerResolver->resolve($sense, $context);
+        }, lexicalMentions: function (string $senseId): ?array {
+            try {
+                return $this->mentions->listByConcept($senseId, 1, strict: true);
+            } catch (\RuntimeException $error) {
+                if ($error->getMessage() !== 'DICTIONARY_MENTION_READ_UNAVAILABLE') throw $error;
+                return null;
+            }
         });
         return $audit->audit((int) ($input['limit'] ?? 50), isset($input['cursor']) ? (string) $input['cursor'] : null, isset($input['entry_id']) ? (string) $input['entry_id'] : null, isset($input['sense_id']) ? (string) $input['sense_id'] : null, (bool) ($input['public_only'] ?? true));
     }
@@ -595,9 +641,21 @@ final class DictionaryRuntime
                 $mutation = $this->mutation();
                 $operation = strtoupper(trim((string) ($plan['operation'] ?? '')));
                 $context = is_array($plan['context'] ?? null) ? $plan['context'] : [];
+                // These operations alter public lexical copy immediately when
+                // the target is approved. Publication has its own authority.
+                if (in_array((new SemanticWritePolicyResolver())->environment(), ['production', 'prod'], true)) {
+                    $target = match ($operation) {
+                        'ADD_FORM' => $this->entries->findById((string) ($plan['entry_id'] ?? '')),
+                        'ENRICH' => $this->concepts->findById((string) ($plan['sense_id'] ?? '')),
+                        default => null,
+                    };
+                    if (in_array($operation, ['ADD_FORM', 'ENRICH'], true) && $target?->status !== DictionaryConcept::DRAFT) {
+                        return ['status' => 'REVIEW_REQUIRED', 'diagnostics' => ['DICTIONARY_PUBLICATION_REVIEW_REQUIRED']];
+                    }
+                }
                 return match ($operation) {
-                    'CREATE' => $mutation->createEntryWithSense((string) ($plan['preferred_form'] ?? $plan['term'] ?? ''), (string) ($plan['definition'] ?? ''), $context, $idempotencyKey),
-                    'ADD_FORM' => $mutation->addFormToEntry((string) ($plan['entry_id'] ?? ''), (int) ($plan['expected_revision'] ?? 0), (string) ($plan['form'] ?? ''), $context, $idempotencyKey),
+                    'CREATE' => $mutation->createEntryWithSense((string) ($plan['preferred_form'] ?? $plan['term'] ?? ''), (string) ($plan['definition'] ?? ''), $context, $idempotencyKey, DictionaryLanguageTag::canonicalize((string) ($context['locale'] ?? 'vi-VN')) ?? 'vi-VN'),
+                    'ADD_FORM' => $mutation->addFormToEntry((string) ($plan['entry_id'] ?? ''), (int) ($plan['expected_revision'] ?? 0), (string) ($plan['form'] ?? ''), $context, $idempotencyKey, locale: DictionaryLanguageTag::canonicalize((string) ($context['lexical_locale'] ?? $context['locale'] ?? 'vi-VN')) ?? 'vi-VN'),
                     'ADD_SENSE' => $mutation->addNewSenseToEntry((string) ($plan['entry_id'] ?? ''), (int) ($plan['expected_revision'] ?? 0), (string) ($plan['concept_id'] ?? ''), (string) ($plan['preferred_label'] ?? $plan['term'] ?? ''), (string) ($plan['definition'] ?? ''), $context, $idempotencyKey),
                     'ENRICH' => $mutation->enrichConcept((string) ($plan['sense_id'] ?? ''), (int) ($plan['expected_revision'] ?? 0), (string) ($plan['definition'] ?? ''), $context, $idempotencyKey, (string) ($plan['enrichment_field'] ?? 'definition_refinement')),
                     default => throw new \RuntimeException('DICTIONARY_OWNER_OPERATION_INVALID'),
@@ -674,6 +732,15 @@ final class DictionaryRuntime
                 if ($entry->status !== DictionaryConcept::APPROVED) continue;
                 $slug = trim((string) ($entry->context['public_slug'] ?? ''));
                 if ($slug === '') continue;
+                $labelLocale = $entry->locale;
+                if (trim((string) ($context['lexical_locale'] ?? '')) !== '') {
+                    foreach ($this->entries->listForms($entry) as $form) {
+                        if ($form->normalizedForm === $term && DictionaryLanguageTag::matches($form->locale, (string) $context['lexical_locale'])) {
+                            $labelLocale = $form->locale;
+                            break;
+                        }
+                    }
+                }
                 foreach ($senses as $sense) {
                     if (!$sense instanceof DictionaryConcept || !$sense->approved()) continue;
                     $type = null;
@@ -709,7 +776,7 @@ final class DictionaryRuntime
                         'destination_url' => $url,
                         'label' => $entry->preferredForm,
                         'label_kind' => 'PREFERRED',
-                        'locale' => $entry->locale,
+                        'locale' => $labelLocale,
                         'context' => $sense->context,
                     ];
                 }

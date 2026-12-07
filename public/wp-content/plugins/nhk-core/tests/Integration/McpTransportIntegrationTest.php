@@ -277,6 +277,11 @@ final class McpTransportIntegrationTest extends TestCase
             ['result' => ['tools' => [$capture]]], rest_get_server(), $request,
         );
         self::assertSame(['files'], $wire['result']['tools'][0]['_meta']['openai/fileParams']);
+        $batch = $wire['result']['tools'][0]['inputSchema']['properties']['dictionary_items'] ?? null;
+        self::assertIsArray($batch);
+        self::assertSame(1, $batch['minItems']);
+        self::assertSame(100, $batch['maxItems']);
+        self::assertSame(['item_key', 'text', 'dictionary_owner_plan'], $batch['items']['required']);
     }
 
     public function test_easy_mcp_tools_list_serializes_explicit_proposal_lifecycle_abilities(): void

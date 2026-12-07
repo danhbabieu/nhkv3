@@ -130,6 +130,11 @@ Core`, not changing Core, Dictionary, Knowledge or Writer semantics.
 
 ### Human / Chat adapter
 
+On Production, an explicit Dictionary-only editorial command must be sent as
+the bounded typed Capture packet under Constitution §25.2. Free-form wording
+may inform planning but cannot silently choose a write owner or public status.
+This does not require a semantic owner, Article or Knowledge record.
+
 Human text and Chat input provide `USER_TEXT`, optional user hints, source
 context and explicit intent/target hints. The adapter preserves the exact
 request and its lineage, but the user's wording is still interpreted through

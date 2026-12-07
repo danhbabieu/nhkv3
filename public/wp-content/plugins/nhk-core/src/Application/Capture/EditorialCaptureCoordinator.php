@@ -427,7 +427,16 @@ final class EditorialCaptureCoordinator
                     is_array($input['observations'] ?? null) ? $input['observations'] : [],
                 );
                 $diagnostics['interpretation'] = $this->withoutBody($interpretation);
-                $dictionaryObservation = DictionaryObservationRegistry::observe('CAPTURE', $record->captureId, $text, $this->dictionaryObservationContext($record, $input), $this->dictionaryLexicalHints($input));
+                $observationContext = $this->dictionaryObservationContext($record, $input);
+                $lexicalHints = $this->dictionaryLexicalHints($input);
+                $typedCommand = $input['dictionary_owner_plan'] ?? [];
+                if (is_array($typedCommand) && $typedCommand !== []) {
+                    if (is_array($typedCommand['context'] ?? null)) {
+                        $observationContext = array_replace($observationContext, $typedCommand['context']);
+                    }
+                    $lexicalHints[] = (string) ($typedCommand['term'] ?? $typedCommand['preferred_form'] ?? '');
+                }
+                $dictionaryObservation = DictionaryObservationRegistry::observe('CAPTURE', $record->captureId, $text, $observationContext, $lexicalHints);
                 $diagnostics['dictionary_observation'] = $this->withoutBody($dictionaryObservation);
                 if (is_array($input['dictionary_owner_plan'] ?? null) && $input['dictionary_owner_plan'] !== []) {
                     // Typed input is a bounded command only. Ignore caller

@@ -65,8 +65,11 @@ final class DictionaryDetailPresentationComposer
             $kind = strtoupper(trim((string) ($row['kind'] ?? 'ALTERNATE')));
             if ($text === '' || $kind === 'HIDDEN' || $kind === 'PREFERRED' || $this->sameText($text, $preferred)) continue;
             $key = $this->key($text);
-            if ($key === '' || isset($forms[$key])) continue;
-            $forms[$key] = ['form' => $text, 'kind' => $kind, 'locale' => $row['locale'] ?? null];
+            if ($key === '') continue;
+            $locale = \NHK\Core\Domain\Dictionary\DictionaryLanguageTag::canonicalize((string) ($row['locale'] ?? ''));
+            $key .= '|' . ($locale ?? '');
+            if (isset($forms[$key])) continue;
+            $forms[$key] = ['form' => $text, 'kind' => $kind, 'locale' => $locale];
         }
         return array_values($forms);
     }

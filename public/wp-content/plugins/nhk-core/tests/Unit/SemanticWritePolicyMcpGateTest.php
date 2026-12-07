@@ -77,6 +77,56 @@ final class SemanticWritePolicyMcpGateTest extends TestCase
         self::assertSame('PROJECT_BUILD_FORBIDDEN_IN_PRODUCTION', $result['body']['result']['structuredContent']['error']['code']);
     }
 
+    public function test_production_dictionary_editorial_uses_curator_admission_before_capture(): void
+    {
+        $checkpoint = (new McpDocumentationRegistry())->bootstrap();
+        $packet = [
+            'idempotency_key' => 'dictionary-editorial-admission',
+            'documentation_checkpoint' => ['manifest_hash' => $checkpoint['manifest_hash'], 'documentation_version' => $checkpoint['documentation_version']],
+            'purpose' => 'EDITORIAL', 'intent' => 'KNOWLEDGE_DELTA',
+            'text' => 'Bổ sung mục từ quả lắc thử nghiệm.',
+            'dictionary_owner_plan' => ['operation' => 'CREATE', 'term' => 'quả lắc thử nghiệm', 'definition' => 'Một thuật ngữ thử nghiệm.'],
+        ];
+        $call = static fn (McpTransport $transport): array => $transport->dispatch(['jsonrpc' => '2.0', 'id' => 22, 'method' => 'tools/call', 'params' => ['name' => 'nhk.capture.ingest', 'arguments' => $packet]]);
+        $curator = static fn (string $capability): bool => in_array($capability, ['read', 'nhk_curate_dictionary'], true);
+
+        $disabled = $call($this->transport('project_build', 'production', null, $curator, false));
+        self::assertSame('DICTIONARY_EDITORIAL_NOT_ENABLED', $disabled['body']['result']['structuredContent']['error']['code']);
+        $missing = $call($this->transport('project_build', 'production', null, static fn (string $cap): bool => $cap === 'read', true));
+        self::assertSame(403, $missing['status']);
+        $admitted = $call($this->transport('project_build', 'production', null, $curator, true));
+        self::assertSame('PRE_CREATE_RESOLUTION_REQUIRED', $admitted['body']['result']['structuredContent']['error']['code']);
+    }
+
+    public function test_untyped_dictionary_command_cannot_enter_article_capture_on_production(): void
+    {
+        $checkpoint = (new McpDocumentationRegistry())->bootstrap();
+        $transport = $this->transport('project_build', 'production', null, static fn (string $cap): bool => true, true);
+        $result = $transport->dispatch(['jsonrpc' => '2.0', 'id' => 23, 'method' => 'tools/call', 'params' => ['name' => 'nhk.capture.ingest', 'arguments' => [
+            'idempotency_key' => 'untyped-dictionary-command',
+            'documentation_checkpoint' => ['manifest_hash' => $checkpoint['manifest_hash'], 'documentation_version' => $checkpoint['documentation_version']],
+            'text' => 'Tạo mục từ côn hoa thị với định nghĩa là tên gọi bộ côn.',
+        ]]]);
+        self::assertSame('DICTIONARY_EXPLICIT_PLAN_REQUIRED', $result['body']['result']['structuredContent']['error']['code']);
+    }
+
+    public function test_dictionary_batch_dispatch_reports_each_item_without_article_capture(): void
+    {
+        $checkpoint = (new McpDocumentationRegistry())->bootstrap();
+        $transport = $this->transport('project_build', 'production', null, static fn (string $cap): bool => in_array($cap, ['read', 'nhk_curate_dictionary'], true), true);
+        $result = $transport->dispatch(['jsonrpc' => '2.0', 'id' => 24, 'method' => 'tools/call', 'params' => ['name' => 'nhk.capture.ingest', 'arguments' => [
+            'idempotency_key' => 'dictionary-batch-routing',
+            'documentation_checkpoint' => ['manifest_hash' => $checkpoint['manifest_hash'], 'documentation_version' => $checkpoint['documentation_version']],
+            'dictionary_items' => [
+                ['item_key' => 'a', 'text' => 'Từ A', 'dictionary_owner_plan' => ['operation' => 'CREATE', 'term' => 'Từ A', 'definition' => 'Nghĩa A.']],
+                ['item_key' => 'b', 'text' => 'Từ B', 'dictionary_owner_plan' => ['operation' => 'CREATE', 'term' => 'Từ B', 'definition' => 'Nghĩa B.']],
+            ],
+        ]]]);
+        self::assertFalse($result['body']['result']['isError']);
+        self::assertSame('BATCH_PROCESSED', $result['body']['result']['structuredContent']['status']);
+        self::assertSame(['BLOCKED', 'BLOCKED'], array_column($result['body']['result']['structuredContent']['items'], 'outcome'));
+    }
+
     public function test_locked_operational_preserves_existing_canonical_governance_path(): void
     {
         $transport = $this->transport('locked_operational', 'staging', static fn (): AuthorityCaptureService => new AuthorityCaptureService(
@@ -132,6 +182,7 @@ final class SemanticWritePolicyMcpGateTest extends TestCase
         self::assertSame('staging', $identity['environment']);
         self::assertSame('PROJECT_BUILD', $identity['semantic_write_policy']);
         self::assertTrue($identity['project_build_enabled']);
+        self::assertArrayHasKey('dictionary_editorial_enabled', $identity);
         self::assertArrayHasKey('runtime_version', $identity);
         self::assertArrayHasKey('build_identity', $identity);
         self::assertArrayHasKey('documentation_version', $identity);
@@ -140,6 +191,7 @@ final class SemanticWritePolicyMcpGateTest extends TestCase
         $bootstrap = $transport->dispatch(['jsonrpc' => '2.0', 'id' => 10, 'method' => 'tools/call', 'params' => ['name' => 'nhk.documentation.bootstrap', 'arguments' => []]]);
         self::assertSame('PROJECT_BUILD', $bootstrap['body']['result']['structuredContent']['semantic_write_policy']);
         self::assertTrue($bootstrap['body']['result']['structuredContent']['project_build_enabled']);
+        self::assertArrayHasKey('dictionary_editorial_enabled', $bootstrap['body']['result']['structuredContent']);
     }
 
     public function test_project_build_capability_is_registered_without_replacing_governance_capabilities(): void
@@ -160,7 +212,7 @@ final class SemanticWritePolicyMcpGateTest extends TestCase
         self::assertStringContainsString('semanticWritePolicy: $semanticWritePolicy', $source);
     }
 
-    private function transport(string $policy, string $environment, ?callable $authorityFactory = null, ?callable $can = null): McpTransport
+    private function transport(string $policy, string $environment, ?callable $authorityFactory = null, ?callable $can = null, ?bool $dictionaryEditorialEnabled = null): McpTransport
     {
         $documentation = new McpDocumentationRegistry();
         $authority = $authorityFactory === null ? null : $authorityFactory();
@@ -171,6 +223,7 @@ final class SemanticWritePolicyMcpGateTest extends TestCase
             documentation: $documentation,
             authorityCapture: $authority,
             semanticWritePolicy: new SemanticWritePolicyResolver(static fn (): string => $policy, static fn (): string => $environment),
+            dictionaryEditorialEnabled: $dictionaryEditorialEnabled === null ? null : static fn (): bool => $dictionaryEditorialEnabled,
         );
     }
 

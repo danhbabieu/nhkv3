@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 namespace NHK\Core\Infrastructure\Dictionary;
 
-use NHK\Core\Application\Dictionary\{DictionaryObservationRegistry, DictionaryRuntime};
+use NHK\Core\Application\Dictionary\{DictionaryEditorialAdmission, DictionaryObservationRegistry, DictionaryRuntime};
+use NHK\Core\Application\Runtime\SemanticWritePolicyResolver;
 use NHK\Core\Application\Governance\GovernanceCapabilities;
 use NHK\Core\Infrastructure\Admin\{DictionaryAdminPage, DictionaryBackfillAdminPage};
 use NHK\Core\Infrastructure\Migration\DictionaryMigration015;
@@ -26,6 +27,11 @@ final class DictionaryBootstrap
         DictionaryObservationRegistry::register(
             static function (string $kind, string $id, string $text, array $context = [], array $hints = []) use ($harvester): array {
                 $result = $harvester->harvest([['source_kind' => $kind, 'source_id' => $id, 'text' => $text, 'context' => $context, 'hints' => $hints]], true);
+                if (!DictionaryEditorialAdmission::mayPersistObservation(
+                    (new SemanticWritePolicyResolver())->environment(),
+                    DictionaryEditorialAdmission::activated(),
+                    static fn (string $capability): bool => function_exists('current_user_can') && current_user_can($capability),
+                )) return ['status' => 'BLOCKED', 'blocking' => false, 'diagnostics' => ['DICTIONARY_EDITORIAL_NOT_ADMITTED']];
                 return is_array($result['items'][0]['plan'] ?? null) ? $result['items'][0]['plan'] : ['status' => 'UNAVAILABLE', 'blocking' => false];
             },
             static function (string $kind, string $text, array $context = [], array $hints = []) use ($harvester): array {

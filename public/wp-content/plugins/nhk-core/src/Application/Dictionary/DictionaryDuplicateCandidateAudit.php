@@ -68,6 +68,9 @@ final class DictionaryDuplicateCandidateAudit
             'sense_id' => trim((string) ($row['sense_id'] ?? '')),
             'form_text' => trim((string) ($row['form_text'] ?? '')),
             'normalized_form' => trim((string) ($row['normalized_form'] ?? '')),
+            'form_locale' => ($row['form_locale'] ?? null) ?: null,
+            'form_kind' => ($row['form_kind'] ?? null) ?: null,
+            'form_context' => is_array($row['form_context'] ?? null) ? $row['form_context'] : [],
             'entry_status' => strtoupper(trim((string) ($row['entry_status'] ?? 'UNKNOWN'))),
             'sense_status' => strtoupper(trim((string) ($row['sense_status'] ?? 'UNKNOWN'))),
             'entry_revision' => (int) ($row['entry_revision'] ?? 0),
@@ -84,6 +87,8 @@ final class DictionaryDuplicateCandidateAudit
         $reasons = ['EXACT_NORMALIZED_FORM_COLLISION'];
         $entryIds = array_values(array_unique(array_map(static fn (array $candidate): string => $candidate['entry_id'], $candidates)));
         $senseIds = array_values(array_unique(array_map(static fn (array $candidate): string => $candidate['sense_id'], $candidates)));
+        $locales = array_values(array_unique(array_filter(array_column($candidates, 'form_locale'))));
+        if (count($locales) > 1) $reasons[] = 'SAME_SPELLING_DIFFERENT_LOCALES';
         if (count($entryIds) > 1) $reasons[] = 'DUPLICATE_ENTRY_CANDIDATE';
         if (count($entryIds) === 1 && count($senseIds) > 1) $reasons[] = 'MULTI_SENSE_SINGLE_ENTRY';
         $contexts = array_values(array_unique(array_map(fn (array $candidate): string => $this->canonical($candidate['context']), $candidates)));

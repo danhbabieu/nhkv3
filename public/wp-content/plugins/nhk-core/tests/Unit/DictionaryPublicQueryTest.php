@@ -48,6 +48,25 @@ final class DictionaryPublicQueryTest extends TestCase
         self::assertSame(['Con lắc', 'Bộ dao động', 'Bù nhiệt'], array_column($query->archive(['query' => 'con lac'])['items'], 'title'));
     }
 
+    public function test_archive_filters_by_verified_topic_and_offers_spelling_without_resolving_it(): void
+    {
+        $components = [
+            new DictionaryConcept('c1', 'Con lắc', 'Bộ phận dao động.', DictionaryConcept::APPROVED, 'component', 'p1', '/linh-kien/con-lac/'),
+            new DictionaryConcept('c2', 'Bánh thoát', 'Bộ phận điều tiết.', DictionaryConcept::APPROVED, 'component', 'p2', '/linh-kien/banh-thoat/'),
+        ];
+        $movement = new DictionaryConcept('m1', 'Máy dây cót', 'Bộ máy.', DictionaryConcept::APPROVED, 'movement', 'p3', '/bo-may/may-day-cot/');
+        $query = new DictionaryPublicQuery($this->repository([...$components, $movement], []), null, static fn ($type, $id, $url) => $url);
+        $first = $query->archive(['topic' => 'component', 'page_size' => 1]);
+        self::assertSame(2, $first['total_count']);
+        self::assertTrue($first['pagination']['has_next']);
+        self::assertSame('CONFLICT', $query->archive(['topic' => 'movement', 'cursor' => $first['pagination']['next_cursor']])['status']);
+        $typo = $query->archive(['query' => 'con lacx', 'topic' => 'component']);
+        self::assertSame('EMPTY', $typo['status']);
+        self::assertSame([['title' => 'Con lắc']], $typo['suggestions']);
+        self::assertSame([], $query->archive(['query' => 'con lacx', 'topic' => 'movement'])['suggestions']);
+        self::assertSame([], $query->archive(['query' => 'Con lắc'])['suggestions']);
+    }
+
     public function test_numeric_entry_search_resolves_preferred_and_all_forms(): void
     {
         $sense = new DictionaryConcept('400-sense', '400 ngày', 'Loại đồng hồ.', DictionaryConcept::APPROVED, null, null, null, ['public_slug' => '400-ngay']);
@@ -596,21 +615,28 @@ final class DictionaryPublicQueryTest extends TestCase
         };
         $entries = new class($sense) {
             public int $batches = 0;
+            public array $formLoads = [];
             public function __construct(private DictionaryConcept $sense) {}
-            public function readArchiveCandidates(int $limit = 100, ?string $cursor = null, string $query = ''): array
+            public function readArchiveCandidates(int $limit = 100, ?string $cursor = null, string $query = '', bool $includeLexicalForms = true): array
             {
                 $this->batches++;
+                $this->formLoads[] = $includeLexicalForms;
                 if ($this->batches > 1) return ['rows' => [], 'next_cursor' => null];
                 return ['rows' => [['kind' => 'ENTRY', 'entry' => new LexicalEntry('batch-entry', 'Côn', 'côn', DictionaryConcept::APPROVED, 'vi-VN', ['public_slug' => 'con'], 1, [$this->sense->conceptId]), 'senses' => [$this->sense], 'forms' => [], 'labels' => [$this->sense->conceptId => []]]], 'next_cursor' => 'batch-2'];
             }
             public function listForms(LexicalEntry $entry): array { throw new \LogicException('per-entry form query'); }
         };
 
-        $result = (new DictionaryPublicQuery($repo, null, null, $entries))->archive(['page_size' => 20]);
+        $result = (new DictionaryPublicQuery($repo, null, null, $entries))->archive(['page_size' => 20, 'summary_only' => true]);
 
         self::assertSame('AVAILABLE', $result['status']);
         self::assertSame(1, $result['pagination']['total_count']);
         self::assertSame(2, $entries->batches);
+        self::assertSame([false, false], $entries->formLoads);
+        $entries->batches = 0;
+        $entries->formLoads = [];
+        (new DictionaryPublicQuery($repo, null, null, $entries))->archive(['query' => 'côn', 'summary_only' => true]);
+        self::assertSame([true, true], $entries->formLoads);
     }
 
     private function repository(array $concepts, array $labels): DictionaryConceptRepository
