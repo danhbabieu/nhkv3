@@ -187,6 +187,20 @@ final class RemoteMcpDocumentationVerifierTest extends TestCase
         self::assertSame('pass', $result->status, (string) $result->reasonCode);
     }
 
+    public function test_dictionary_activation_is_covered_by_the_live_release_identity(): void
+    {
+        $expected = $this->expectedBootstrap() + ['dictionary_editorial_enabled' => false];
+        $actual = $expected;
+        $actual['release_identity'] = McpReleaseIdentity::hash(array_diff_key($actual, ['files' => true]));
+        $verify = fn (array $packet) => $this->verifierFor($packet)->verify('https://demo.example', $expected, str_repeat('f', 64));
+
+        self::assertSame('pass', $verify($actual)->status);
+        $actual['dictionary_editorial_enabled'] = true;
+        self::assertSame('RELEASE_TUPLE_MISMATCH', $verify($actual)->reasonCode);
+        unset($actual['dictionary_editorial_enabled']);
+        self::assertSame('RELEASE_TUPLE_MISMATCH', $verify($actual)->reasonCode);
+    }
+
     public function test_tampered_runtime_release_identity_fails_closed(): void
     {
         $expected = $this->expectedBootstrap();
