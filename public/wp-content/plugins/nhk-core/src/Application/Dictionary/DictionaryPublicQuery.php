@@ -12,6 +12,7 @@ final class DictionaryPublicQuery
 {
     private const ARCHIVE_SORT = 'LEXICAL_ASC_V2';
     private const SEARCH_SORT = 'LEXICAL_RELEVANCE_V1';
+    private const TOPICS = ['component' => 'Linh kiện', 'movement' => 'Bộ máy', 'classification' => 'Phân loại', 'music' => 'Bản nhạc'];
 
     private DictionaryLexicalBrowsePolicy $browsePolicy;
 
@@ -25,7 +26,7 @@ final class DictionaryPublicQuery
      * separate from the legacy hub signature so existing bounded consumers can
      * migrate without creating a second eligibility or destination policy.
      *
-     * @param array{query?:string,initial?:string,page_size?:int,cursor?:string|null} $request
+     * @param array{query?:string,initial?:string,topic?:string,page_size?:int,cursor?:string|null} $request
      * @return array<string,mixed>
      */
     public function archive(array $request = []): array
@@ -33,30 +34,43 @@ final class DictionaryPublicQuery
         $displayQuery = trim((string) ($request['query'] ?? ''));
         $query = $this->browsePolicy->searchKey($displayQuery);
         $initial = $this->browsePolicy->normalizeInitial(isset($request['initial']) ? (string) $request['initial'] : null);
+        $topic = trim((string) ($request['topic'] ?? ''));
+        if ($topic !== '' && !isset(self::TOPICS[$topic])) return $this->archiveConflict('DICTIONARY_TOPIC_INVALID');
         $pageSize = max(1, min(500, (int) ($request['page_size'] ?? 24)));
         if ($initial === null) return $this->archiveConflict('DICTIONARY_INITIAL_INVALID');
 
         $cursor = null;
         if (isset($request['cursor']) && trim((string) $request['cursor']) !== '') {
-            $cursor = $this->decodeArchiveCursor((string) $request['cursor'], $query, $initial);
+            $cursor = $this->decodeArchiveCursor((string) $request['cursor'], $query, $initial, $topic);
             if ($cursor === null) return $this->archiveConflict('DICTIONARY_CURSOR_INVALID');
         }
 
         $alphabet = $this->browsePolicy->emptyAlphabet();
         $seen = [];
         $selected = [];
+        $suggestions = [];
+        $topicCounts = array_fill_keys(array_keys(self::TOPICS), 0);
+        $spellingKey = $query !== '' ? $this->browsePolicy->withoutDiacritics($query) : '';
+        $suggestSpelling = $cursor === null && preg_match('/^[a-z0-9 -]{4,48}$/D', $spellingKey) === 1;
         $total = 0;
         $remaining = 0;
         $cursorSeen = $cursor === null;
         try {
             foreach ($this->archiveItemStream($query, $initial) as $item) {
+                $itemTopic = (is_callable($this->destinationValidator) && ($item['destination_mode'] ?? '') === 'DELEGATED') ? (string) ($item['destination_type'] ?? '') : '';
+                $inTopic = $topic === '' || $itemTopic === $topic;
                 $searchScore = $query === '' ? null : $this->itemMatchScore($item, $query);
-                if ($query !== '' && $searchScore === null) continue;
+                if ($query !== '' && $searchScore === null) {
+                    if ($suggestSpelling && $total === 0 && $inTopic) $this->considerSpelling($suggestions, $spellingKey, $item);
+                    continue;
+                }
                 $identity = (($item['destination_mode'] ?? '') === 'DELEGATED')
                     ? 'delegated:' . $this->browsePolicy->searchKey((string) ($item['title'] ?? '')) . ':' . trim((string) ($item['url'] ?? ''))
                     : 'entry:' . trim((string) ($item['entry_id'] ?? $item['concept_id'] ?? ''));
                 if ($identity === 'entry:' || isset($seen[$identity])) continue;
                 $seen[$identity] = true;
+                if (isset($topicCounts[$itemTopic])) ++$topicCounts[$itemTopic];
+                if (!$inTopic) continue;
                 $sortKey = $this->browsePolicy->sortKey((string) ($item['title'] ?? ''));
                 $item['_browse_sort_key'] = $searchScore === null ? $sortKey : sprintf('%03d.%s', 999 - $searchScore, $sortKey);
                 $total++;
@@ -81,11 +95,28 @@ final class DictionaryPublicQuery
         if (!$cursorSeen) return $this->archiveConflict('DICTIONARY_CURSOR_STALE');
         $alphabet = array_values(array_filter($alphabet, static fn (array $metadata): bool => $metadata['key'] !== '#' || $metadata['count'] > 0));
         $hasNext = $remaining > $pageSize;
-        $nextCursor = $hasNext && $selected !== [] ? $this->encodeArchiveCursor($query, $initial, $this->archiveItemTuple($selected[array_key_last($selected)])) : null;
+        $nextCursor = $hasNext && $selected !== [] ? $this->encodeArchiveCursor($query, $initial, $topic, $this->archiveItemTuple($selected[array_key_last($selected)])) : null;
         foreach ($selected as &$item) unset($item['_browse_sort_key']);
         unset($item);
         $pagination = ['page_size' => $pageSize, 'next_cursor' => $nextCursor, 'has_next' => $hasNext, 'total_count' => $total, 'total_exact' => true];
-        return ['status' => $total === 0 ? 'EMPTY' : 'AVAILABLE', 'canonical_url' => '/tu-dien/', 'items' => $selected, 'alphabet' => $alphabet, 'pagination' => $pagination, 'count' => count($selected), 'total_count' => $total, 'query' => $displayQuery, 'initial' => $initial, 'warnings' => []];
+        $topics = [];
+        foreach (self::TOPICS as $key => $label) {
+            if ($topicCounts[$key] > 0 || $key === $topic) $topics[] = ['key' => $key, 'label' => $label, 'count' => $topicCounts[$key]];
+        }
+        return ['topics' => $topics, 'topic' => $topic, 'suggestions' => $total === 0 ? array_values($suggestions) : [],
+            'status' => $total === 0 ? 'EMPTY' : 'AVAILABLE', 'canonical_url' => '/tu-dien/', 'items' => $selected, 'alphabet' => $alphabet, 'pagination' => $pagination, 'count' => count($selected), 'total_count' => $total, 'query' => $displayQuery, 'initial' => $initial, 'warnings' => []];
+    }
+
+    /** Suggestions never change result eligibility or resolve a lexical identity. */
+    private function considerSpelling(array &$suggestions, string $query, array $item): void
+    {
+        $title = trim((string) ($item['title'] ?? ''));
+        $key = $this->browsePolicy->withoutDiacritics($title);
+        if (isset($suggestions[$key]) || abs(strlen($key) - strlen($query)) > 1 || preg_match('/^[a-z0-9 -]{4,48}$/D', $key) !== 1) return;
+        if (levenshtein($query, $key) !== 1) return;
+        $suggestions[$key] = ['title' => $title];
+        ksort($suggestions, SORT_STRING);
+        if (count($suggestions) > 3) array_pop($suggestions);
     }
 
     /** @return \Generator<int,array<string,mixed>,void,void> */
@@ -93,7 +124,7 @@ final class DictionaryPublicQuery
     {
         $hasBatchReaders = $this->entrySenseAvailable() && is_object($this->entries) && method_exists($this->entries, 'readArchiveCandidates') && method_exists($this->concepts, 'readApprovedArchiveCandidates');
         if (!$hasBatchReaders) {
-            foreach ($this->collectArchiveItems($query, $initial) as $item) yield $item;
+            foreach ($this->collectArchiveItems('', $initial) as $item) yield $item;
             return;
         }
         $cursor = null;
@@ -103,7 +134,7 @@ final class DictionaryPublicQuery
                 $entry = $row['entry'] ?? null;
                 $senses = array_values(array_filter((array) ($row['senses'] ?? []), static fn (mixed $sense): bool => $sense instanceof DictionaryConcept && $sense->approved()));
                 if (!$entry instanceof LexicalEntry) continue;
-                $item = $this->entryHubItem($entry, $senses, is_array($row['forms'] ?? null) ? $row['forms'] : null, is_array($row['labels'] ?? null) ? $row['labels'] : []);
+                $item = $this->entryHubItem($entry, $senses, is_array($row['forms'] ?? null) ? $row['forms'] : null, is_array($row['labels'] ?? null) ? $row['labels'] : [], is_array($row['semantic_references'] ?? null) ? $row['semantic_references'] : []);
                 if (($item['eligible'] ?? false) !== true || trim((string) ($item['url'] ?? '')) === '') continue;
                 if ($initial !== '' && $this->browsePolicy->initial((string) ($item['title'] ?? '')) !== $initial) continue;
                 yield $item;
@@ -162,7 +193,7 @@ final class DictionaryPublicQuery
             if (!$entry instanceof LexicalEntry) continue;
             $senses = array_values(array_filter((array) ($row['senses'] ?? []), static fn (mixed $sense): bool => $sense instanceof DictionaryConcept && $sense->approved()));
             foreach ($senses as $sense) $coveredConceptIds[$sense->conceptId] = true;
-            $item = $this->entryHubItem($entry, $senses, is_array($row['forms'] ?? null) ? $row['forms'] : null, is_array($row['labels'] ?? null) ? $row['labels'] : []);
+            $item = $this->entryHubItem($entry, $senses, is_array($row['forms'] ?? null) ? $row['forms'] : null, is_array($row['labels'] ?? null) ? $row['labels'] : [], is_array($row['semantic_references'] ?? null) ? $row['semantic_references'] : []);
             if (($item['eligible'] ?? false) !== true || trim((string) ($item['url'] ?? '')) === '') continue;
             $items[] = $item;
         }
@@ -207,22 +238,23 @@ final class DictionaryPublicQuery
         return ['sort_key' => (string) ($item['_browse_sort_key'] ?? $this->browsePolicy->sortKey((string) ($item['title'] ?? ''))), 'title' => (string) ($item['title'] ?? ''), 'identity' => (string) ($item['entry_id'] ?? $item['concept_id'] ?? '')];
     }
 
-    private function encodeArchiveCursor(string $query, string $initial, array $last): string
+    private function encodeArchiveCursor(string $query, string $initial, string $topic, array $last): string
     {
         $payload = ['version' => 1, 'query' => $query, 'initial' => $initial, 'sort' => ($query === '' ? self::ARCHIVE_SORT : self::SEARCH_SORT), 'last' => $last];
+        if ($topic !== '') $payload['topic'] = $topic;
         $json = function_exists('wp_json_encode') ? wp_json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         return rtrim(strtr(base64_encode((string) $json), '+/', '-_'), '=');
     }
 
     /** @return array{last:array{sort_key:string,title:string,identity:string}}|null */
-    private function decodeArchiveCursor(string $cursor, string $query, string $initial): ?array
+    private function decodeArchiveCursor(string $cursor, string $query, string $initial, string $topic): ?array
     {
         $encoded = strtr($cursor, '-_', '+/');
         $encoded .= str_repeat('=', (4 - strlen($encoded) % 4) % 4);
         $decoded = base64_decode($encoded, true);
         if ($decoded === false || $decoded === '') return null;
         $payload = json_decode($decoded, true);
-        if (!is_array($payload) || ($payload['version'] ?? null) !== 1 || ($payload['query'] ?? null) !== $query || ($payload['initial'] ?? null) !== $initial || ($payload['sort'] ?? null) !== ($query === '' ? self::ARCHIVE_SORT : self::SEARCH_SORT)) return null;
+        if (!is_array($payload) || ($payload['version'] ?? null) !== 1 || ($payload['query'] ?? null) !== $query || ($payload['initial'] ?? null) !== $initial || ($payload['topic'] ?? '') !== $topic || ($payload['sort'] ?? null) !== ($query === '' ? self::ARCHIVE_SORT : self::SEARCH_SORT)) return null;
         $last = $payload['last'] ?? null;
         return is_array($last) && isset($last['sort_key'], $last['title'], $last['identity']) ? ['last' => ['sort_key' => (string) $last['sort_key'], 'title' => (string) $last['title'], 'identity' => (string) $last['identity']]] : null;
     }
@@ -340,7 +372,7 @@ final class DictionaryPublicQuery
     }
 
     /** Lightweight Entry summary used by hub/search; no dossier, Graph or source reads. */
-    private function entryHubItem(LexicalEntry $entry, array $senses, ?array $preloadedForms = null, array $preloadedLabels = []): array
+    private function entryHubItem(LexicalEntry $entry, array $senses, ?array $preloadedForms = null, array $preloadedLabels = [], array $preloadedReferences = []): array
     {
         $slug = $this->slug((string) ($entry->context['public_slug'] ?? ''));
         if ($senses === []) return ['eligible' => false, 'entry_id' => $entry->entryId];
@@ -352,23 +384,26 @@ final class DictionaryPublicQuery
         $searchLabels = array_merge($labels, array_map(static fn (array $form): array => ['label' => $form['form']], $forms));
         $ownerBacked = false;
         $ownerUrl = null;
+        $ownerType = null;
         foreach ($senses as $sense) {
-            [$semanticType, $semanticId, $reference] = $this->senseSemanticReference($entry, $sense);
+            [$semanticType, $semanticId, $reference] = $this->senseSemanticReference($entry, $sense, $preloadedReferences[$sense->conceptId] ?? null);
             if ($semanticType === null || $semanticId === null) continue;
             $ownerBacked = true;
             if (count($senses) !== 1) continue;
             if (!is_callable($this->destinationValidator)) continue;
             try {
                 $validated = ($this->destinationValidator)($semanticType, $semanticId, null);
-                if (is_string($validated) && trim($validated) !== '') $ownerUrl = trim($validated);
-                else return ['eligible' => false, 'entry_id' => $entry->entryId];
+                if (is_string($validated) && trim($validated) !== '') {
+                    $ownerUrl = trim($validated);
+                    $ownerType = $semanticType;
+                } else return ['eligible' => false, 'entry_id' => $entry->entryId];
             } catch (\Throwable) {
                 return ['eligible' => false, 'entry_id' => $entry->entryId];
             }
         }
         $url = $ownerUrl ?? ($slug !== '' ? '/tu-dien/' . $slug . '/' : null);
         if ($url === null) return ['eligible' => false, 'entry_id' => $entry->entryId];
-        return ['entry_id' => $entry->entryId, 'title' => $entry->preferredForm, 'description' => count($senses) === 1 ? $senses[0]->definition : '', 'term_type' => 'ENTRY', 'labels' => array_values(array_filter($labels, static fn (array $label): bool => ($label['kind'] ?? '') !== 'HIDDEN'),), 'search_labels' => $searchLabels, 'url' => $url, 'dedicated' => !$ownerBacked || count($senses) > 1, 'destination_mode' => $ownerBacked && $ownerUrl !== null ? 'DELEGATED' : 'DEDICATED', 'indexable' => !$ownerBacked, 'eligible' => true, 'forms' => $forms, 'senses' => array_map(static fn (DictionaryConcept $sense): array => ['sense_id' => $sense->conceptId, 'title' => $sense->preferredLabel, 'description' => $sense->definition, 'context' => $sense->context], $senses), 'image' => null];
+        return ['entry_id' => $entry->entryId, 'title' => $entry->preferredForm, 'description' => count($senses) === 1 ? $senses[0]->definition : '', 'term_type' => 'ENTRY', 'labels' => array_values(array_filter($labels, static fn (array $label): bool => ($label['kind'] ?? '') !== 'HIDDEN'),), 'search_labels' => $searchLabels, 'url' => $url, 'dedicated' => !$ownerBacked || count($senses) > 1, 'destination_mode' => $ownerBacked && $ownerUrl !== null ? 'DELEGATED' : 'DEDICATED', 'destination_type' => $ownerType, 'indexable' => !$ownerBacked, 'eligible' => true, 'forms' => $forms, 'senses' => array_map(static fn (DictionaryConcept $sense): array => ['sense_id' => $sense->conceptId, 'title' => $sense->preferredLabel, 'description' => $sense->definition, 'context' => $sense->context], $senses), 'image' => null];
     }
 
     /** Keep ambiguous compatibility inventory visible without selecting an owner. */
@@ -548,20 +583,20 @@ final class DictionaryPublicQuery
     }
 
     /** @return array{0:?string,1:?string,2:array<string,mixed>} */
-    private function senseSemanticReference(LexicalEntry $entry, DictionaryConcept $sense): array
+    private function senseSemanticReference(LexicalEntry $entry, DictionaryConcept $sense, ?array $reference = null): array
     {
-        if (is_object($this->entries) && method_exists($this->entries, 'semanticReference')) {
+        if ($reference === null && is_object($this->entries) && method_exists($this->entries, 'semanticReference')) {
             try {
-                $reference = ($this->entries)->semanticReference($entry->entryId, $sense->conceptId);
-                if (is_array($reference)) {
-                    $type = trim((string) ($reference['type'] ?? ''));
-                    $id = trim((string) ($reference['id'] ?? ''));
-                    if ($type !== '' && $id !== '') return [$type, $id, $reference];
-                    if (strtoupper((string) ($reference['status'] ?? 'ABSENT')) !== 'ABSENT') return [null, null, $reference];
-                }
+                $reference = $this->entries->semanticReference($entry->entryId, $sense->conceptId);
             } catch (\Throwable) {
                 // Compatibility fallback below is intentionally read-only.
             }
+        }
+        if (is_array($reference)) {
+            $type = trim((string) ($reference['type'] ?? ''));
+            $id = trim((string) ($reference['id'] ?? ''));
+            if ($type !== '' && $id !== '') return [$type, $id, $reference];
+            if (strtoupper((string) ($reference['status'] ?? 'ABSENT')) !== 'ABSENT') return [null, null, $reference];
         }
         $type = trim((string) ($sense->destinationType ?? ''));
         $id = trim((string) ($sense->destinationId ?? ''));

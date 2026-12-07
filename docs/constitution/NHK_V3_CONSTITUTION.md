@@ -2259,6 +2259,43 @@ Các trường hợp biên sau đây có kết quả kiến trúc cố định:
 
 ## 25. Change control
 
+### 25.2 Biên tập Dictionary trên Production — 2026-12-06
+
+**WHY:** Người biên tập cần ghi nhận thuật ngữ từ Human/Chat và làm giàu lớp
+từ vựng mà không phải kích hoạt quyền xây dựng hệ thống `PROJECT_BUILD`, tạo
+Article/Knowledge giả, hoặc biến một từ thành sự thật semantic.
+
+**WHAT LAW CHANGES:** Production được phép tiếp nhận lệnh biên tập Dictionary
+lexical qua đúng một Capture với `purpose=EDITORIAL`, `intent=KNOWLEDGE_DELTA`
+và `dictionary_owner_plan` typed, khi runtime bật riêng
+`NHK_DICTIONARY_EDITORIAL_ENABLED` và actor có `nhk_curate_dictionary`.
+Admission phải kiểm tra toàn bộ gói trước khi tạo Capture/Candidate/Mention;
+không chấp nhận Authority intent, Graph relation, Article, Media, Video,
+publication hoặc continuation trong gói này. Các lệnh từ vựng dạng text tự do
+trên Production phải được chuyển thành gói typed đã kiểm tra trước khi ghi.
+
+**OWNER AND LIFECYCLE:** Dictionary chỉ sở hữu Candidate, Mention, Entry,
+Form, Sense và định nghĩa từ vựng. Search first, exact resolution, reuse,
+pre-create duplicate check, per-item idempotency, revision/CAS, provenance,
+audit, duplicate recheck và canonical read-back là điều kiện bắt buộc.
+Candidate và draft không công khai. Duyệt/xuất bản là quyền và chặng riêng;
+không suy ra từ quyền biên tập. Association tới Authority, Knowledge, Article,
+Media hoặc Video phải qua owner/operation đã đăng ký, không qua writer phụ.
+Batch là tập các Capture độc lập để một mục lỗi không mất các mục hợp lệ.
+
+**BOUNDARIES:** `PROJECT_BUILD` vẫn bị cấm trên Production. Amendment này
+không mở Authority semantic mutation, writer WordPress chung, SQL trực tiếp,
+Governance bypass, hard delete hoặc quyền quản trị toàn hệ thống. Direct
+Dictionary writer vẫn internal/admin. Không có migration/backfill tự động.
+
+**GOVERNANCE, TEST AND DEPLOYMENT:** Quyền này mặc định tắt. Test phải chứng
+minh phạm vi gói, thiếu quyền, replay, CAS, duplicate/ambiguity, private/public
+separation và read-back. TEST acceptance, release report, phê duyệt cutover
+cuối cùng và Production acceptance bounded là các gate riêng. Amendment này
+không tự cấp quyền triển khai hay ghi dữ liệu Production.
+
+**DECISION OWNER / EFFECTIVE DATE:** Chủ sở hữu NHK V3, 2026-12-06.
+
 Hiến pháp chỉ được thay đổi bằng explicit architectural review. Mỗi amendment
 phải ghi:
 

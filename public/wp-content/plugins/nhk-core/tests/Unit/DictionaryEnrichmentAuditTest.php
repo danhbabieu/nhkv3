@@ -71,6 +71,29 @@ final class DictionaryEnrichmentAuditTest extends TestCase
         self::assertFalse($second['has_more']);
     }
 
+    public function test_targeted_draft_research_skips_present_fields_and_owner_provider_outages(): void
+    {
+        $sense = new DictionaryConcept('sense-9', 'Vách giọt mưa', 'Tên gọi trong giới sửa máy.', DictionaryConcept::DRAFT, null, null, null, ['domain' => 'horology'], 7);
+        $entry = new LexicalEntry('entry-9', $sense->preferredLabel, 'vách giọt mưa', DictionaryConcept::DRAFT, 'vi-VN', [], 3, [$sense->conceptId]);
+        $entries = new class($entry, $sense) {
+            public function __construct(private LexicalEntry $entry, private DictionaryConcept $sense) {}
+            public function findById(string $id): ?LexicalEntry { return $this->entry; }
+            public function listEntriesForAudit(): array { throw new \LogicException('Expected an exact read'); }
+            public function listSenses(LexicalEntry $entry): array { return [$this->sense]; }
+        };
+        $audit = new DictionaryEnrichmentAudit($entries, new \stdClass(), null, null, lexicalMentions: static fn (): array => ['stored-mention']);
+
+        self::assertSame([], $audit->audit(1, entryId: $entry->entryId)['items']);
+        $result = $audit->audit(1, entryId: $entry->entryId, publicOnly: false);
+        $packet = $result['items'][0]['senses'][0];
+        self::assertSame(7, $packet['sense_revision']);
+        self::assertSame('FOUND', $packet['research_needs']['fields']['definition']);
+        self::assertSame('FOUND', $packet['research_needs']['fields']['lexical_attestation']);
+        self::assertSame('UNAVAILABLE', $packet['research_needs']['fields']['video']);
+        self::assertSame(['alternate_forms', 'canonical_owner'], array_column($packet['research_needs']['search_plan'], 'field'));
+        self::assertFalse($result['has_more']);
+    }
+
     public function test_mapping_level_present_reference_is_strong_owner_evidence(): void
     {
         $sense = new DictionaryConcept('sense-map', '400 ngày', 'Định nghĩa', DictionaryConcept::APPROVED);

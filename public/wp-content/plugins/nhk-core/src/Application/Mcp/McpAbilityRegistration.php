@@ -853,6 +853,9 @@ final class McpAbilityRegistration
         // an actor who can mutate must also be able to bootstrap the rules.
         if (function_exists('current_user_can') && !current_user_can('read')) return false;
         if (SingleEntryPointPolicy::isInternalOnly($tool) && (!function_exists('current_user_can') || !current_user_can(SingleEntryPointPolicy::INTERNAL_CAPABILITY))) return false;
+        // Capture inspects the exact packet later; the Ability layer has no
+        // arguments and must admit either editor role to that inspection.
+        if ($tool === 'nhk.capture.ingest') return !function_exists('current_user_can') || current_user_can('nhk_ingest_articles') || current_user_can('nhk_curate_dictionary');
         $capability = match ($tool) {
             'nhk.article.ingest', 'nhk.capture.ingest', 'nhk.capture.recover', 'nhk.capture.supplemental.plan', 'nhk.capture.supplemental.approve', 'nhk.capture.supplemental.apply', 'nhk.category.create', 'nhk.category.update', 'nhk.category.assign', 'nhk.category.unassign', 'nhk.category.delete', 'nhk.article.draft.create', 'nhk.article.draft.update', 'nhk.article.publish', 'nhk.article.publish.review', 'nhk.article.publish.approve', 'nhk.article.trash', 'nhk.article.restore' => 'nhk_ingest_articles',
             'nhk.proposal.submit' => 'nhk_submit_proposals',

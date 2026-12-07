@@ -22,6 +22,11 @@ final class DictionaryTermDetector
             $this->addIfPresent($out, $text, $label, 'KNOWN_LABEL', 'STRONG');
         }
         foreach ($hintLabels as $hint) $this->addIfPresent($out, $text, $hint, 'HINT', 'NORMAL');
+        // Explicit term introductions supply a whole lexical span, including
+        // collector compounds whose words have ordinary grammatical uses.
+        $introducedLabels = $this->introducedLabels($text);
+        foreach ($introducedLabels as $term) $this->add($out, $term, 'HINT', 'NORMAL');
+        $lexicalLabels = array_merge($lexicalLabels, $introducedLabels);
 
         $identifierSpans = $this->identifierSpans($text);
         foreach ($identifierSpans as $span) {
@@ -237,6 +242,19 @@ final class DictionaryTermDetector
             foreach ($matches[1] as $value) $spans[$this->normalizer->normalize((string) $value)] = trim((string) $value);
         }
         return array_values($spans);
+    }
+
+    /** @return list<string> */
+    private function introducedLabels(string $text): array
+    {
+        $pattern = '/(?:^|[.!?;\n])\s*(?:thuật\s+ngữ|mục\s+từ|cụm\s+từ)\s+(?:“([^”\n]{2,80})”|"([^"\n]{2,80})"|([\p{L}][\p{L}\p{M}\d -]{1,79}?))\s+(?:để\s+chỉ|dùng\s+để\s+chỉ|chỉ\s+kiểu|có\s+nghĩa\s+là|nghĩa\s+là|được\s+hiểu\s+là)\b/iu';
+        if (!preg_match_all($pattern, $text, $matches, PREG_SET_ORDER)) return [];
+        $terms = [];
+        foreach ($matches as $match) {
+            $term = trim(($match[1] ?? '') ?: (($match[2] ?? '') ?: ($match[3] ?? '')));
+            if (count($this->tokens($term)) <= 8) $terms[] = $term;
+        }
+        return array_values(array_unique($terms));
     }
 
     private function hintLabels(array $hints): array

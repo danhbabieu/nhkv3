@@ -16,9 +16,9 @@ final class DictionaryNormalizedPageContractTest extends TestCase
 
         self::assertSame(1, substr_count($detail, 'dictionary-canonical-owner'));
         self::assertStringContainsString('dictionary-data-status', $detail);
-        self::assertStringContainsString('Chưa có dữ liệu công khai liên quan', $detail);
-        self::assertStringContainsString('Hiện chưa thể truy vấn', $detail);
-        self::assertStringContainsString('aria-live="polite"', $detail);
+        self::assertStringNotContainsString('Chưa có dữ liệu công khai liên quan', $detail);
+        self::assertStringContainsString('Một số nội dung liên quan tạm thời chưa tải được.', $detail);
+        self::assertStringContainsString('role="status"', $detail);
         self::assertStringContainsString('.dictionary-canonical-owner{', $style);
         self::assertStringContainsString('.dictionary-data-status{', $style);
         self::assertStringNotContainsString('UNAVAILABLE_IMPLEMENTATION_GAP', $detail);

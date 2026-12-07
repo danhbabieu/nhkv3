@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 namespace NHK\Core\Application\Dictionary;
 
-use NHK\Core\Domain\Dictionary\DictionaryResolution;
+use NHK\Core\Application\Semantic\CanonicalAuthoritySubjectResolver;
+
+use NHK\Core\Domain\Dictionary\{DictionaryLanguageTag, DictionaryResolution};
 
 final class DictionaryResolver
 {
@@ -42,7 +44,12 @@ final class DictionaryResolver
         }
         if (count($labels) === 1) return $this->fromRow($term, $normalized, $labels[0], $context);
 
-        foreach ([$this->entityLookup, $this->knowledgeLookup, $this->articleLookup] as $lookup) {
+        $entityRows = $this->rows(($this->entityLookup)($normalized, $context));
+        $isIdentifierPrefix = static fn (array $match): bool => ($match['match'] ?? '') === CanonicalAuthoritySubjectResolver::IDENTIFIER_PREFIX_MATCH;
+        $prefixDiscovery = array_values(array_filter($entityRows, $isIdentifierPrefix));
+        $entityMatches = array_values(array_filter($entityRows, static fn (array $match): bool => !$isIdentifierPrefix($match)));
+        $lookups = [static fn () => $entityMatches, $this->knowledgeLookup, $this->articleLookup];
+        foreach ($lookups as $lookup) {
             $rows = $this->rows($lookup($normalized, $context));
             if (count($rows) > 1) {
                 return new DictionaryResolution(DictionaryResolution::AMBIGUOUS, $term, $normalized, candidates: $rows, context: $context);
@@ -54,7 +61,7 @@ final class DictionaryResolver
             return new DictionaryResolution(DictionaryResolution::SUPPRESSED, $term, $normalized, context: $context);
         }
 
-        return new DictionaryResolution(DictionaryResolution::UNKNOWN, $term, $normalized, context: $context);
+        return new DictionaryResolution(DictionaryResolution::UNKNOWN, $term, $normalized, candidates: $prefixDiscovery, context: $context);
     }
 
     private function rows(mixed $value): array
@@ -90,7 +97,7 @@ final class DictionaryResolver
     {
         $labelLocale = trim((string) ($row['locale'] ?? ''));
         $requestedLocale = trim((string) ($requested['lexical_locale'] ?? ''));
-        if ($labelLocale !== '' && $requestedLocale !== '' && strcasecmp($labelLocale, $requestedLocale) !== 0) return false;
+        if ($requestedLocale !== '' && !DictionaryLanguageTag::matches($labelLocale, $requestedLocale)) return false;
 
         $labelContext = is_array($row['context'] ?? null) ? $row['context'] : [];
         foreach (['domain', 'region', 'community', 'usage_scope', 'scope', 'term_type'] as $key) {

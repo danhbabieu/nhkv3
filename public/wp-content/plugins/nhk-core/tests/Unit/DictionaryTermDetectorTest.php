@@ -21,6 +21,22 @@ final class DictionaryTermDetectorTest extends TestCase
         self::assertNotContains('truyền động cũng khá đặc', $terms('bộ truyền động cũng khá đặc biệt'));
     }
 
+    public function test_explicit_gloss_boundaries_preserve_previously_unknown_collector_terms(): void
+    {
+        $detector = new DictionaryTermDetector();
+        foreach ([
+            'máng lợn' => 'Thuật ngữ máng lợn để chỉ một kiểu thùng.',
+            'vai bò' => 'Cụm từ vai bò chỉ kiểu dáng riêng.',
+            'vách giọt mưa' => 'Mục từ “vách giọt mưa” có nghĩa là tên một kiểu vách trong nhóm sưu tầm.',
+        ] as $term => $text) {
+            $qualified = array_column(array_filter($detector->detect($text), static fn (array $row): bool => $row['resolver_eligible']), null, 'normalized_term');
+            self::assertSame('HINT', $qualified[$term]['origin'] ?? null, $text);
+            foreach (array_keys($qualified) as $candidate) {
+                if (str_contains($candidate, $term)) self::assertSame($term, $candidate, $text);
+            }
+        }
+    }
+
     public function test_editorial_tail_is_reported_separately_from_lexical_spans(): void
     {
         $detector = new DictionaryTermDetector();

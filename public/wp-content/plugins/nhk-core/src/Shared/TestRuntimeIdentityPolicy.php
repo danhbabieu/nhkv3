@@ -8,18 +8,40 @@ final class TestRuntimeIdentityPolicy
     public const ENVIRONMENT = 'staging';
     public const DATABASE = 'nhk_v3_test';
     public const SITE_URL = 'http://nhk-v3-test.local';
-    public const REGRESSION_DATABASE = 'nhk_v3_regression';
-    public const REGRESSION_SITE_URL = 'http://nhk-v3-regression.local';
     public const PROJECT = 'nhk-v3';
 
-    public static function databaseForRole(string $role = 'acceptance'): string
+    /** Verify the connected WordPress instance, including the real MySQL transport. */
+    public static function evaluateWordPress(?object $databaseConnection): array
     {
-        return strtolower(trim($role)) === 'regression' ? self::REGRESSION_DATABASE : self::DATABASE;
+        $connection = $databaseConnection instanceof \wpdb ? $databaseConnection->dbh : null;
+        if (!$connection instanceof \mysqli || !class_exists(\NHK\Core\Plugin::class)) {
+            return ['allowed' => false, 'reason' => 'TEST_RUNTIME_CONNECTION_UNAVAILABLE'];
+        }
+
+        $decision = self::evaluate([
+            'environment' => defined('WP_ENVIRONMENT_TYPE') ? constant('WP_ENVIRONMENT_TYPE') : '',
+            'database' => $databaseConnection->get_var('SELECT DATABASE()'),
+            'site_url' => function_exists('home_url') ? home_url('/') : '',
+            'project' => defined('NHK_PROJECT_ID') ? constant('NHK_PROJECT_ID') : '',
+            'runtime_identity' => defined('NHK_RUNTIME_PROJECT') ? constant('NHK_RUNTIME_PROJECT') : '',
+        ]);
+        if (!$decision['allowed']) return $decision;
+
+        if (!defined('DB_NAME') || constant('DB_NAME') !== self::DATABASE) {
+            return ['allowed' => false, 'reason' => 'TEST_RUNTIME_DATABASE_CONFIG_MISMATCH'];
+        }
+        if (!function_exists('site_url') || self::normalizeSite(site_url('/')) !== self::SITE_URL) {
+            return ['allowed' => false, 'reason' => 'TEST_RUNTIME_SITE_MISMATCH'];
+        }
+        if (!self::isLocalDatabaseTransport($connection->host_info)) {
+            return ['allowed' => false, 'reason' => 'TEST_RUNTIME_CONNECTION_NOT_LOCAL'];
+        }
+        return $decision;
     }
 
-    public static function siteForRole(string $role = 'acceptance'): string
+    public static function isLocalDatabaseTransport(string $hostInfo): bool
     {
-        return strtolower(trim($role)) === 'regression' ? self::REGRESSION_SITE_URL : self::SITE_URL;
+        return preg_match('/^(?:localhost via UNIX socket|(?:127\.0\.0\.1|::1) via TCP\/IP)$/iD', $hostInfo) === 1;
     }
 
     /** @param array<string,mixed> $identity */
@@ -30,15 +52,11 @@ final class TestRuntimeIdentityPolicy
         $site = self::normalizeSite((string) ($identity['site_url'] ?? ''));
         $project = strtolower(trim((string) ($identity['project'] ?? '')));
         $runtime = strtolower(trim((string) ($identity['runtime_identity'] ?? '')));
-        $role = strtolower(trim((string) ($identity['role'] ?? 'acceptance')));
         $actual = ['environment' => $environment, 'database' => $database, 'site_url' => $site, 'project' => $project, 'runtime_identity' => $runtime];
         foreach ($actual as $field => $value) if ($value === '') return ['allowed' => false, 'reason' => 'TEST_RUNTIME_IDENTITY_INCOMPLETE', 'identity' => $actual];
         if ($environment !== self::ENVIRONMENT) return ['allowed' => false, 'reason' => 'TEST_RUNTIME_ENVIRONMENT_MISMATCH', 'identity' => $actual];
-        $accepted = $role === 'regression'
-            ? [$database === self::REGRESSION_DATABASE, $site === self::REGRESSION_SITE_URL]
-            : [$database === self::DATABASE, $site === self::SITE_URL];
-        if (!$accepted[0]) return ['allowed' => false, 'reason' => 'TEST_RUNTIME_DATABASE_MISMATCH', 'identity' => $actual];
-        if (!$accepted[1]) return ['allowed' => false, 'reason' => 'TEST_RUNTIME_SITE_MISMATCH', 'identity' => $actual];
+        if ($database !== self::DATABASE) return ['allowed' => false, 'reason' => 'TEST_RUNTIME_DATABASE_MISMATCH', 'identity' => $actual];
+        if ($site !== self::SITE_URL) return ['allowed' => false, 'reason' => 'TEST_RUNTIME_SITE_MISMATCH', 'identity' => $actual];
         if ($project !== self::PROJECT || $runtime !== self::PROJECT) return ['allowed' => false, 'reason' => 'TEST_RUNTIME_PROJECT_MISMATCH', 'identity' => $actual];
         return ['allowed' => true, 'reason' => null, 'identity' => $actual];
     }

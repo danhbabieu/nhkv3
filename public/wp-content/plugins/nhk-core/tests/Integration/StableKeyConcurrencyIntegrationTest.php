@@ -59,7 +59,7 @@ final class StableKeyConcurrencyIntegrationTest extends TestCase
             }
             if ($pid === 0) {
                 global $wpdb;
-                $wpdb = new \wpdb(DB_USER, DB_PASSWORD, TestRuntimeIdentityPolicy::databaseForRole((string) (getenv('NHK_TEST_RUNTIME_ROLE') ?: 'acceptance')), DB_HOST);
+                $wpdb = new \wpdb(DB_USER, DB_PASSWORD, TestRuntimeIdentityPolicy::DATABASE, DB_HOST);
                 $wpdb->set_prefix($GLOBALS['table_prefix']);
                 $wpdb->suppress_errors(true);
                 $types = new EntityTypeRegistry();

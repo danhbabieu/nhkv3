@@ -84,8 +84,11 @@ final class DictionaryWordPressBridge
         if (!$post instanceof \WP_Post || $post->post_type !== 'attachment') return;
         $alt = (string) get_post_meta($attachmentId, '_wp_attachment_image_alt', true);
         $filename = function_exists('get_attached_file') ? basename((string) get_attached_file($attachmentId)) : '';
-        $text = implode("\n", array_filter([(string) $post->post_title, (string) $post->post_excerpt, (string) $post->post_content, $alt, $filename]));
-        try { $this->observe('MEDIA', (string) $attachmentId, $text, ['attachment_id' => $attachmentId, 'weak_sources' => ['title', 'alt', 'filename']]); }
+        $title = (string) $post->post_title;
+        $filenameStem = pathinfo($filename, PATHINFO_FILENAME);
+        if ($filenameStem !== '' && sanitize_title($title) === sanitize_title($filenameStem)) $title = '';
+        $text = implode("\n", array_filter([$title, (string) $post->post_excerpt, (string) $post->post_content, $alt]));
+        try { $this->observe('MEDIA', (string) $attachmentId, $text, ['attachment_id' => $attachmentId, 'weak_sources' => ['title', 'alt']]); }
         catch (\Throwable $error) { do_action('nhk_v3_dictionary_observation_failure', 'MEDIA', (string) $attachmentId, $error->getMessage()); }
     }
 
@@ -93,16 +96,18 @@ final class DictionaryWordPressBridge
     {
         if (!$this->runtime->available()) { $groups['_availability']['dictionary'] = 'UNAVAILABLE'; return $groups; }
         $term = trim($term);
+        $archive = $term === '' ? ['status' => 'EMPTY', 'items' => []] : $this->runtime->publicQuery()->archive(['query' => $term, 'page_size' => 500]);
+        if (!in_array($archive['status'] ?? '', ['AVAILABLE', 'EMPTY'], true)) {
+            $groups['_availability']['dictionary'] = 'UNAVAILABLE';
+            return $groups;
+        }
         $items = [];
-        if ($term !== '') foreach ((array) ($this->runtime->publicQuery()->archive(['query' => $term, 'page_size' => 500])['items'] ?? []) as $item) {
+        foreach ((array) ($archive['items'] ?? []) as $item) {
             if (!is_array($item) || empty($item['url'])) continue;
-            $haystack = [(string) ($item['title'] ?? ''), (string) ($item['description'] ?? '')];
-            foreach ((array) ($item['search_labels'] ?? $item['labels'] ?? []) as $label) if (is_array($label)) $haystack[] = (string) ($label['label'] ?? '');
-            if (!$this->matches($term, $haystack)) continue;
             $items[] = ['type' => 'dictionary', 'title' => (string) $item['title'], 'url' => (string) $item['url'], 'description' => (string) ($item['description'] ?? ''), 'term_type' => (string) ($item['term_type'] ?? '')];
         }
         $groups['dictionary'] = $items;
-        $groups['_totals']['dictionary'] = count($items);
+        $groups['_totals']['dictionary'] = (int) ($archive['total_count'] ?? count($items));
         $groups['_availability']['dictionary'] = 'AVAILABLE';
         return $groups;
     }
@@ -162,9 +167,4 @@ final class DictionaryWordPressBridge
         return (new DictionaryHtmlLinker())->link($content, $terms);
     }
 
-    private function matches(string $term, array $values): bool
-    {
-        foreach ($values as $value) if ((function_exists('mb_stripos') ? mb_stripos((string) $value, $term) : stripos((string) $value, $term)) !== false) return true;
-        return false;
-    }
 }

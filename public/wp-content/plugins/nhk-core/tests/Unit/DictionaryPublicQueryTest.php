@@ -48,6 +48,25 @@ final class DictionaryPublicQueryTest extends TestCase
         self::assertSame(['Con lắc', 'Bộ dao động', 'Bù nhiệt'], array_column($query->archive(['query' => 'con lac'])['items'], 'title'));
     }
 
+    public function test_archive_filters_by_verified_topic_and_offers_spelling_without_resolving_it(): void
+    {
+        $components = [
+            new DictionaryConcept('c1', 'Con lắc', 'Bộ phận dao động.', DictionaryConcept::APPROVED, 'component', 'p1', '/linh-kien/con-lac/'),
+            new DictionaryConcept('c2', 'Bánh thoát', 'Bộ phận điều tiết.', DictionaryConcept::APPROVED, 'component', 'p2', '/linh-kien/banh-thoat/'),
+        ];
+        $movement = new DictionaryConcept('m1', 'Máy dây cót', 'Bộ máy.', DictionaryConcept::APPROVED, 'movement', 'p3', '/bo-may/may-day-cot/');
+        $query = new DictionaryPublicQuery($this->repository([...$components, $movement], []), null, static fn ($type, $id, $url) => $url);
+        $first = $query->archive(['topic' => 'component', 'page_size' => 1]);
+        self::assertSame(2, $first['total_count']);
+        self::assertTrue($first['pagination']['has_next']);
+        self::assertSame('CONFLICT', $query->archive(['topic' => 'movement', 'cursor' => $first['pagination']['next_cursor']])['status']);
+        $typo = $query->archive(['query' => 'con lacx', 'topic' => 'component']);
+        self::assertSame('EMPTY', $typo['status']);
+        self::assertSame([['title' => 'Con lắc']], $typo['suggestions']);
+        self::assertSame([], $query->archive(['query' => 'con lacx', 'topic' => 'movement'])['suggestions']);
+        self::assertSame([], $query->archive(['query' => 'Con lắc'])['suggestions']);
+    }
+
     public function test_numeric_entry_search_resolves_preferred_and_all_forms(): void
     {
         $sense = new DictionaryConcept('400-sense', '400 ngày', 'Loại đồng hồ.', DictionaryConcept::APPROVED, null, null, null, ['public_slug' => '400-ngay']);

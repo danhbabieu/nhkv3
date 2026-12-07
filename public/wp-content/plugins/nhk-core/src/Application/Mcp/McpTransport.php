@@ -18,6 +18,7 @@ use NHK\Core\Application\PublicIdentity\PublicUrlMaintenanceService;
 use NHK\Core\Application\Capture\{AuthorityCaptureService, CaptureAuthorityContinuationPolicy, EditorialCaptureContinuationService, EditorialCaptureCoordinator, PlanReapprovalRequired};
 use NHK\Core\Application\Capture\UniversalSupplementalPlanService;
 use NHK\Core\Application\Capture\MutationOutcomeClassifier;
+use NHK\Core\Application\Dictionary\{DictionaryEditorialAdmission, DictionaryEditorialBatch};
 use NHK\Core\Application\Graph\RelationshipOwnerContract;
 use NHK\Core\Application\Runtime\{SemanticWritePolicyResolver, SemanticWritePolicyViolation};
 use NHK\Core\Domain\Knowledge\DependencyValidationException;
@@ -68,6 +69,7 @@ final class McpTransport
         private ?\NHK\Core\Application\Dictionary\DictionaryPreCreateResolver $dictionaryPreCreateResolver = null,
         private ?SystemWideDuplicateAuditHandler $systemWideDuplicateAudit = null,
         private ?UniversalSupplementalPlanService $supplementalPlan = null,
+        private $dictionaryEditorialEnabled = null,
     ) {}
 
     /** @return array{status:int,body:?array} */
@@ -206,13 +208,27 @@ final class McpTransport
             'nhk.dictionary.concept.create', 'nhk.dictionary.entry.create-with-sense', 'nhk.dictionary.entry.update', 'nhk.dictionary.entry.lifecycle', 'nhk.dictionary.entry.form.add', 'nhk.dictionary.entry.sense.add', 'nhk.dictionary.concept.update', 'nhk.dictionary.concept.lifecycle', 'nhk.dictionary.label.save', 'nhk.dictionary.candidate.review', 'nhk.dictionary.relation.handoff', 'nhk.dictionary.materialization.apply' => 'nhk_curate_dictionary',
             default => null,
         };
+        if ($name === 'nhk.capture.ingest' && (DictionaryEditorialAdmission::isRequest($arguments) || array_key_exists('dictionary_items', $arguments))) $capability = 'nhk_curate_dictionary';
         if ($capability !== null && (!$this->can || !(bool) ($this->can)($capability))) throw new McpPermissionDenied($capability);
+        if (in_array($name, ['nhk.dictionary.entry.lifecycle', 'nhk.dictionary.concept.lifecycle'], true)
+            && (!$this->can || !(bool) ($this->can)('nhk_approve_proposals'))) {
+            throw new McpPermissionDenied('nhk_approve_proposals');
+        }
         if ($definition['kind'] === 'mutation' && $this->can !== null && !(bool) ($this->can)('read')) throw new McpPermissionDenied('read');
         $this->validateArguments($definition['inputSchema'], $arguments);
         if ($name === 'nhk.relationship.preview') $arguments = RelationshipOwnerContract::normalize($arguments);
         if ($name === 'nhk.capture.ingest') {
+            if ($files !== [] && (DictionaryEditorialAdmission::isRequest($arguments) || array_key_exists('dictionary_items', $arguments))) {
+                throw new SemanticWritePolicyViolation('DICTIONARY_EDITORIAL_SCOPE_INVALID', 'DICTIONARY_EDITORIAL_SCOPE_INVALID');
+            }
+            if (array_key_exists('dictionary_items', $arguments)) {
+                $result = $this->captureDictionaryBatch($arguments);
+                $text = \NHK\Core\Shared\Encoding\Utf8Contract::encode($result, 'mcp.result.packet', 'result');
+                return ['content' => [['type' => 'text', 'text' => $text]], 'structuredContent' => $result, 'isError' => false];
+            }
             $arguments = RelationshipOwnerContract::normalizeCapture($arguments);
             RelationshipOwnerContract::assertCaptureOperations($arguments);
+            $this->assertDictionaryEditorialAllowed($arguments);
             $this->assertDictionaryOwnerPlan($arguments);
             if (($arguments['dry_run'] ?? false) !== true) $arguments = RelationshipOwnerContract::routeMediaCompatibility($arguments);
         }
@@ -763,6 +779,36 @@ final class McpTransport
         if (!$this->dictionaryPreCreateResolver instanceof \NHK\Core\Application\Dictionary\DictionaryPreCreateResolver) {
             throw new \RuntimeException('PRE_CREATE_RESOLUTION_REQUIRED');
         }
+    }
+
+    private function assertDictionaryEditorialAllowed(array $arguments): void
+    {
+        $environment = $this->semanticWritePolicy?->environment() ?? 'unknown';
+        if (in_array($environment, ['production', 'prod', 'staging'], true) && DictionaryEditorialAdmission::isUntypedNaturalCommand($arguments)) {
+            throw new SemanticWritePolicyViolation('DICTIONARY_EXPLICIT_PLAN_REQUIRED', 'DICTIONARY_EXPLICIT_PLAN_REQUIRED');
+        }
+        if (!DictionaryEditorialAdmission::isRequest($arguments)) return;
+        $activated = $this->dictionaryEditorialEnabled !== null
+            ? (bool) ($this->dictionaryEditorialEnabled)()
+            : DictionaryEditorialAdmission::activated();
+        $decision = DictionaryEditorialAdmission::decision($arguments, $environment, $activated, $this->can ?? static fn (string $capability): bool => false);
+        if (!$decision['allowed']) throw new SemanticWritePolicyViolation((string) $decision['code'], (string) $decision['code'], $decision);
+    }
+
+    private function captureDictionaryBatch(array $arguments): array
+    {
+        ($this->documentation ?? new McpDocumentationRegistry())->assertCheckpoint((array) ($arguments['documentation_checkpoint'] ?? []));
+        $activated = $this->dictionaryEditorialEnabled !== null ? (bool) ($this->dictionaryEditorialEnabled)() : DictionaryEditorialAdmission::activated();
+        if (in_array($this->semanticWritePolicy?->environment() ?? 'unknown', ['production', 'prod'], true) && !$activated) {
+            throw new SemanticWritePolicyViolation('DICTIONARY_EDITORIAL_NOT_ENABLED', 'DICTIONARY_EDITORIAL_NOT_ENABLED');
+        }
+        return (new DictionaryEditorialBatch())->process($arguments, function (array $packet): array {
+            $packet = RelationshipOwnerContract::normalizeCapture($packet);
+            RelationshipOwnerContract::assertCaptureOperations($packet);
+            $this->assertDictionaryEditorialAllowed($packet);
+            $this->assertDictionaryOwnerPlan($packet);
+            return ['isError' => false, 'structuredContent' => $this->captureIngest($packet, [])];
+        });
     }
 
     /** @param array<string,mixed> $arguments */

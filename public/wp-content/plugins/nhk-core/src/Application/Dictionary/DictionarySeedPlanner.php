@@ -70,6 +70,8 @@ final class DictionarySeedPlanner
             if ((array) ($seed['diagnostics'] ?? []) !== []) $items[$normalized]['diagnostics'] = array_values(array_unique(array_merge($items[$normalized]['diagnostics'], array_map('strval', (array) $seed['diagnostics']))));
         }
 
+        $resolvedOwners = [];
+        $prefixOwners = [];
         foreach ($items as &$item) {
             if ($item['category'] === 'EDITORIAL_SIGNAL') {
                 $item['classification'] = 'EDITORIAL_ONLY';
@@ -128,7 +130,15 @@ final class DictionarySeedPlanner
             $item['resolved_destination_type'] = $resolution->destinationType;
             $item['resolved_destination_id'] = $resolution->destinationId;
             $item['resolved_dictionary_concept_id'] = $resolution->conceptId;
-            $item['ambiguity_count'] = count($resolution->candidates);
+            $item['ambiguity_count'] = $resolution->status === DictionaryResolution::AMBIGUOUS ? count($resolution->candidates) : 0;
+            if ($resolution->status === DictionaryResolution::RESOLVED && $resolution->destinationId !== null) {
+                $resolvedOwners[$resolution->destinationId] = true;
+            } elseif ($resolution->status === DictionaryResolution::UNKNOWN && $resolution->candidates !== []) {
+                $prefixOwners[$item['normalized_form']] = array_column($resolution->candidates, 'destination_id');
+                if ($prefixOwners[$item['normalized_form']] === []) {
+                    $prefixOwners[$item['normalized_form']] = array_column($resolution->candidates, 'id');
+                }
+            }
             $item['classification'] = match ($resolution->status) {
                 DictionaryResolution::RESOLVED => $this->normalize((string) ($resolution->preferredLabel ?? '')) !== '' && $this->normalize((string) ($resolution->preferredLabel ?? '')) !== $item['normalized_form'] ? 'ALIAS_TO_EXISTING' : 'RESOLVED_EXISTING',
                 DictionaryResolution::AMBIGUOUS => 'AMBIGUOUS',
@@ -146,6 +156,15 @@ final class DictionarySeedPlanner
             $item['diagnostics'] = array_values(array_unique($item['diagnostics']));
         }
         unset($item);
+
+        // If the full identifier already has an owner in the same source,
+        // avoid treating its incomplete name fragment as a new concept.
+        foreach ($prefixOwners as $normalized => $ids) {
+            if (array_intersect_key($resolvedOwners, array_fill_keys($ids, true)) === []) continue;
+            $items[$normalized]['classification'] = 'CONTEXT_REVIEW_REQUIRED';
+            $items[$normalized]['suggested_action'] = 'REVIEW_SCOPE';
+            $items[$normalized]['diagnostics'][] = 'PARTIAL_CANONICAL_NAME_IN_SAME_SOURCE';
+        }
 
         $rows = array_values($items);
         $budgetTruncated = $lookupBudget !== null && $lookupCalls >= $lookupBudget && count($rows) < count($selectedKeys)

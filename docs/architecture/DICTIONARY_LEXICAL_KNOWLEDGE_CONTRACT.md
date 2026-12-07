@@ -1,5 +1,19 @@
 # NHK V3 Dictionary Lexical Knowledge Contract
 
+## Production lexical editorial admission — 2026-12-06
+
+Constitution §25.2 authorizes only a separately activated, curator-capability
+gated Dictionary lexical Capture on Production. The normal tool is
+`nhk.capture.ingest` with an exact typed `dictionary_owner_plan`,
+`purpose=EDITORIAL` and `intent=KNOWLEDGE_DELTA`. The server re-plans the
+command through Dictionary pre-create resolution and persists only private
+Candidate or draft lexical state until separate review/publication. Authority,
+Article, Knowledge, Graph, Media and Video remain with their owners.
+`PROJECT_BUILD` remains forbidden in Production, and direct Dictionary writers
+remain internal/admin. A batch must report each term independently. Activation
+and final Production cutover require separate release gates; this contract
+does not itself activate the workflow.
+
 ## Public research-source display cross-reference — 2026-10-06
 
 `PUBLIC_RESEARCH_SOURCE_DISPLAY_POLICY` governs public citations and source
@@ -740,6 +754,38 @@ research law. A direct mutation boundary may enforce only structural fields;
 the curation workflow must still apply this completeness contract before
 claiming that a new Dictionary item is complete, approved or public-ready.
 
+
+### 6.1.7. Horology scope and gap-driven editorial review
+
+Apply the same editorial criteria to Human/Chat, batch and lexically observed
+Article, Knowledge, Media, Video and transcript input. The specialist meaning
+must help a reader understand a clock, its construction, appearance, sound,
+operation, service, history or collecting culture. Collector, workshop,
+regional and historical usage can establish a valid Vietnamese lexical Sense.
+Use documented community usage to attest wording and use the canonical
+Source/Evidence boundary to support technical or historical claims.
+
+Preserve complete spans and their context. Marketing copy, workflow phrases,
+filenames, unrelated ordinary meanings, fragments and SEO strings lack
+lexical eligibility. Familiarity, frequency and availability of translations
+cannot determine eligibility. The runtime may surface uncertain observations
+privately for review. A term introduction or explicit hint is lexical scope
+evidence and carries no curation permission.
+
+Resolve meaning and exact identity before creating. Treat existing wording for
+the same meaning as a Form candidate and a distinct scoped meaning as a Sense
+candidate. Verify the owner through canonical reads. A lexical Sense may remain
+independent when research finds no applicable canonical owner.
+
+Use the review and field matrix in `DICTIONARY_AUTHORING_DATA_CONTRACT.md`.
+Read existing data first and research only applicable missing or stale fields.
+Separate access failures and unresolved conflicts from confirmed absences.
+When external work is needed, give the operator bounded queries and stop
+conditions. Preserve confirmed data when submitting a lexical delta, then
+compare each changed field against canonical read-back and review publication
+separately. These rules authorize zero new writers, publication capabilities
+or data migrations. Dates, IDs and URL projections belong to their current
+owners.
 
 ## 7. Duplicate prevention
 

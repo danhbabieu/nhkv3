@@ -40,7 +40,6 @@ final class MigrationDatabaseGuard
             'site_url' => $siteUrl,
             'project' => $project,
             'runtime_identity' => $runtimeIdentity,
-            'role' => $database === TestRuntimeIdentityPolicy::REGRESSION_DATABASE ? 'regression' : 'acceptance',
         ];
         return TestRuntimeIdentityPolicy::evaluate($identity)['allowed'] === true
             || StagingRuntimeIdentityPolicy::evaluate($identity)['allowed'] === true;
@@ -69,18 +68,7 @@ final class MigrationDatabaseGuard
     public static function assertDownAllowed(string $migration): void
     {
         global $wpdb;
-        $database = isset($wpdb) && is_object($wpdb) ? (string) $wpdb->get_var('SELECT DATABASE()') : '';
-        $environment = defined('WP_ENVIRONMENT_TYPE') ? (string) constant('WP_ENVIRONMENT_TYPE') : (string) getenv('WP_ENVIRONMENT_TYPE');
-        $siteUrl = function_exists('home_url') ? (string) home_url('/') : (string) getenv('NHK_TEST_SITE_URL');
-        $project = class_exists('NHK\\Core\\Plugin') ? TestRuntimeIdentityPolicy::PROJECT : '';
-        $decision = TestRuntimeIdentityPolicy::evaluate([
-            'environment' => $environment,
-            'database' => $database,
-            'site_url' => $siteUrl,
-            'project' => $project,
-            'runtime_identity' => $project,
-            'role' => $database === TestRuntimeIdentityPolicy::REGRESSION_DATABASE ? 'regression' : 'acceptance',
-        ]);
+        $decision = TestRuntimeIdentityPolicy::evaluateWordPress($wpdb ?? null);
         if ($decision['allowed'] !== true) {
             throw new \RuntimeException($migration . '_DOWN_REQUIRES_AUTHORIZED_TEST_RUNTIME');
         }

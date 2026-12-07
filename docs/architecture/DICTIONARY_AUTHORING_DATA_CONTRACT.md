@@ -447,3 +447,108 @@ code-side coverage; preferred-wording synchronization, context-qualified sense
 filtering, đầy đủ Knowledge destination lifecycle và governed Dictionary Media
 binding vẫn là implementation gap. Không được đọc tài liệu này như tuyên bố
 rằng runtime/staging đã có đủ dữ liệu hoặc đã chấp nhận `Côn hoa thị`.
+
+
+## 10. Ma trận kiểm tra giữa bản soạn và runtime
+
+Ưu tiên thuật ngữ về đồng hồ cơ khí, đồng hồ cổ, cấu tạo, sửa chữa, âm thanh,
+lịch sử và văn hóa sưu tầm. Từ dân gian có chỗ đứng khi có cách dùng chuyên
+ngành được ghi nhận. Cách viết phổ thông hoặc việc thiếu bản dịch không
+quyết định tính hợp lệ.
+
+| Dữ liệu | Mức ưu tiên | Đường xử lý hiện tại |
+|---|---|---|
+| Headword và một nghĩa đã xác định | Tối thiểu để mở draft Entry/Sense | `CREATE`: `term`, `definition`. Dùng `ADD_SENSE` khi nghĩa khác đã được tách. |
+| Dạng thay thế, tên dân gian, kỹ thuật, lịch sử hoặc quốc tế | Tìm khi phù hợp | `ADD_FORM` qua Capture hiện ghi dạng thay thế. Biên tập loại Form và locale theo curation boundary có sẵn. `HIDDEN` thuộc Label tương thích. |
+| Lĩnh vực, phạm vi, cộng đồng và cách dùng | Cần trước duyệt khi phân biệt nghĩa | Dùng các khóa đã công bố trong runbook. `usage_note` và `usage_notes` chứa ghi chú ngắn. |
+| Dấu hiệu nhận diện, ví dụ, phân biệt và giới hạn | Tùy nghĩa | Giải nghĩa hoặc ghi chú nếu là thông tin từ vựng. Gửi phát biểu kỹ thuật có thể kiểm chứng đến Knowledge và Source/Evidence. |
+| Chứng thực cách dùng, đoạn gốc và nguồn phát hiện | Cần trước duyệt | Giữ đoạn gốc và thuật ngữ trong `text` để Capture/Mention lưu lineage. Dùng worksheet cho các locator chưa có trong schema Capture, rồi đọc lại từ owner. |
+| Liên kết và nguồn giải nghĩa | Tìm khi có căn cứ | Đọc owner hiện hành, giữ quyết định riêng cho từng nghĩa. Association và bằng chứng kỹ thuật đi qua operation của owner phù hợp. |
+| Ảnh, video, âm thanh, bài hướng dẫn | Tùy nghĩa, tìm trong kho hiện có trước | Render từ Media, Video, Article hoặc projection của owner. Hiển thị khi có dữ liệu đủ điều kiện. |
+| UUID, ngày giờ, trạng thái, revision và biên nhận | Hệ thống tạo | Đối chiếu Capture và owner sau ghi. Canonical URL, breadcrumb, SEO và sitemap theo public projection. |
+
+Gói `research_needs` là kết quả đọc. `FOUND` cho biết có dữ liệu hiện hữu
+phù hợp với phép kiểm tra của trường. `NOT_FOUND` là phép đọc thành công với
+kết quả rỗng. `NOT_RESEARCHED` là khoảng trống không có chứng cứ về một lượt
+tìm kiếm. `UNAVAILABLE` là thiếu kết quả đọc. `CONFLICT` cần phân giải và
+`INSUFFICIENT_EVIDENCE` cần xác minh thêm. Trạng thái đã xác minh và không
+áp dụng phải có lý do trong hồ sơ biên tập. Gói đọc hiện chưa lưu trạng thái
+này thành bộ trường mới.
+
+### Đối chiếu cách tổ chức dữ liệu
+
+- Oxford và Cambridge dùng nhãn hoặc chỉ dẫn theo nghĩa để giúp người đọc
+  chọn cách dùng. NHK đặt nghĩa và phạm vi dùng trước nội dung liên quan.
+  [Oxford](https://www.oxfordlearnersdictionaries.com/about/english/labels) · [Cambridge](https://dictionary.cambridge.org/dictionary/learner-english/)
+- Wiktionary, Wikidata, TEI và OntoLex cung cấp các mẫu tổ chức theo ngôn
+  ngữ, dạng từ và nghĩa. NHK giữ một Entry có nhiều Sense và dùng owner
+  reference cho đối tượng có hồ sơ riêng.
+  [Wiktionary](https://en.wiktionary.org/wiki/Wiktionary:Entry_layout) · [Wikidata](https://www.wikidata.org/wiki/Wikidata:Lexicographical_data/Documentation) · [TEI](https://tei-c.org/release/doc/tei-p5-doc/en/html/DI.html) · [OntoLex](https://www.w3.org/2019/09/lexicog/)
+- Getty dùng scope note và nguồn theo từng khái niệm. SKOS phân biệt nhãn
+  tra cứu và quan hệ rộng–hẹp. NHK áp dụng qua Sense, Label và các loại
+  quan hệ từ vựng đã đăng ký.
+  [Getty AAT](https://www.getty.edu/research/tools/vocabularies/aat/help.html) · [SKOS](https://www.w3.org/TR/skos-reference/)
+- Schema.org cung cấp biểu diễn cho từng thuật ngữ và bộ thuật ngữ. Điều
+  kiện phát JSON-LD của NHK dựa trên canonical URL và public eligibility.
+  [DefinedTerm](https://schema.org/DefinedTerm) · [DefinedTermSet](https://schema.org/DefinedTermSet)
+- ISO 6426, hiệp hội chuyên môn, bảo tàng và catalogue nhà sản xuất là nguồn
+  đối chiếu từ kỹ thuật và hiện vật. Cách gọi dân gian cần ngữ liệu cộng
+  đồng hoặc xác nhận của người dùng chuyên môn tại Việt Nam.
+  [ISO 6426-2](https://www.iso.org/standard/88512.html) · [British Watch and Clock Makers' Guild](https://bwcmg.org/index.php/horological-information/) · [AWCI](https://www.awci.com/)
+
+## Đối chiếu tên gọi đa ngôn ngữ và nguồn quốc tế
+
+Entry sở hữu tên tra cứu chính và danh tính trang. Sense sở hữu định nghĩa và
+phạm vi nghĩa. Form lưu cách gọi đã chứng thực cùng ngôn ngữ và bối cảnh sử
+dụng; nhiều Form có thể dùng một định nghĩa. Dùng thẻ ngôn ngữ theo BCP 47
+trong giới hạn 32 ký tự của runtime. Dùng `en` khi nguồn chỉ ghi tiếng Anh,
+`en-GB` hoặc `en-US` khi nguồn chứng minh biến thể khu vực, và `de-CH`,
+`fr-CH`, `it-CH` hoặc `rm-CH` khi thực sự có phạm vi Thụy Sĩ. Với
+`ADD_FORM`, `context.locale` tham chiếu ngữ cảnh biên tập và
+`context.lexical_locale` mô tả ngôn ngữ của Form mới. Khi tìm kiếm có locale,
+thẻ như `en-GB` khóa vùng và `en` bao hàm các vùng tiếng Anh. Chỉ nêu bản dịch
+mô tả ở phần ghi chú nghiên cứu cho tới khi có chứng thực. [BCP 47](https://www.rfc-editor.org/info/rfc5646/)
+
+| Nhu cầu | Nơi xử lý |
+| --- | --- |
+| Đồng nghĩa chính xác, tên dân gian, kỹ thuật, viết tắt, lịch sử, phiên âm hoặc bản dịch tương đương đã xác minh | Biên tập Form thuộc Entry với phạm vi Sense và căn cứ đã kiểm tra. Giữ nguyên URL canonical của Entry. |
+| Cùng chữ khác nghĩa | Tách Sense và ghi rõ ngữ cảnh. Khi có nhiều Sense phù hợp, resolver trả các khả năng để người dùng chọn. |
+| Gần nghĩa, cùng họ, rộng hơn, hẹp hơn hoặc liên quan | Dictionary lexical relation đã đăng ký. Gần nghĩa có tính đối xứng. Mỗi cặp cần căn cứ riêng. |
+| Thành phần hoặc tương tác chức năng | Authority và Graph theo kiểu endpoint/predicate đã đăng ký, qua Governance. Nếu thiếu predicate phù hợp, đưa vào nghiên cứu. |
+| Canonical owner | Typed semantic reference đã đăng ký. So khớp loại đối tượng và scope trước khi liên kết. |
+| Ánh xạ quốc tế exact, close, broader hoặc narrower | Giữ URI và scope gốc trong gói đối chiếu. Reviewer xác nhận hướng và mức độ tương đương. Việc lưu ánh xạ durable cần contract và workflow đăng ký riêng. |
+| Nghi ngờ trùng | Kết quả audit để reviewer đối chiếu Entry, Form, Sense, owner và URL. Việc hợp nhất đòi hỏi quyết định Governance về danh tính và lịch sử. |
+
+So sánh phạm vi trước khi so chữ. Hình nhân báo giờ trong Getty AAT
+[`300265557`](https://www.getty.edu/vow/AATFullDisplay?subjectid=300265557)
+giúp nghiên cứu nghĩa của *jacquemart* ở cấp linh kiện. Để phân giải chiếc
+đồng hồ, kiểm tra thêm cơ cấu, kiểu đồng hồ và thương hiệu. Phạm vi nghĩa của
+thuật ngữ phải đến từ nguồn, ví dụ AAT [`300041578`](https://www.getty.edu/vow/AATFullDisplay?subjectid=300041578)
+mô tả nhóm *mantel clocks* theo vị trí đặt và hình dáng. Cách gọi “vai bò”
+cần chứng thực riêng trước khi đề xuất ánh xạ. Cơ cấu gõ và vật phát âm là hai
+vai trò khác nhau. Với các cách gọi Việt Nam như “máng lợn”, lấy phạm vi sưu
+tầm của NHK và cách dùng có thật làm căn cứ; bản dịch quốc tế là tùy trường hợp.
+
+### Nguồn và quyền tái sử dụng
+
+- Catalogue, hướng dẫn kỹ thuật, sổ sửa chữa, hồ sơ bảo tàng và ghi nhận có
+  định danh là nguồn ưu tiên cho thuật ngữ, phạm vi sử dụng và lịch sử. Dùng
+  [FH/Berner](https://www.fhs.swiss/eng/dictionary.html),
+  [British Watch & Clock Makers’ Guild](https://bwcmg.org/index.php/glossary/),
+  [Horopedia](https://horopedia.org/), [AWCI](https://www.awci.com/horologicaltimes/)
+  và [ISO 6426-2:2026](https://www.iso.org/standard/88512.html) để đối chiếu từng
+  trường hợp. Chỉ nhập hàng loạt từ nguồn có quyền tái sử dụng đã xác minh.
+- Getty AAT cung cấp dữ liệu ODC-By 1.0. Giữ URI, phiên bản, thời điểm truy
+  xuất, credit line và attribution của contributor nếu nguồn yêu cầu. Thuật
+  ngữ, scope note và phân cấp của Getty là căn cứ đối chiếu. Hình ảnh liên
+  kết có điều khoản riêng. [Getty Data & Services](https://www.getty.edu/research-conservation/tools-databases/vocabularies/data-services/)
+- [SKOS/SKOS-XL](https://www.w3.org/TR/skos-reference/) phân biệt quan hệ khái
+  niệm, nhãn và ánh xạ giữa bộ từ vựng. [OntoLex-Lemon/VarTrans](https://www.w3.org/2016/05/ontolex/)
+  và [Lexicog](https://www.w3.org/2019/09/lexicog/) cung cấp mô hình tham khảo
+  cho Form, Sense, dịch và cách tổ chức bài từ điển.
+  [ISO 25964](https://www.iso.org/standard/53657.html) hướng dẫn thesaurus và
+  khả năng liên thông. [TEI Dictionaries](https://tei-c.org/release/doc/tei-p5-doc/en/html/DI.html)
+  giúp tổ chức mục từ và dẫn chứng. Dữ liệu cấu trúc của
+  [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing) dùng CC0; vẫn
+  cần đọc nguồn trích dẫn của từng phát biểu. [DefinedTerm](https://schema.org/DefinedTerm)
+  là lớp biểu diễn SEO của trang đã đủ điều kiện, còn NHK giữ UUID và URL riêng.

@@ -8,6 +8,17 @@ use PHPUnit\Framework\TestCase;
 
 final class DictionaryMcpResolveProjectionTest extends TestCase
 {
+    public function test_unknown_term_has_research_questions_without_claiming_a_database_wide_duplicate_check(): void
+    {
+        $packet = (new DictionaryMcpResolveProjection())->project(
+            ['status' => 'AVAILABLE', 'candidate_terms' => []],
+            ['status' => 'UNKNOWN', 'term' => 'Vách giọt mưa', 'normalized_term' => 'vách giọt mưa'],
+        );
+        self::assertSame('CANDIDATE_ONLY', $packet['research_needs']['readiness']);
+        self::assertSame('CURATOR_CHECK_REQUIRED', $packet['research_needs']['duplicate_check']);
+        self::assertSame(['sense_boundary', 'lexical_attestation'], array_column($packet['research_needs']['search_plan'], 'field'));
+    }
+
     public function test_standalone_entry_resolution_replaces_legacy_concept_destination_with_entry_route(): void
     {
         $result = (new DictionaryMcpResolveProjection())->project(
@@ -40,6 +51,21 @@ final class DictionaryMcpResolveProjectionTest extends TestCase
             ['status' => 'UNKNOWN', 'term' => 'Không còn công khai', 'normalized_term' => 'không còn công khai', 'entry_id' => 'entry-3', 'reason' => 'DICTIONARY_ENTRY_PUBLIC_IDENTITY_MISSING'],
         );
         self::assertSame([], $blocked['resolved_terms']);
+    }
+
+    public function test_polysemy_replaces_legacy_single_owner_and_removes_automatic_link(): void
+    {
+        $legacy = ['term' => 'Bộ gõ', 'normalized_term' => 'bộ gõ', 'destination_id' => 'legacy'];
+        $preview = $this->preview([$legacy]);
+        $preview['internal_link_candidates'] = [$legacy + ['url' => '/linh-kien/cu/']];
+        $alternatives = [['sense_id' => 'sense-1'], ['sense_id' => 'sense-2']];
+        $result = (new DictionaryMcpResolveProjection())->project(
+            $preview,
+            ['status' => 'AMBIGUOUS', 'term' => 'Bộ gõ', 'normalized_term' => 'bộ gõ', 'candidates' => $alternatives],
+        );
+        self::assertSame([], $result['internal_link_candidates']);
+        self::assertSame([], $result['resolved_terms']);
+        self::assertSame($alternatives, $result['ambiguous_terms'][0]['candidates']);
     }
 
     /** @param list<array<string,mixed>> $rows */

@@ -55,6 +55,9 @@ final class McpDocumentationRegistry
         'dictionary-lexical-knowledge' => ['path' => 'docs/architecture/DICTIONARY_LEXICAL_KNOWLEDGE_CONTRACT.md', 'classification' => 'canonical_contract', 'status' => 'ACTIVE', 'domain' => 'knowledge'],
         'dictionary-semantic-enrichment-projection' => ['path' => 'docs/architecture/DICTIONARY_SEMANTIC_ENRICHMENT_PROJECTION_CONTRACT.md', 'classification' => 'canonical_contract', 'status' => 'ACTIVE', 'domain' => 'knowledge'],
         'dictionary-entry-sense-architecture' => ['path' => 'docs/architecture/DICTIONARY_ENTRY_SENSE_ARCHITECTURE.md', 'classification' => 'current_evidence', 'status' => 'ACTIVE', 'domain' => 'knowledge'],
+        'dictionary-authoring-data' => ['path' => 'docs/architecture/DICTIONARY_AUTHORING_DATA_CONTRACT.md', 'classification' => 'current_evidence', 'status' => 'ACTIVE', 'domain' => 'knowledge'],
+        'dictionary-mcp-editorial-runbook' => ['path' => 'docs/mcp/DICTIONARY_MCP_EDITORIAL_RUNBOOK.md', 'classification' => 'current_evidence', 'status' => 'ACTIVE', 'domain' => 'mcp'],
+        'dictionary-entry-materialization-runbook' => ['path' => 'docs/architecture/DICTIONARY_ENTRY_MATERIALIZATION_RUNBOOK.md', 'classification' => 'current_evidence', 'status' => 'ACTIVE', 'domain' => 'knowledge'],
         'dictionary-enrichment-audit-operations' => ['path' => 'docs/architecture/DICTIONARY_ENRICHMENT_AUDIT_OPERATIONS.md', 'classification' => 'canonical_contract', 'status' => 'ACTIVE', 'domain' => 'knowledge'],
         'living-knowledge' => ['path' => 'docs/architecture/GOVERNED_LIVING_KNOWLEDGE_DESIGN.md', 'classification' => 'canonical_contract', 'status' => 'ACTIVE', 'domain' => 'knowledge'],
         'collector-profile' => ['path' => 'docs/architecture/COLLECTOR_PROFILE_CONTRACT.md', 'classification' => 'canonical_contract', 'status' => 'ACTIVE', 'domain' => 'knowledge'],
@@ -197,6 +200,7 @@ final class McpDocumentationRegistry
             'environment' => $this->semanticWritePolicy->environment(),
             'semantic_write_policy' => $this->semanticWritePolicy->resolve()->value,
             'project_build_enabled' => $this->semanticWritePolicy->projectBuildEnabled(),
+            'dictionary_editorial_enabled' => \NHK\Core\Application\Dictionary\DictionaryEditorialAdmission::activated(),
             'source_revision' => $manifest['source_revision'] ?? null,
             'runtime_version' => $manifest['runtime_version'],
             'build_identity' => $this->buildIdentity(),
@@ -220,7 +224,7 @@ final class McpDocumentationRegistry
         ];
         return [
             'runtime_version' => $manifest['runtime_version'], 'source_revision' => $identity['source_revision'], 'documentation_version' => $manifest['documentation_version'], 'manifest_hash' => $manifest['manifest_hash'], 'generated_at' => $manifest['generated_at'], 'build_identity' => $identity['build_identity'], 'catalog_version' => $identity['catalog_version'], 'resource_version' => $identity['resource_version'], 'release_identity' => $identity['release_identity'],
-            'environment' => $identity['environment'], 'semantic_write_policy' => $identity['semantic_write_policy'], 'project_build_enabled' => $identity['project_build_enabled'],
+            'environment' => $identity['environment'], 'semantic_write_policy' => $identity['semantic_write_policy'], 'project_build_enabled' => $identity['project_build_enabled'], 'dictionary_editorial_enabled' => $identity['dictionary_editorial_enabled'],
             'entry_point' => $manifest['entry_point'], 'status_index' => $manifest['status_index'], 'execution_state' => $manifest['execution_state'],
             'read_first' => $bootstrapDocuments[0]['content'], 'documentation_status_index' => $bootstrapDocuments[1]['content'], 'execution_state_content' => $bootstrapDocuments[2]['content'], 'bootstrap_documents' => $bootstrapDocuments,
             'active_documents' => $this->list('ACTIVE')['files'], 'manifest' => $this->list(),

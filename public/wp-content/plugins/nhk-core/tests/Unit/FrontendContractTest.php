@@ -717,6 +717,9 @@ final class FrontendContractTest extends TestCase
         self::assertStringContainsString("'meta_description'", $composer);
         self::assertStringContainsString("(\$result['status'] ?? '') === 'REDIRECT'", $routes);
         self::assertStringContainsString("\$query !== '' || \$initial !== '' || \$cursor !== null", $routes);
+        self::assertStringContainsString("|| \$topic !== ''", $routes);
+        self::assertStringContainsString('status_header(503)', $routes);
+        self::assertStringContainsString('status_header(400)', $routes);
         self::assertStringContainsString("noindex,follow", $routes);
     }
 

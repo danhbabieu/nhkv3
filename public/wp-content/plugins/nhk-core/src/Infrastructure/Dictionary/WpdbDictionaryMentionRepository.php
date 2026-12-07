@@ -58,7 +58,7 @@ final class WpdbDictionaryMentionRepository implements DictionaryMentionReposito
     }
 
     /** @return list<DictionaryMention> */
-    public function listByConcept(string $conceptId, int $limit = 100, int $offset = 0): array
+    public function listByConcept(string $conceptId, int $limit = 100, int $offset = 0, bool $strict = false): array
     {
         try {
             $limit = max(1, min(101, $limit));
@@ -66,9 +66,11 @@ final class WpdbDictionaryMentionRepository implements DictionaryMentionReposito
             $rows = $this->database->get_results($this->database->prepare(
                 "SELECT * FROM {$this->table} WHERE concept_uuid=%s ORDER BY id LIMIT %d OFFSET %d",
                 UuidCodec::toBinary($conceptId), $limit, $offset,
-            ), ARRAY_A) ?: [];
+            ), ARRAY_A);
+            if (!is_array($rows)) throw new \RuntimeException('DICTIONARY_MENTION_READ_UNAVAILABLE');
             return array_values(array_filter(array_map(fn (array $row): ?DictionaryMention => $this->hydrate($row), $rows)));
-        } catch (\Throwable) {
+        } catch (\Throwable $error) {
+            if ($strict) throw new \RuntimeException('DICTIONARY_MENTION_READ_UNAVAILABLE', 0, $error);
             return [];
         }
     }

@@ -56,7 +56,7 @@ final class DictionaryPlanningServiceTest extends TestCase
         $service = new DictionaryPlanningService(new DictionaryTermDetector(), $resolver, $candidateRepo, $mentionRepo, new DictionaryLinkPlanner());
 
         $plan = $service->plan(
-            'Chiếc máy sử dụng côn lòng máng trắng cho bộ chuông.',
+            'Chiếc máy sử dụng Côn   lòng máng trắng cho bộ chuông.',
             'ARTICLE',
             '55',
             ['domain' => 'clock'],
@@ -67,6 +67,10 @@ final class DictionaryPlanningServiceTest extends TestCase
         self::assertSame('côn lòng máng trắng', $plan['candidate_terms'][0]['normalized_term']);
         self::assertCount(1, $candidateRepo->items);
         self::assertCount(1, $mentionRepo->items);
+        self::assertSame('clock', $mentionRepo->items[0]->context['domain']);
+        $locator = $mentionRepo->items[0]->context['locator'];
+        self::assertSame(strlen('Chiếc máy sử dụng '), $locator['byte_offset']);
+        self::assertSame('Côn   lòng máng trắng', $locator['observed_text']);
         self::assertFalse($plan['blocking']);
         self::assertSame([], $plan['internal_link_candidates']);
     }
