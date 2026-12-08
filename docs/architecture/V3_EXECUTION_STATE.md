@@ -1,5 +1,34 @@
 # NHK V3 Execution State
 
+## Checkpoint — 2026-12-09 — Specimen creation and maintenance in Admin
+
+NHK V3 Admin opens the Specimen inventory by name or serial number. The
+create form accepts the name, optional serial number, notes and selected
+technical observations. The edit form uses the exact Specimen UUID and
+revision and can change notes and those observations. It does not change
+the name, serial number, stable key or public URL. The same screen still
+opens existing Capture records to attach verified images.
+
+The forms generate an exact, single-Specimen Capture plan for confirmation.
+Duplicate candidates, stale revisions and insufficient permissions block
+submission. Existing Governance owns approval, apply and canonical
+read-back. The Admin page reports the durable proposal state and links to
+the public item when the public projection resolves it.
+
+The write path requires the authorized staging runtime and existing WordPress
+and Capture permissions. The local WordPress read-only smoke exercised the
+empty inventory, invalid subject and disabled create guard. Unit and Contract
+cover the planner, exact submission and replay. The suites ran 3,920 tests
+and 26,108 assertions with the existing warnings and deprecations. PHP lint
+and whitespace checks passed. No live specimen was created or edited, no
+migration ran and no release was published.
+
+Production: CONSTITUTION_CONFLICT. The owner workspace's Constitution §25.1
+allows a separately accepted and activated one-Specimen creation route. The
+release base instead contains a bounded historical maintenance amendment.
+This checkpoint grants no Production write authority. Live acceptance requires
+a verified build and an explicitly authorized staging scope before apply.
+
 ## Checkpoint — 2026-12-08 — Dictionary alphabet and numbered pagination
 
 The public Dictionary archive has a Vietnamese letter index and numbered
