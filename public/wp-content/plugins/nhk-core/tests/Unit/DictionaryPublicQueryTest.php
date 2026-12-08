@@ -587,6 +587,36 @@ final class DictionaryPublicQueryTest extends TestCase
         self::assertCount(1, $query->archive(['initial' => 'Đ', 'page_size' => 20])['items']);
     }
 
+    public function test_numbered_archive_matches_cursor_order_and_exposes_other_letter_availability(): void
+    {
+        $terms = ['Củ côn', 'Cà', 'Cân', 'Dây', 'Đĩa', 'Côn'];
+        $concepts = [];
+        foreach ($terms as $index => $title) {
+            $concepts[] = new DictionaryConcept('number-' . $index, $title, 'Định nghĩa chung.', DictionaryConcept::APPROVED, null, null, null, ['public_slug' => 'number-' . $index]);
+        }
+        $query = new DictionaryPublicQuery($this->repository($concepts, []));
+        $scope = ['initial' => 'C', 'query' => 'chung', 'page_size' => 3];
+        $first = $query->archive($scope);
+        $second = $query->archive($scope + ['page' => 2]);
+        $legacy = $query->archive($scope + ['cursor' => $first['pagination']['next_cursor']]);
+        self::assertSame(['Cà', 'Cân', 'Côn'], array_column($first['items'], 'title'));
+        self::assertSame(['Củ côn'], array_column($second['items'], 'title'));
+        self::assertSame($legacy, $second);
+        self::assertSame(2, $second['pagination']['page']);
+        self::assertSame(2, $second['pagination']['page_count']);
+        self::assertSame(4, $second['pagination']['first_item']);
+        self::assertSame(4, $second['pagination']['last_item']);
+        $counts = array_column($first['alphabet'], 'count', 'key');
+        self::assertSame(4, $counts['C']);
+        self::assertSame(1, $counts['D']);
+        self::assertSame(1, $counts['Đ']);
+        self::assertSame(0, $counts['Ô']);
+        self::assertSame('DICTIONARY_PAGE_OUT_OF_RANGE', $query->archive($scope + ['page' => 3])['reason']);
+        self::assertSame('DICTIONARY_PAGE_INVALID', $query->archive(['page' => 0])['reason']);
+        self::assertSame('DICTIONARY_PAGE_CURSOR_CONFLICT', $query->archive($scope + ['page' => 2, 'cursor' => $first['pagination']['next_cursor']])['reason']);
+        self::assertSame('EMPTY', $query->archive(['initial' => 'Ô', 'page' => 1])['status']);
+    }
+
     public function test_archive_cursor_is_bound_to_query_and_initial(): void
     {
         $sense = new DictionaryConcept('cursor-sense', 'Côn', 'Định nghĩa', DictionaryConcept::APPROVED, null, null, null, ['public_slug' => 'con']);

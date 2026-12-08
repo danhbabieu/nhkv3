@@ -91,7 +91,7 @@ final class FrontendContractTest extends TestCase
         self::assertStringContainsString("mb_strtolower(\$initial, 'UTF-8')", $dictionary);
     }
 
-    public function test_dictionary_hub_consumes_archive_totals_alphabet_metadata_and_cursor_pagination(): void
+    public function test_dictionary_hub_consumes_archive_totals_alphabet_metadata_and_numbered_pagination(): void
     {
         $theme = dirname(__DIR__, 4) . '/themes/nhk-v3';
         $dictionary = (string) file_get_contents($theme . '/dictionary.php');
@@ -99,12 +99,18 @@ final class FrontendContractTest extends TestCase
 
         self::assertStringContainsString("\$pagination['total_count']", $dictionary);
         self::assertStringContainsString("\$result['alphabet']", $dictionary);
-        self::assertStringContainsString("\$pagination['next_cursor']", $dictionary);
+        self::assertStringContainsString("\$pagination['page_count']", $dictionary);
         self::assertStringContainsString("'initial' =>", $dictionary);
-        self::assertStringContainsString("'cursor' =>", $dictionary);
+        self::assertStringContainsString("'trang' =>", $dictionary);
+        self::assertStringContainsString('rel="prev"', $dictionary);
+        self::assertStringContainsString('rel="next"', $dictionary);
+        self::assertStringContainsString('aria-current="page"', $dictionary);
+        self::assertStringContainsString("'cursor' =>", $routes);
         self::assertStringContainsString("'page_size' => 24", $routes);
         self::assertStringContainsString('method="get"', $dictionary);
-        self::assertStringContainsString('for="dictionary-initial"', $dictionary);
+        self::assertStringContainsString('<summary>Chọn chữ cái', $dictionary);
+        self::assertStringContainsString('aria-label="Duyệt theo chữ cái"', $dictionary);
+        self::assertStringNotContainsString('<select id="dictionary-initial"', $dictionary);
         self::assertStringContainsString('for="dictionary-topic"', $dictionary);
         self::assertStringContainsString('Bỏ bộ lọc', $dictionary);
         self::assertStringContainsString('Hãy bỏ bớt bộ lọc', $dictionary);

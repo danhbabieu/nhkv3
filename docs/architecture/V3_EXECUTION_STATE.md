@@ -1,5 +1,15 @@
 # NHK V3 Execution State
 
+## Checkpoint — 2026-12-08 — Dictionary alphabet and numbered pagination
+
+The public Dictionary archive has a Vietnamese letter index and numbered
+pages with previous/next navigation. Letter availability is computed over
+the current query and topic before applying the selected letter. Numbered
+pages use the same canonical ordering, counts and owner eligibility as
+existing cursor links. Links retain the existing query, topic and letter.
+Changing a filter returns to the first page. Archive variants stay noindex
+with the hub as canonical. The release has no schema or semantic data changes.
+
 ## Checkpoint — 2026-12-08 — Dictionary presentation release candidate
 
 The public Dictionary layout adds native Vietnamese letter and topic filters,

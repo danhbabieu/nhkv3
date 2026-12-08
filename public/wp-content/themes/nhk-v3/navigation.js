@@ -6,7 +6,7 @@
     var archive = new URL(dictionaryReturn.href);
     var previous = new URL(document.referrer);
     if (previous.origin === archive.origin && previous.pathname === archive.pathname) {
-      ['q', 'initial', 'topic', 'cursor'].forEach(function (key) {
+      ['q', 'initial', 'topic', 'trang', 'cursor'].forEach(function (key) {
         var value = previous.searchParams.get(key);
         if (value) archive.searchParams.set(key, value);
       });
@@ -15,6 +15,11 @@
         dictionaryReturn.querySelector('[data-return-label]').textContent = 'Về kết quả tra cứu';
       }
     }
+  }
+
+  var dictionaryLetters = document.querySelector('.dictionary-letter-picker');
+  if (dictionaryLetters && window.matchMedia('(max-width: 36rem)').matches) {
+    dictionaryLetters.open = false;
   }
 
   var toggle = document.getElementById('nav-toggle');

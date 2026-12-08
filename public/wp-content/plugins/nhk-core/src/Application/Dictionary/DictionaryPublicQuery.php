@@ -27,7 +27,7 @@ final class DictionaryPublicQuery
      * separate from the legacy hub signature so existing bounded consumers can
      * migrate without creating a second eligibility or destination policy.
      *
-     * @param array{query?:string,initial?:string,topic?:string,page_size?:int,cursor?:string|null,summary_only?:bool} $request
+     * @param array{query?:string,initial?:string,topic?:string,page_size?:int,page?:int,cursor?:string|null,summary_only?:bool} $request
      * @return array<string,mixed>
      */
     public function archive(array $request = []): array
@@ -40,8 +40,11 @@ final class DictionaryPublicQuery
         $pageSize = max(1, min(500, (int) ($request['page_size'] ?? 24)));
         if ($initial === null) return $this->archiveConflict('DICTIONARY_INITIAL_INVALID');
 
+        $page = $request['page'] ?? 1;
+        if ($page < 1) return $this->archiveConflict('DICTIONARY_PAGE_INVALID');
         $cursor = null;
         if (isset($request['cursor']) && trim((string) $request['cursor']) !== '') {
+            if (isset($request['page'])) return $this->archiveConflict('DICTIONARY_PAGE_CURSOR_CONFLICT');
             $cursor = $this->decodeArchiveCursor((string) $request['cursor'], $query, $initial, $topic);
             if ($cursor === null) return $this->archiveConflict('DICTIONARY_CURSOR_INVALID');
         }
@@ -50,6 +53,15 @@ final class DictionaryPublicQuery
         $seen = [];
         $selected = [];
         $suggestions = [];
+        // A numbered jump keeps just the prefix needed to locate its page.
+        $pagePrefix = $page <= intdiv(PHP_INT_MAX, $pageSize) ? $page * $pageSize : PHP_INT_MAX;
+        $prefix = $page > 1 ? new class($this->browsePolicy) extends \SplHeap {
+            public function __construct(private DictionaryLexicalBrowsePolicy $policy) {}
+            protected function compare(mixed $left, mixed $right): int
+            {
+                return $this->policy->compare($left, $right);
+            }
+        } : null;
         $topicCounts = array_fill_keys(array_keys(self::TOPICS), 0);
         $spellingKey = $query !== '' ? $this->browsePolicy->withoutDiacritics($query) : '';
         $suggestSpelling = $cursor === null && preg_match('/^[a-z0-9 -]{4,48}$/D', $spellingKey) === 1;
@@ -57,12 +69,14 @@ final class DictionaryPublicQuery
         $remaining = 0;
         $cursorSeen = $cursor === null;
         try {
-            foreach ($this->archiveItemStream($query, $initial, $query === '' && ($request['summary_only'] ?? false) === true) as $item) {
+            foreach ($this->archiveItemStream($query, $query === '' && ($request['summary_only'] ?? false) === true) as $item) {
+                $bucket = $this->browsePolicy->initial((string) ($item['title'] ?? ''));
+                $inLetter = $initial === '' || $bucket === $initial;
                 $itemTopic = (is_callable($this->destinationValidator) && ($item['destination_mode'] ?? '') === 'DELEGATED') ? (string) ($item['destination_type'] ?? '') : '';
                 $inTopic = $topic === '' || $itemTopic === $topic;
                 $searchScore = $query === '' ? null : $this->itemMatchScore($item, $query);
                 if ($query !== '' && $searchScore === null) {
-                    if ($suggestSpelling && $total === 0 && $inTopic) $this->considerSpelling($suggestions, $spellingKey, $item);
+                    if ($suggestSpelling && $total === 0 && $inTopic && $inLetter) $this->considerSpelling($suggestions, $spellingKey, $item);
                     continue;
                 }
                 $identity = (($item['destination_mode'] ?? '') === 'DELEGATED')
@@ -70,22 +84,39 @@ final class DictionaryPublicQuery
                     : 'entry:' . trim((string) ($item['entry_id'] ?? $item['concept_id'] ?? ''));
                 if ($identity === 'entry:' || isset($seen[$identity])) continue;
                 $seen[$identity] = true;
-                if (isset($topicCounts[$itemTopic])) ++$topicCounts[$itemTopic];
+                if ($inLetter && isset($topicCounts[$itemTopic])) ++$topicCounts[$itemTopic];
                 if (!$inTopic) continue;
+                if ($bucket === '#' && !in_array('#', array_column($alphabet, 'key'), true)) {
+                    $alphabet[] = ['key' => '#', 'label' => 'Khác', 'count' => 0, 'available' => false];
+                }
+                foreach ($alphabet as &$metadata) {
+                    if ($metadata['key'] !== $bucket) continue;
+                    $metadata['count']++;
+                    $metadata['available'] = true;
+                    break;
+                }
+                unset($metadata);
+                if (!$inLetter) continue;
                 $sortKey = $this->browsePolicy->sortKey((string) ($item['title'] ?? ''));
                 $item['_search_score'] = $searchScore;
                 $item['_browse_sort_key'] = $searchScore === null ? $sortKey : sprintf('%03d.%s', 999 - $searchScore, $sortKey);
+                $item['initial'] = $bucket;
                 $total++;
-                $bucket = $item['initial'] = $this->browsePolicy->initial((string) ($item['title'] ?? ''));
-                if ($bucket === '#' && array_filter($alphabet, static fn (array $metadata): bool => $metadata['key'] === '#') === []) $alphabet[] = ['key' => '#', 'label' => '#', 'count' => 0, 'available' => false];
-                foreach ($alphabet as &$metadata) if ($metadata['key'] === $bucket) { $metadata['count']++; $metadata['available'] = true; break; }
-                unset($metadata);
                 if ($cursor !== null) {
                     $tuple = $this->archiveItemTuple($item);
                     if ($tuple === $cursor['last']) { $cursorSeen = true; continue; }
                     if ($this->compareArchiveTuples($tuple, $cursor['last']) <= 0) continue;
                 }
                 $remaining++;
+                if ($prefix !== null) {
+                    if ($prefix->count() < $pagePrefix) {
+                        $prefix->insert($item);
+                    } elseif ($this->browsePolicy->compare($item, $prefix->top()) < 0) {
+                        $prefix->extract();
+                        $prefix->insert($item);
+                    }
+                    continue;
+                }
                 if (count($selected) === $pageSize && $this->browsePolicy->compare($item, $selected[$pageSize - 1]) >= 0) continue;
                 $selected[] = $item;
                 usort($selected, $this->browsePolicy->compare(...));
@@ -96,10 +127,21 @@ final class DictionaryPublicQuery
         }
         if (!$cursorSeen) return $this->archiveConflict('DICTIONARY_CURSOR_STALE');
         $alphabet = array_values(array_filter($alphabet, static fn (array $metadata): bool => $metadata['key'] !== '#' || $metadata['count'] > 0 || $initial === '#'));
-        $hasNext = $remaining > $pageSize;
+        $pageCount = $total === 0 ? 0 : intdiv($total - 1, $pageSize) + 1;
+        if ($page > max(1, $pageCount)) {
+            return array_replace($this->archiveConflict('DICTIONARY_PAGE_OUT_OF_RANGE'), [
+                'query' => $displayQuery, 'initial' => $initial, 'topic' => $topic,
+            ]);
+        }
+        $firstItem = $cursor !== null ? $total - $remaining : ($page - 1) * $pageSize;
+        if ($prefix !== null) {
+            while ($prefix->count() > $firstItem) $selected[] = $prefix->extract();
+            $selected = array_reverse($selected);
+        }
+        $hasNext = $total - $firstItem > $pageSize;
         $nextCursor = $hasNext && $selected !== [] ? $this->encodeArchiveCursor($query, $initial, $topic, $this->archiveItemTuple($selected[array_key_last($selected)])) : null;
         if ($initial === '#' && !in_array('#', array_column($alphabet, 'key'), true)) {
-            $alphabet[] = ['key' => '#', 'label' => '#', 'count' => 0, 'available' => false];
+            $alphabet[] = ['key' => '#', 'label' => 'Khác', 'count' => 0, 'available' => false];
         }
         foreach ($selected as &$item) {
             $score = $item['_search_score'];
@@ -111,8 +153,13 @@ final class DictionaryPublicQuery
             unset($item['_browse_sort_key'], $item['_search_score']);
         }
         unset($item);
-        unset($item);
-        $pagination = ['page_size' => $pageSize, 'next_cursor' => $nextCursor, 'has_next' => $hasNext, 'total_count' => $total, 'total_exact' => true];
+        $pagination = [
+            'page_size' => $pageSize, 'next_cursor' => $nextCursor, 'has_next' => $hasNext,
+            'total_count' => $total, 'total_exact' => true,
+            'page' => intdiv($firstItem, $pageSize) + 1, 'page_count' => $pageCount,
+            'first_item' => $selected !== [] ? $firstItem + 1 : 0,
+            'last_item' => $selected !== [] ? $firstItem + count($selected) : 0,
+        ];
         $topics = [];
         foreach (self::TOPICS as $key => $label) {
             if ($topicCounts[$key] > 0 || $key === $topic) $topics[] = ['key' => $key, 'label' => $label, 'count' => $topicCounts[$key]];
@@ -134,11 +181,11 @@ final class DictionaryPublicQuery
     }
 
     /** @return \Generator<int,array<string,mixed>,void,void> */
-    private function archiveItemStream(string $query, string $initial, bool $summaryOnly): \Generator
+    private function archiveItemStream(string $query, bool $summaryOnly): \Generator
     {
         $hasBatchReaders = $this->entrySenseAvailable() && is_object($this->entries) && method_exists($this->entries, 'readArchiveCandidates') && method_exists($this->concepts, 'readApprovedArchiveCandidates');
         if (!$hasBatchReaders) {
-            foreach ($this->collectArchiveItems('', $initial) as $item) yield $item;
+            foreach ($this->collectArchiveItems('', '') as $item) yield $item;
             return;
         }
         $cursor = null;
@@ -150,7 +197,6 @@ final class DictionaryPublicQuery
                 if (!$entry instanceof LexicalEntry) continue;
                 $item = $this->entryHubItem($entry, $senses, is_array($row['forms'] ?? null) ? $row['forms'] : null, is_array($row['labels'] ?? null) ? $row['labels'] : [], is_array($row['semantic_references'] ?? null) ? $row['semantic_references'] : []);
                 if (($item['eligible'] ?? false) !== true || trim((string) ($item['url'] ?? '')) === '') continue;
-                if ($initial !== '' && $this->browsePolicy->initial((string) ($item['title'] ?? '')) !== $initial) continue;
                 yield $item;
             }
             $cursor = $page['next_cursor'] ?? null;
@@ -164,7 +210,6 @@ final class DictionaryPublicQuery
                 if (!$concept instanceof DictionaryConcept || !$concept->approved()) continue;
                 $item = $this->item($concept, is_array($row['labels'] ?? null) ? $row['labels'] : null);
                 if (($item['eligible'] ?? false) !== true || trim((string) ($item['url'] ?? '')) === '') continue;
-                if ($initial !== '' && $this->browsePolicy->initial((string) ($item['title'] ?? '')) !== $initial) continue;
                 yield $item;
             }
             $cursor = $page['next_cursor'] ?? null;

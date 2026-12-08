@@ -45,7 +45,14 @@ final class PublicDictionaryRoutes
             $initial = isset($_GET['initial']) && is_string($_GET['initial']) ? sanitize_text_field(wp_unslash($_GET['initial'])) : '';
             $cursor = isset($_GET['cursor']) && is_string($_GET['cursor']) ? sanitize_text_field(wp_unslash($_GET['cursor'])) : null;
             $topic = isset($_GET['topic']) && is_string($_GET['topic']) ? sanitize_key(wp_unslash($_GET['topic'])) : '';
-            $packet = $this->query->archive(['query' => $query, 'initial' => $initial, 'topic' => $topic, 'page_size' => 24, 'cursor' => $cursor, 'summary_only' => true]);
+            $request = ['query' => $query, 'initial' => $initial, 'topic' => $topic, 'page_size' => 24, 'cursor' => $cursor, 'summary_only' => true];
+            if (isset($_GET['trang'])) {
+                $number = is_string($_GET['trang']) ? wp_unslash($_GET['trang']) : '';
+                $request['page'] = preg_match('/^[1-9][0-9]*$/D', $number) === 1
+                    ? (int) filter_var($number, FILTER_VALIDATE_INT)
+                    : 0;
+            }
+            $packet = $this->query->archive($request);
             if (($packet['status'] ?? '') === 'UNAVAILABLE') {
                 status_header(503);
                 nocache_headers();
@@ -54,7 +61,7 @@ final class PublicDictionaryRoutes
                 nocache_headers();
             }
             $hubSeo = (new PublicSeoProjection())->project(['path' => '/tu-dien/', 'eligible' => true], ['title' => 'Từ điển đồng hồ cổ — Đồng Hồ Nhà Kho', 'description' => 'Tra cứu thuật ngữ kỹ thuật, tên gọi quốc tế và cách gọi trong giới sưu tầm đồng hồ.', 'type' => 'DefinedTermSet']);
-            if ($query !== '' || $initial !== '' || $cursor !== null || $topic !== '' || !in_array(($packet['status'] ?? ''), ['AVAILABLE', 'EMPTY'], true)) {
+            if ($query !== '' || $initial !== '' || $cursor !== null || isset($request['page']) || $topic !== '' || !in_array(($packet['status'] ?? ''), ['AVAILABLE', 'EMPTY'], true)) {
                 $hubSeo['indexable'] = false; $hubSeo['sitemap'] = false; $hubSeo['robots'] = 'noindex,follow'; $hubSeo['json_ld'] = [];
             }
             $packet['seo_projection'] = $hubSeo;
