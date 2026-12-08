@@ -191,7 +191,8 @@ final class DictionaryMutationService
         if (!$hasEntry && !is_array($sense)) throw new \InvalidArgumentException('DICTIONARY_ENTRY_UPDATE_NO_MUTABLE_FIELDS');
         if (is_array($sense) && trim((string) ($sense['sense_id'] ?? '')) === '') throw new \InvalidArgumentException('DICTIONARY_SENSE_PATCH_ID_REQUIRED');
         if (!is_object($this->entryRepository) || !method_exists($this->entryRepository, 'updateCuration')) throw new \RuntimeException('DICTIONARY_ENTRY_REPOSITORY_UNAVAILABLE');
-        $payload = ['entry_id' => $entryId, 'expected_entry_revision' => $expected, 'preferred_form' => $input['preferred_form'] ?? null, 'locale' => array_key_exists('locale', $input) ? $input['locale'] : null, 'entry_context' => $input['entry_context'] ?? null, 'sense_patch' => $sense];
+        $payload = ['entry_id' => $entryId, 'expected_entry_revision' => $expected]
+            + array_intersect_key($input, array_flip(['preferred_form', 'locale', 'entry_context', 'sense_patch']));
         return $this->mutate($key, ['operation' => 'entry.update'] + $payload, fn (): array => ['entry' => ($this->entryRepository)->updateCuration($payload)]);
     }
 

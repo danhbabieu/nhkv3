@@ -1,5 +1,27 @@
 # NHK V3 Execution State
 
+## Checkpoint — 2026-12-08 — Dictionary Entry workbench
+
+WordPress Admin exposes a paginated Entry list and an exact Form lookup,
+with per-Sense definitions and multilingual Forms. New drafts and lexical
+additions submit an editorial Capture with source context and verify the
+canonical Entry. The internal draft editor preserves omitted Entry fields.
+Reviewer controls call the existing Sense approval and Entry retirement
+lifecycle, with explicit reactivation and revision checks.
+
+The Entry view reads eligible Media, Video, Specimen, Article, Knowledge
+and other relations from the existing Sense projection. Registered semantic
+and lexical relation plans can be previewed with exact endpoints and reviewed
+through the existing ownership and Governance boundaries. The workbench does
+not apply a relation during preview. Production exact replacement stays
+outside the typed editorial admission contract. No schema change or live
+data operation was performed by this checkpoint.
+
+Unit and Contract completed 3,914 tests with 26,081 assertions and no
+failures. The isolated WordPress TEST Integration suite completed 149
+tests with 12 skips and no failures. The staging-safe admin Entry listing
+rendered against that runtime. PHP lint and the Git whitespace check passed.
+
 ## Checkpoint — 2026-12-08 — Dictionary alphabet and numbered pagination
 
 The public Dictionary archive has a Vietnamese letter index and numbered
