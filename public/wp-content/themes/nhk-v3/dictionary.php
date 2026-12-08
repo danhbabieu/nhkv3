@@ -7,18 +7,42 @@ $mode = (string) ($context['mode'] ?? '');
 $result = is_array($context['result'] ?? null) ? $context['result'] : [];
 $presentation = is_array($result['presentation'] ?? null) ? $result['presentation'] : [];
 $archiveStatus = (string) ($result['status'] ?? 'UNAVAILABLE');
-$search = trim((string) ($result['query'] ?? ''));
-$activeInitial = trim((string) ($result['initial'] ?? ''));
-$items = array_values(array_filter((array) ($result['items'] ?? []), static fn (mixed $item): bool => is_array($item) && trim((string) ($item['title'] ?? '')) !== '' && trim((string) ($item['url'] ?? '')) !== ''));
-$pagination = is_array($result['pagination'] ?? null) ? $result['pagination'] : [];
-$total = isset($pagination['total_count']) && $pagination['total_count'] !== null ? (int) $pagination['total_count'] : null;
-$alphabet = array_values(array_filter((array) ($result['alphabet'] ?? []), static fn (mixed $bucket): bool => is_array($bucket) && trim((string) ($bucket['key'] ?? '')) !== ''));
+$search = (string) ($result['query'] ?? '');
+$activeInitial = (string) ($result['initial'] ?? '');
 $topic = (string) ($result['topic'] ?? '');
+$items = array_values(array_filter((array) ($result['items'] ?? []), static fn (mixed $item): bool =>
+    is_array($item) && trim((string) ($item['title'] ?? '')) !== '' && nhk_v3_public_url($item['url'] ?? null) !== ''
+));
+$pagination = (array) ($result['pagination'] ?? []);
+$total = $pagination['total_count'] ?? null;
+$alphabet = (array) ($result['alphabet'] ?? []);
 $topics = (array) ($result['topics'] ?? []);
 $suggestions = (array) ($result['suggestions'] ?? []);
+$archiveUrl = home_url('/tu-dien/');
+$browseUrl = static function (array $overrides = []) use ($archiveUrl, $search, $activeInitial, $topic): string {
+    $filters = array_replace(['q' => $search, 'initial' => $activeInitial, 'topic' => $topic], $overrides);
+    $filters = array_filter($filters, static fn (string $value): bool => $value !== '');
+
+    return add_query_arg(array_map('rawurlencode', $filters), $archiveUrl);
+};
+$activeFilters = [];
+foreach ($alphabet as $letter) {
+    if ($activeInitial !== '' && ($letter['key'] ?? '') === $activeInitial) {
+        $activeFilters['initial'] = 'Chữ ' . $letter['label'];
+        break;
+    }
+}
+foreach ($topics as $group) {
+    if ($topic !== '' && ($group['key'] ?? '') === $topic) {
+        $activeFilters['topic'] = (string) $group['label'];
+        break;
+    }
+}
 $groups = [];
-if ($search !== '' && $items !== []) $groups['results'] = $items;
-else foreach ($items as $item) $groups[(string) ($item['initial'] ?? '#')][] = $item;
+foreach ($items as $item) {
+    $key = $search !== '' ? 'Kết quả tra cứu' : (string) ($item['initial'] ?? '#');
+    $groups[$key][] = $item;
+}
 
 get_header();
 ?>
@@ -30,44 +54,133 @@ get_header();
     </ol></div>
 
 <?php if ($mode === 'hub'): ?>
-    <header class="archive-intro"><h1>Từ điển đồng hồ cổ</h1><p class="section-deck">Tra cứu thuật ngữ kỹ thuật, tên gọi quốc tế và cách gọi trong giới sưu tầm đồng hồ.</p>
-        <form class="dictionary-search" role="search" aria-label="Tìm thuật ngữ đồng hồ" method="get" action="<?php echo esc_url(home_url('/tu-dien/')); ?>"><label for="dictionary-search-input">Tìm trong từ điển</label><div><input id="dictionary-search-input" name="q" type="search" value="<?php echo esc_attr($search); ?>" placeholder="Tìm thuật ngữ..."><button type="submit">Tra cứu</button></div><?php if ($topic !== ''): ?><input type="hidden" name="topic" value="<?php echo esc_attr($topic); ?>"><?php endif; ?></form>
+    <header class="archive-intro dictionary-intro">
+        <h1>Từ điển đồng hồ cổ</h1>
+        <p class="section-deck">Tra tên kỹ thuật, tên quốc tế và cách gọi của người sưu tầm.</p>
+        <form class="dictionary-search" role="search" aria-label="Tìm thuật ngữ đồng hồ" method="get" action="<?php echo esc_url($archiveUrl); ?>">
+            <label for="dictionary-search-input">Tìm trong từ điển</label>
+            <div class="dictionary-search-row">
+                <input id="dictionary-search-input" name="q" type="search" value="<?php echo esc_attr($search); ?>" placeholder="Ví dụ: bánh thoát, côn hoa thị">
+                <button type="submit">Tra cứu</button>
+            </div>
+            <?php if (!in_array($archiveStatus, ['UNAVAILABLE', 'CONFLICT'], true)): ?>
+                <div class="dictionary-filters">
+                    <?php if ($alphabet !== []): ?>
+                        <div class="dictionary-filter">
+                            <label for="dictionary-initial">Chữ cái</label>
+                            <select id="dictionary-initial" name="initial">
+                                <option value="">Tất cả</option>
+                                <?php foreach ($alphabet as $letter):
+                                    $key = (string) ($letter['key'] ?? '');
+                                    if ($key === '' || $key === 'ALL') continue;
+                                    ?>
+                                    <option value="<?php echo esc_attr($key); ?>" <?php selected($activeInitial, $key); ?>><?php echo esc_html((string) $letter['label']); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    <?php endif; ?>
+                    <?php if ($topics !== []): ?>
+                        <div class="dictionary-filter">
+                            <label for="dictionary-topic">Nhóm</label>
+                            <select id="dictionary-topic" name="topic">
+                                <option value="">Mọi nhóm</option>
+                                <?php foreach ($topics as $group): ?>
+                                    <option value="<?php echo esc_attr((string) $group['key']); ?>" <?php selected($topic, $group['key']); ?>><?php echo esc_html((string) $group['label']); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    <?php endif; ?>
+                    <?php if ($alphabet !== [] || $topics !== []): ?>
+                        <button class="dictionary-apply-filters" type="submit">Áp dụng</button>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+        </form>
     </header>
+
     <?php if (in_array($archiveStatus, ['UNAVAILABLE', 'CONFLICT'], true)): ?>
         <div class="empty dictionary-empty" role="status">
             <h2><?php echo $archiveStatus === 'CONFLICT' ? 'Liên kết tra cứu đã thay đổi' : 'Từ điển tạm thời chưa khả dụng'; ?></h2>
-            <p><a href="<?php echo esc_url(home_url('/tu-dien/')); ?>">Về trang tra cứu từ điển</a></p>
+            <p><a href="<?php echo esc_url($archiveUrl); ?>">Về trang tra cứu từ điển</a></p>
         </div>
     <?php else: ?>
-    <div class="dictionary-browse-summary" role="status" aria-live="polite">
-        <?php if ($search !== ''): ?><p>Kết quả cho “<?php echo esc_html($search); ?>”<?php if ($total !== null): ?> · <?php echo esc_html((string) $total); ?> thuật ngữ<?php endif; ?></p>
-        <?php elseif ($activeInitial !== '' && $total !== null): ?><p><?php echo esc_html((string) $total); ?> thuật ngữ bắt đầu bằng <?php echo esc_html($activeInitial); ?></p>
-        <?php elseif ($total !== null): ?><p><?php echo esc_html((string) $total); ?> thuật ngữ</p><?php else: ?><p>Danh sách thuật ngữ</p><?php endif; ?>
-    </div>
-    <?php if ($topics !== []): ?>
-        <nav class="topic-cloud" aria-label="Nhóm chuyên ngành">
-            <?php foreach (array_merge([['key' => '', 'label' => 'Mọi nhóm']], $topics) as $group):
-                $groupKey = (string) $group['key'];
-                $groupUrl = add_query_arg(['topic' => $groupKey !== '' ? $groupKey : false, 'q' => $search !== '' ? rawurlencode($search) : false], home_url('/tu-dien/'));
-                ?>
-                <a href="<?php echo esc_url($groupUrl); ?>"<?php if ($groupKey === $topic): ?> aria-current="true"<?php endif; ?>><?php echo esc_html((string) $group['label']); ?></a>
-            <?php endforeach; ?>
-        </nav>
-    <?php endif; ?>
-    <nav class="dictionary-alphabet" aria-label="Tra cứu theo chữ cái">
-        <?php foreach ($alphabet as $bucket): $key = (string) ($bucket['key'] ?? ''); $label = (string) ($bucket['label'] ?? $key); $count = (int) ($bucket['count'] ?? 0); $available = (bool) ($bucket['available'] ?? false); $active = ($activeInitial === '' && $key === 'ALL') || ($activeInitial !== '' && $key === $activeInitial); $href = add_query_arg(['initial' => $key === 'ALL' ? false : rawurlencode($key), 'q' => $search === '' ? false : rawurlencode($search), 'topic' => $topic !== '' ? $topic : false], home_url('/tu-dien/')); ?>
-            <?php if (!$available && !$active): ?><span class="is-disabled" aria-disabled="true" title="Chưa có thuật ngữ"><?php echo esc_html($label); ?></span>
-            <?php else: ?><a href="<?php echo esc_url((string) $href); ?>"<?php if ($active): ?> aria-current="true" class="is-active"<?php endif; ?>><?php echo esc_html($label); ?><?php if ($count > 0): ?><small><?php echo esc_html((string) $count); ?></small><?php endif; ?></a><?php endif; ?>
-        <?php endforeach; ?>
-    </nav>
-    <?php if ($items === []): ?><div class="empty dictionary-empty"><h2><?php echo $search !== '' || $activeInitial !== '' || $topic !== '' ? 'Chưa có kết quả phù hợp' : 'Từ điển đang được biên tập'; ?></h2><p><?php echo $search !== '' ? 'Hãy thử một cách gọi khác.' : 'Chưa có thuật ngữ đã được phát hành công khai.'; ?></p>
-        <?php if ($suggestions !== []): ?><ul aria-label="Gợi ý chính tả"><?php foreach ($suggestions as $suggestion): $title = (string) $suggestion['title']; ?>
-            <li><a href="<?php echo esc_url(add_query_arg(['q' => rawurlencode($title), 'topic' => $topic !== '' ? $topic : false], home_url('/tu-dien/'))); ?>"><?php echo esc_html($title); ?></a></li>
-        <?php endforeach; ?></ul><?php endif; ?>
-    </div>
-    <?php else: ?><div class="dictionary-groups"><?php foreach ($groups as $initial => $group): ?><section id="dictionary-<?php echo esc_attr(match ($initial) { '0–9' => '0-9', '#' => 'other', default => mb_strtolower($initial, 'UTF-8') }); ?>" class="dictionary-group"><div class="section-head"><div><h2><?php echo esc_html((string) ($search === '' ? $initial : 'Thuật ngữ phù hợp')); ?></h2></div></div><div class="dictionary-grid"><?php foreach ($group as $item): ?><article class="dictionary-card"><div class="dictionary-card-body"><h3><a href="<?php echo esc_url(nhk_v3_public_url($item['url'] ?? null)); ?>"><?php echo esc_html((string) $item['title']); ?></a></h3><?php if (trim((string) ($item['description'] ?? '')) !== ''): ?><p><?php echo esc_html(wp_trim_words((string) $item['description'], 24)); ?></p><?php endif; ?></div></article><?php endforeach; ?></div></section><?php endforeach; ?></div>
-        <?php if (($pagination['has_next'] ?? false) && trim((string) ($pagination['next_cursor'] ?? '')) !== ''): ?><nav class="dictionary-pagination" aria-label="Phân trang từ điển"><a href="<?php echo esc_url((string) add_query_arg(array_filter(['q' => rawurlencode($search), 'topic' => $topic, 'initial' => $activeInitial !== '' ? rawurlencode($activeInitial) : null, 'cursor' => (string) $pagination['next_cursor']]), home_url('/tu-dien/'))); ?>">Trang sau <span aria-hidden="true">→</span></a></nav><?php endif; ?>
-    <?php endif; ?>
+        <div class="dictionary-browse-summary">
+            <p>
+                <?php if ($search !== ''): ?>Kết quả cho “<?php echo esc_html($search); ?>”<?php if ($total !== null): ?> · <?php echo esc_html((string) $total); ?> thuật ngữ<?php endif; ?>
+                <?php elseif ($total !== null): ?><?php echo esc_html((string) $total); ?> thuật ngữ
+                <?php else: ?>Danh sách thuật ngữ<?php endif; ?>
+            </p>
+            <?php if ($activeFilters !== []): ?>
+                <ul class="dictionary-active-filters" aria-label="Bộ lọc đang áp dụng">
+                    <?php foreach ($activeFilters as $filter => $label): ?>
+                        <li><a href="<?php echo esc_url($browseUrl([$filter => ''])); ?>" aria-label="<?php echo esc_attr('Bỏ bộ lọc ' . $label); ?>">
+                            <?php echo esc_html($label); ?> <span aria-hidden="true">×</span>
+                        </a></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </div>
+
+        <?php if ($groups === []): ?>
+            <div class="empty dictionary-empty">
+                <?php if ($search !== '' || $activeFilters !== []): ?>
+                    <h2>Chưa có kết quả phù hợp</h2>
+                    <p><?php echo $activeFilters !== [] ? 'Hãy bỏ bớt bộ lọc hoặc thử một cách gọi khác.' : 'Hãy thử một cách gọi khác.'; ?></p>
+                    <?php if ($suggestions !== []): ?>
+                        <ul aria-label="Gợi ý chính tả">
+                            <?php foreach ($suggestions as $suggestion): $title = (string) $suggestion['title']; ?>
+                                <li><a href="<?php echo esc_url($browseUrl(['q' => $title])); ?>"><?php echo esc_html($title); ?></a></li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                <?php else: ?>
+                    <h2>Từ điển đang được biên tập</h2>
+                    <p>Chưa có thuật ngữ đã được phát hành công khai.</p>
+                <?php endif; ?>
+            </div>
+        <?php else: ?>
+            <div class="dictionary-groups">
+                <?php foreach ($groups as $initial => $group):
+                    $anchor = $search !== '' ? 'ket-qua-tra-cuu' : match ($initial) {
+                        '0–9' => '0-9',
+                        '#' => 'other',
+                        default => mb_strtolower($initial, 'UTF-8'),
+                    };
+                    ?>
+                    <section class="dictionary-group" id="<?php echo esc_attr('dictionary-' . $anchor); ?>">
+                        <h2<?php if ($search !== ''): ?> class="screen-reader-text"<?php endif; ?>><?php echo esc_html((string) $initial); ?></h2>
+                        <ul class="dictionary-grid">
+                            <?php foreach ($group as $item):
+                                $destination = ($item['destination_mode'] ?? '') === 'DELEGATED'
+                                    ? nhk_v3_dictionary_destination_label((string) ($item['destination_type'] ?? ''))
+                                    : '';
+                                $description = trim((string) ($item['description'] ?? ''));
+                                $senseCount = count((array) ($item['senses'] ?? []));
+                                ?>
+                                <li class="dictionary-card">
+                                    <h3>
+                                        <a href="<?php echo esc_url(nhk_v3_public_url($item['url'])); ?>"><?php echo esc_html((string) $item['title']); ?></a>
+                                    </h3>
+                                    <?php if ($destination !== ''): ?><p class="dictionary-result-meta"><?php echo esc_html($destination); ?></p><?php endif; ?>
+                                    <?php if ($description !== ''): ?><p><?php echo esc_html(wp_trim_words($description, 24)); ?></p>
+                                    <?php elseif ($senseCount > 1): ?><p><?php echo esc_html(sprintf('%d nghĩa', $senseCount)); ?></p><?php endif; ?>
+                                    <?php if (!empty($item['matched_form'])): ?>
+                                        <p class="dictionary-result-meta"><?php echo esc_html('Khớp cách gọi “' . $item['matched_form'] . '”'); ?></p>
+                                    <?php elseif (($item['match_in_definition'] ?? false) === true): ?>
+                                        <p class="dictionary-result-meta">Khớp trong phần giải nghĩa</p>
+                                    <?php endif; ?>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </section>
+                <?php endforeach; ?>
+            </div>
+            <?php if (($pagination['has_next'] ?? false) && !empty($pagination['next_cursor'])): ?>
+                <nav class="dictionary-pagination" aria-label="Phân trang từ điển">
+                    <a href="<?php echo esc_url($browseUrl(['cursor' => (string) $pagination['next_cursor']])); ?>" rel="next">Trang sau <span aria-hidden="true">→</span></a>
+                </nav>
+            <?php endif; ?>
+        <?php endif; ?>
     <?php endif; ?>
 <?php elseif ($mode === 'detail' && $presentation !== []): ?>
     <?php get_template_part('template-parts/dictionary/dictionary-detail', null, ['packet' => $presentation]); ?>

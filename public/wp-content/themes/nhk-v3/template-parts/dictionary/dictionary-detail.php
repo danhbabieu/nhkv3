@@ -20,10 +20,37 @@ foreach (['knowledge', 'relations', 'media', 'videos', 'articles'] as $section) 
 }
 $facetLabels = ['brands' => 'Thương hiệu', 'clock_types' => 'Loại đồng hồ', 'configurations' => 'Cấu hình', 'movements' => 'Bộ máy', 'music' => 'Âm nhạc', 'countries' => 'Quốc gia', 'models' => 'Mẫu đồng hồ', 'variants' => 'Biến thể', 'specimens' => 'Hiện vật', 'components' => 'Linh kiện', 'classifications' => 'Phân loại'];
 $relationLabels = ['BROADER' => 'Nhóm rộng hơn', 'NARROWER' => 'Dạng cụ thể', 'NEAR_SYNONYM' => 'Gần nghĩa', 'SAME_TERM_FAMILY' => 'Cùng nhóm thuật ngữ', 'RELATED' => 'Thuật ngữ liên quan'];
+$renderIllustrations = static function (mixed $media, string $heading, string $subject) use ($bucketItems): void {
+    $illustrations = [];
+    foreach ($bucketItems($media) as $mediaItem) {
+        if (!is_array($mediaItem)) continue;
+        $visual = nhk_v3_media_presentation($mediaItem);
+        if (esc_url($visual['url'] ?? '') === '') continue;
+        $caption = trim((string) ($mediaItem['caption'] ?? ''));
+        $alt = trim((string) ($mediaItem['alt'] ?? $mediaItem['alt_text'] ?? $mediaItem['title'] ?? ''));
+        if ($alt === '') $alt = $caption !== '' ? $caption : $subject;
+        $illustrations[] = [$visual, $alt, $caption];
+    }
+    if ($illustrations !== []): ?>
+        <section class="dictionary-detail-section">
+            <<?php echo $heading; ?>>Hình minh họa</<?php echo $heading; ?>>
+            <div class="media-mosaic dictionary-gallery">
+                <?php foreach ($illustrations as [$visual, $alt, $caption]): ?>
+                    <figure class="media-figure">
+                        <img src="<?php echo esc_url($visual['url']); ?>" alt="<?php echo esc_attr($alt); ?>" loading="lazy" decoding="async"
+                            <?php if ($visual['width'] > 0 && $visual['height'] > 0): ?>width="<?php echo (int) $visual['width']; ?>" height="<?php echo (int) $visual['height']; ?>"<?php endif; ?>
+                            <?php if ($visual['srcset'] !== ''): ?>srcset="<?php echo esc_attr($visual['srcset']); ?>"<?php endif; ?>
+                            <?php if ($visual['sizes'] !== ''): ?>sizes="<?php echo esc_attr($visual['sizes']); ?>"<?php endif; ?>>
+                        <?php if ($caption !== ''): ?><figcaption><?php echo esc_html($caption); ?></figcaption><?php endif; ?>
+                    </figure>
+                <?php endforeach; ?>
+            </div>
+        </section>
+    <?php endif;
+};
 ?>
 <article class="dictionary-entry dictionary-unified-detail">
     <header class="dictionary-lexical-hero">
-        <p class="eyebrow">Thuật ngữ</p>
         <h1><?php echo esc_html($title); ?></h1>
         <?php $definition = count($senses) === 1 ? (string) ($senses[0]['definition'] ?? '') : ''; if ($senses === []) $definition = (string) ($packet['seo']['meta_description'] ?? ''); if ($definition !== ''): ?><p class="dictionary-definition"><?php echo esc_html($definition); ?></p><?php endif; ?>
     </header>
@@ -32,7 +59,7 @@ $relationLabels = ['BROADER' => 'Nhóm rộng hơn', 'NARROWER' => 'Dạng cụ 
     <?php $forms = array_values(array_filter((array) ($lexical['alternate_forms'] ?? []), 'is_array')); ?>
     <?php if ($forms !== []): ?>
         <section class="dictionary-detail-section">
-            <h2>Các dạng từ</h2>
+            <h2>Tên gọi khác</h2>
             <div class="dictionary-form-list">
                 <?php foreach ($forms as $form):
                     $locale = \NHK\Core\Domain\Dictionary\DictionaryLanguageTag::canonicalize((string) ($form['locale'] ?? ''));
@@ -67,38 +94,13 @@ $relationLabels = ['BROADER' => 'Nhóm rộng hơn', 'NARROWER' => 'Dạng cụ 
         <?php endif; ?>
         <?php if ($scope !== []): ?><section class="dictionary-usage"><<?php echo $heading; ?>>Phạm vi sử dụng</<?php echo $heading; ?>><ul><?php foreach ($scope as $value): ?><li><?php echo esc_html((string) $value); ?></li><?php endforeach; ?></ul></section><?php endif; ?>
         <?php if ($notes !== []): ?><section class="dictionary-usage"><<?php echo $heading; ?>>Lưu ý cách dùng</<?php echo $heading; ?>><ul><?php foreach ($notes as $value): ?><li><?php echo esc_html((string) $value); ?></li><?php endforeach; ?></ul></section><?php endif; ?>
+        <?php if ($multipleSenses) $renderIllustrations($sense['media'] ?? [], 'h4', $senseTitle !== '' ? $senseTitle : $title); ?>
         <?php if ($ownerUrl !== ''): ?><div class="dictionary-owner"><p class="eyebrow">Hồ sơ chính</p><a href="<?php echo esc_url($ownerUrl); ?>"><?php echo esc_html((string) ($owner['title'] ?? 'Xem hồ sơ đầy đủ')); ?></a></div><?php endif; ?>
         </div>
     <?php endforeach; ?>
     <?php if ($multipleSenses): ?></section><?php endif; ?>
 
-    <?php
-    $illustrations = [];
-    foreach ($bucketItems($packet['media'] ?? []) as $mediaItem) {
-        if (!is_array($mediaItem)) continue;
-        $visual = nhk_v3_media_presentation($mediaItem);
-        if (esc_url($visual['url'] ?? '') === '') continue;
-        $caption = trim((string) ($mediaItem['caption'] ?? ''));
-        $alt = trim((string) ($mediaItem['alt'] ?? $mediaItem['alt_text'] ?? $mediaItem['title'] ?? ''));
-        if ($alt === '') $alt = $caption !== '' ? $caption : $title;
-        $illustrations[] = [$visual, $alt, $caption];
-    }
-    if ($illustrations !== []): ?>
-        <section class="dictionary-detail-section">
-            <h2>Hình minh họa</h2>
-            <div class="media-mosaic dictionary-gallery">
-                <?php foreach ($illustrations as [$visual, $alt, $caption]): ?>
-                    <figure class="media-figure">
-                        <img src="<?php echo esc_url($visual['url']); ?>" alt="<?php echo esc_attr($alt); ?>" loading="lazy" decoding="async"
-                            <?php if ($visual['width'] > 0 && $visual['height'] > 0): ?>width="<?php echo (int) $visual['width']; ?>" height="<?php echo (int) $visual['height']; ?>"<?php endif; ?>
-                            <?php if ($visual['srcset'] !== ''): ?>srcset="<?php echo esc_attr($visual['srcset']); ?>"<?php endif; ?>
-                            <?php if ($visual['sizes'] !== ''): ?>sizes="<?php echo esc_attr($visual['sizes']); ?>"<?php endif; ?>>
-                        <?php if ($caption !== ''): ?><figcaption><?php echo esc_html($caption); ?></figcaption><?php endif; ?>
-                    </figure>
-                <?php endforeach; ?>
-            </div>
-        </section>
-    <?php endif; ?>
+    <?php if (!$multipleSenses) $renderIllustrations($packet['media'] ?? [], 'h2', $title); ?>
 
     <?php $knowledge = $bucketItems($packet['knowledge'] ?? []); if ($knowledge !== []): ?><section class="dictionary-detail-section"><h2>Tri thức liên quan</h2><div class="dictionary-knowledge-list"><?php foreach ($knowledge as $claim): $text = $itemTitle(is_array($claim) ? $claim : []); if ($text !== ''): ?><p><?php echo esc_html(nhk_v3_public_copy($text)); ?></p><?php endif; endforeach; ?></div></section><?php endif; ?>
 
@@ -109,4 +111,7 @@ $relationLabels = ['BROADER' => 'Nhóm rộng hơn', 'NARROWER' => 'Dạng cụ 
     <?php $related = array_values(array_filter((array) ($packet['related_terms'] ?? []), 'is_array')); if ($related !== []): ?><section class="dictionary-detail-section"><h2>Thuật ngữ liên quan</h2><div class="dictionary-related-grid"><?php foreach ($related as $term): $url = $publicUrl($term['url'] ?? null); $termTitle = $itemTitle($term); if ($url === '' || $termTitle === '') continue; ?><a class="dictionary-related-card" href="<?php echo esc_url($url); ?>"><span><?php echo esc_html($relationLabels[strtoupper((string) ($term['relation_kind'] ?? 'RELATED'))] ?? 'Thuật ngữ liên quan'); ?></span><strong><?php echo esc_html($termTitle); ?></strong></a><?php endforeach; ?></div></section><?php endif; ?>
     <?php $mentions = is_array($packet['mentions'] ?? null) ? $packet['mentions'] : []; if (($mentions['status'] ?? '') === 'AVAILABLE_WITH_ITEMS'): ?><section class="dictionary-detail-section dictionary-mentions"><h2>Nội dung có nhắc đến</h2><?php foreach ((array) ($mentions['groups'] ?? []) as $kind => $mentionItems): if (!is_array($mentionItems) || $mentionItems === []) continue; ?><h3><?php echo esc_html(['ARTICLE' => 'Bài viết', 'KNOWLEDGE' => 'Tri thức', 'MEDIA' => 'Hình ảnh', 'VIDEO' => 'Video'][$kind] ?? 'Nội dung'); ?></h3><ul><?php foreach ($mentionItems as $mention): if (!is_array($mention)) continue; $url = $publicUrl($mention['url'] ?? null); $mentionTitle = $itemTitle($mention); if ($mentionTitle === '') continue; ?><li><?php if ($url !== ''): ?><a href="<?php echo esc_url($url); ?>"><?php echo esc_html($mentionTitle); ?></a><?php else: ?><?php echo esc_html($mentionTitle); ?><?php endif; ?></li><?php endforeach; ?></ul><?php endforeach; ?></section><?php endif; ?>
     <?php if ($relatedUnavailable): ?><p class="dictionary-data-status" role="status">Một số nội dung liên quan tạm thời chưa tải được.</p><?php endif; ?>
+    <a class="dictionary-return" href="<?php echo esc_url(home_url('/tu-dien/')); ?>">
+        <span aria-hidden="true">←</span> <span data-return-label>Về trang tra cứu từ điển</span>
+    </a>
 </article>

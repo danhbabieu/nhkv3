@@ -44,6 +44,9 @@ final class DictionaryPublicQueryTest extends TestCase
         self::assertSame(['Con lắc'], array_column($first['items'], 'title'));
         self::assertSame(['Bộ dao động'], array_column($second['items'], 'title'));
         self::assertSame(['Bù nhiệt'], array_column($last['items'], 'title'));
+        self::assertArrayNotHasKey('matched_form', $first['items'][0]);
+        self::assertSame('Con lắc', $second['items'][0]['matched_form']);
+        self::assertTrue($last['items'][0]['match_in_definition']);
         self::assertFalse($last['pagination']['has_next']);
         self::assertSame(['Con lắc', 'Bộ dao động', 'Bù nhiệt'], array_column($query->archive(['query' => 'con lac'])['items'], 'title'));
     }
@@ -133,6 +136,22 @@ final class DictionaryPublicQueryTest extends TestCase
         self::assertSame('Cylindre à picots', $visible[0]['title']);
         self::assertCount(1, $hidden);
         self::assertNotContains('Pinned cylinder', array_column($hidden[0]['labels'], 'label'));
+    }
+
+    public function test_archive_does_not_disclose_a_hidden_match_or_lose_an_active_other_letter(): void
+    {
+        $concept = new DictionaryConcept('c1', '時計', 'Dụng cụ đo thời gian.', DictionaryConcept::APPROVED, null, null, null, ['public_slug' => 'clock']);
+        $repo = $this->repository([$concept], [
+            'c1' => [new DictionaryLabel('c1', 'Cách gọi nội bộ', 'cách gọi nội bộ', DictionaryLabel::HIDDEN)],
+        ]);
+        $query = new DictionaryPublicQuery($repo);
+
+        $match = $query->archive(['query' => 'cach goi noi bo']);
+        self::assertSame('時計', $match['items'][0]['title']);
+        self::assertNull($match['items'][0]['matched_form']);
+        $empty = $query->archive(['query' => 'khong tim thay', 'initial' => '#']);
+        self::assertSame('EMPTY', $empty['status']);
+        self::assertContains('#', array_column($empty['alphabet'], 'key'));
     }
 
     public function test_hub_delegates_existing_owner_and_keeps_dedicated_dictionary_route_only_when_needed(): void

@@ -1,6 +1,22 @@
 (function () {
   'use strict';
 
+  var dictionaryReturn = document.querySelector('.dictionary-return');
+  if (dictionaryReturn && document.referrer) {
+    var archive = new URL(dictionaryReturn.href);
+    var previous = new URL(document.referrer);
+    if (previous.origin === archive.origin && previous.pathname === archive.pathname) {
+      ['q', 'initial', 'topic', 'cursor'].forEach(function (key) {
+        var value = previous.searchParams.get(key);
+        if (value) archive.searchParams.set(key, value);
+      });
+      if (archive.search) {
+        dictionaryReturn.href = archive.href;
+        dictionaryReturn.querySelector('[data-return-label]').textContent = 'Về kết quả tra cứu';
+      }
+    }
+  }
+
   var toggle = document.getElementById('nav-toggle');
   if (!toggle) return;
   var trigger = document.querySelector('.nav-toggle-label');

@@ -73,6 +73,7 @@ final class DictionaryPublicQuery
                 if (isset($topicCounts[$itemTopic])) ++$topicCounts[$itemTopic];
                 if (!$inTopic) continue;
                 $sortKey = $this->browsePolicy->sortKey((string) ($item['title'] ?? ''));
+                $item['_search_score'] = $searchScore;
                 $item['_browse_sort_key'] = $searchScore === null ? $sortKey : sprintf('%03d.%s', 999 - $searchScore, $sortKey);
                 $total++;
                 $bucket = $item['initial'] = $this->browsePolicy->initial((string) ($item['title'] ?? ''));
@@ -94,10 +95,22 @@ final class DictionaryPublicQuery
             return ['status' => 'UNAVAILABLE', 'canonical_url' => '/tu-dien/', 'items' => [], 'alphabet' => $this->browsePolicy->emptyAlphabet(), 'pagination' => ['page_size' => $pageSize, 'next_cursor' => null, 'has_next' => false, 'total_count' => null, 'total_exact' => false], 'warnings' => ['DICTIONARY_ARCHIVE_READ_FAILED']];
         }
         if (!$cursorSeen) return $this->archiveConflict('DICTIONARY_CURSOR_STALE');
-        $alphabet = array_values(array_filter($alphabet, static fn (array $metadata): bool => $metadata['key'] !== '#' || $metadata['count'] > 0));
+        $alphabet = array_values(array_filter($alphabet, static fn (array $metadata): bool => $metadata['key'] !== '#' || $metadata['count'] > 0 || $initial === '#'));
         $hasNext = $remaining > $pageSize;
         $nextCursor = $hasNext && $selected !== [] ? $this->encodeArchiveCursor($query, $initial, $topic, $this->archiveItemTuple($selected[array_key_last($selected)])) : null;
-        foreach ($selected as &$item) unset($item['_browse_sort_key']);
+        if ($initial === '#' && !in_array('#', array_column($alphabet, 'key'), true)) {
+            $alphabet[] = ['key' => '#', 'label' => '#', 'count' => 0, 'available' => false];
+        }
+        foreach ($selected as &$item) {
+            $score = $item['_search_score'];
+            if ($score === 100) {
+                $item['match_in_definition'] = true;
+            } elseif (in_array($score, [600, 400, 200], true)) {
+                $item['matched_form'] = $this->publicMatchedForm($item, $query, $score);
+            }
+            unset($item['_browse_sort_key'], $item['_search_score']);
+        }
+        unset($item);
         unset($item);
         $pagination = ['page_size' => $pageSize, 'next_cursor' => $nextCursor, 'has_next' => $hasNext, 'total_count' => $total, 'total_exact' => true];
         $topics = [];
@@ -523,6 +536,28 @@ final class DictionaryPublicQuery
             if (is_array($sense)) $definitions[] = (string) ($sense['description'] ?? $sense['definition'] ?? '');
         }
         foreach ($definitions as $definition) if (str_contains($matchKey($definition), $query)) return 100;
+        return null;
+    }
+
+    /** Only explain matches through displayable public forms, even when a hidden label affected ranking. */
+    private function publicMatchedForm(array $item, string $query, int $score): ?string
+    {
+        $matchKey = $this->browsePolicy->withoutDiacritics($query) === $query
+            ? $this->browsePolicy->withoutDiacritics(...)
+            : $this->browsePolicy->searchKey(...);
+        foreach (array_merge((array) ($item['forms'] ?? []), (array) ($item['labels'] ?? [])) as $form) {
+            if (in_array(strtoupper((string) ($form['kind'] ?? '')), ['HIDDEN', 'PREFERRED'], true)) continue;
+            $label = trim((string) ($form['form'] ?? $form['label'] ?? ''));
+            if ($label === '') continue;
+            $key = $matchKey($label);
+            $matches = match ($score) {
+                600 => $key === $query,
+                400 => str_starts_with($key, $query),
+                200 => str_contains($key, $query),
+                default => false,
+            };
+            if ($matches) return $label;
+        }
         return null;
     }
 

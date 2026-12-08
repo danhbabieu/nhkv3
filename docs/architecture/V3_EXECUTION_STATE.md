@@ -1,5 +1,19 @@
 # NHK V3 Execution State
 
+## Checkpoint — 2026-12-08 — Dictionary presentation release candidate
+
+The public Dictionary layout adds native Vietnamese letter and topic filters,
+readable search results with public match explanations, explicit destination
+labels, a compact definition-first detail view, and sense-scoped images.
+A same-origin return link restores Dictionary search state. Existing language
+tags on alternate forms, validated owner links, public canonical URLs and
+archive cursor semantics are part of the release baseline.
+
+The release is limited to the Dictionary presentation and query read path.
+No migrations, data imports, new editorial capability or configuration
+changes are required. Release verification uses the existing staging database
+in an isolated checkout and public GET smoke checks after deployment.
+
 ## Checkpoint — 2026-12-07 — Public Dictionary search from local work
 
 Integrated the independent read-only archive search changes from the local

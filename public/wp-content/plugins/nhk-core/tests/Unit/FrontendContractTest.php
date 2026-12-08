@@ -103,8 +103,12 @@ final class FrontendContractTest extends TestCase
         self::assertStringContainsString("'initial' =>", $dictionary);
         self::assertStringContainsString("'cursor' =>", $dictionary);
         self::assertStringContainsString("'page_size' => 24", $routes);
-        self::assertStringContainsString('aria-current="true"', $dictionary);
-        self::assertStringContainsString('aria-disabled="true"', $dictionary);
+        self::assertStringContainsString('method="get"', $dictionary);
+        self::assertStringContainsString('for="dictionary-initial"', $dictionary);
+        self::assertStringContainsString('for="dictionary-topic"', $dictionary);
+        self::assertStringContainsString('Bỏ bộ lọc', $dictionary);
+        self::assertStringContainsString('Hãy bỏ bớt bộ lọc', $dictionary);
+        self::assertStringContainsString('nhk_v3_dictionary_destination_label', $dictionary);
     }
 
     public function test_dictionary_detail_renders_contract_breadcrumb_and_reader_safe_sense_links(): void
@@ -118,6 +122,8 @@ final class FrontendContractTest extends TestCase
         self::assertStringContainsString('esc_html($title)', $detail);
         self::assertStringContainsString('Liên quan', $detail);
         self::assertStringContainsString('Nội dung có nhắc đến', $detail);
+        self::assertStringContainsString('Về trang tra cứu từ điển', $detail);
+        self::assertStringContainsString("\$renderIllustrations(\$sense['media']", $detail);
     }
 
     public function test_dictionary_presentation_does_not_expose_internal_label_or_scope_keys(): void
@@ -146,7 +152,7 @@ final class FrontendContractTest extends TestCase
         foreach (['capture_id', 'provenance_class', 'publication_review', 'relation_backlog', 'research_sources', 'semantic_owner_status'] as $internal) {
             self::assertStringNotContainsString("['{$internal}']", $dictionary);
         }
-        self::assertStringContainsString('.dictionary-alphabet{', $style);
+        self::assertStringContainsString('.dictionary-filter select', $style);
         self::assertStringContainsString('.dictionary-related-grid{', $style);
         self::assertStringContainsString('@media(max-width:48rem)', $style);
     }
