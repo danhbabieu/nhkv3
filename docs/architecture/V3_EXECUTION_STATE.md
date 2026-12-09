@@ -1,5 +1,22 @@
 # NHK V3 Execution State
 
+## Phát hành tăng dần — 2026-12-09 — Admin Workbench
+
+Đã push hai commit `a038d6a6` (chính sách) và `004cac5d` (REST root của
+Admin Workbench) trên nhánh `codex/incremental-production-delivery` dựa vào
+artifact Production `20f06d7c`. Production nhakho.vn đọc lại revision
+`004cac5d`, manifest 68 tài liệu, schema 26/26, Admin search và MCP
+bootstrap HTTP 200. Trang chủ, Hiện vật và Từ điển trả HTTP 200, giữ
+canonical URL trước phát hành.
+
+Backup mã và DB đã kiểm tra checksum. Bản plugin `20f06d7c` còn nguyên
+trong thư mục backup riêng để hoán đổi nguyên tử khi rollback. Phát hành
+không có migration. Full Unit/Contract qua 3.923 bài. Integration trên
+baseline Production từ chối fixture do guard của baseline nhận tuple TEST
+cũ. Kiểm thử riêng trên WordPress đã xác minh đăng ký asset, Admin search,
+MCP bootstrap và schema.
+
+
 ## Checkpoint — Specimen collection presentation
 
 The collection presents individual objects through their representative

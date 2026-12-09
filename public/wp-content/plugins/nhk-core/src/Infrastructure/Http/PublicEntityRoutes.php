@@ -97,6 +97,10 @@ final class PublicEntityRoutes
             $entity = $this->query->resolvePublic($publicType, $segments);
             $native = $this->nativeRootObject();
             $decision = self::classifyRootRoute($entity !== null, $native !== null);
+            if ($decision === self::ROOT_NOT_FOUND && in_array($publicType, ['specimen', 'product'], true)) {
+                $this->set404();
+                return get_404_template() ?: $template;
+            }
             if ($decision === self::ROOT_NATIVE || $decision === self::ROOT_NOT_FOUND) return $template;
             if ($decision === self::ROOT_IDENTITY_CONFLICT) {
                 $this->setRouteConflict($publicType, (string) get_query_var('nhk_public_entity_a'), $native);
