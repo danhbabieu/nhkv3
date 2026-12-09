@@ -65,3 +65,9 @@ html:not(.nhk-album-ready) .specimen-gallery .album-controls,html:not(.nhk-album
 .catalogue-relations a {text-underline-offset:.24em}
 @media(max-width:680px){.catalogue-intro .album-stage img{height:clamp(16rem,70vw,30rem)}.catalogue-identity{align-self:start}}
 @media(min-width:681px){.catalogue-technical>div{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.catalogue-intro--specimen .specimen-description{max-width:62ch;line-height:1.65;overflow-wrap:anywhere}
+.catalogue-intro--specimen .catalogue-contact{display:inline-block;margin-block:.5rem 1rem}
+.specimen-technical{margin-block:1rem}
+.specimen-technical summary{cursor:pointer;padding-block:.55rem;text-decoration:underline;text-underline-offset:.2em}
+.specimen-technical .catalogue-facts{margin-block:.7rem}

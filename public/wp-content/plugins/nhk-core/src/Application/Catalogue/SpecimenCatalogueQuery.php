@@ -193,6 +193,9 @@ final class SpecimenCatalogueQuery
         if ($detail || $entity->entityType === 'product') $item['payload'] = $payload;
         if ($entity->entityType === 'specimen') {
             $item['identity'] = $this->identityContext($entity, $identity, $relations);
+            if (!$detail && is_string($payload['notes'] ?? null)) {
+                $item['summary'] = mb_substr(trim(strip_tags($payload['notes'])), 0, 600, 'UTF-8');
+            }
             if ($detail) $item['products'] = $this->productHistory($entity, true);
         } else {
             $item['specimen'] = $this->listedSpecimen($entity);

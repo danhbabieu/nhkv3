@@ -1,5 +1,35 @@
 # NHK V3 Execution State
 
+## Checkpoint — Specimen collection presentation
+
+The collection presents individual objects through their representative
+photo, title and existing introduction. The specimen detail opens with
+the description, keeps technical facts behind a disclosure, uses the
+existing photo gallery and video sections, and shows published related
+material. Public Specimen serialization omits serial number and acquisition
+date. The collection and detail have no Specimen commercial state labels.
+Product retains its separate operation and presentation boundary.
+
+The Admin list shows an image and name and keeps serial input under optional
+technical details. After the exact Specimen exists, its screen can upload
+or select existing photos and choose a gallery or representative usage.
+Adding or replacing a representative uses the registered governed MediaUsage
+operations with exact target and usage revisions. Video selection forwards
+the existing internal Video relation proposal. Existing public Variant,
+Model, and Brand relationships are shown by name. Relationships are not
+inferred from descriptions. A site administrator may set a real HTTPS
+enquiry destination; the public button is conditional on that destination
+or a published contact page.
+
+Isolated WordPress HTTP verified the collection and detail, optional serial,
+configured enquiry button, photo upload, governed representative and gallery
+add, representative replacement, canonical read-back, pending-proposal replay
+and stale-target rejection. Unit and Contract ran 3,923 tests with 26,161
+assertions, with baseline warnings and deprecations.
+Video proposal behavior is covered by the existing service tests; the isolated
+HTTP acceptance did not publish a video or create a Graph relation.
+No schema change, production deployment, or real-data mutation was performed.
+
 ## Cutover acceptance — Production Admin Specimen creation
 
 The isolated WordPress/MySQL fixture used the actual Admin HTTP form, nonce,

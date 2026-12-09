@@ -1,5 +1,6 @@
 <?php
 $payload = $args['payload'];
+$isSpecimen = $args['type'] === 'specimen';
 $name = (string) ($args['identity']['name'] ?? '');
 $states = ['listed' => 'Đang chào bán', 'sold' => 'Đã bán', 'expired' => 'Đã hết hạn', 'archived' => 'Đã lưu trữ'];
 $facts = [];
@@ -31,24 +32,39 @@ foreach ($factPaths as $group => $paths) {
 }
 $classifications = $linkedFacts['classifications'] ?? [];
 $eyebrow = $classifications ? implode(' · ', $classifications) : $args['label'];
-foreach (['serial_number' => 'Số sê-ri', 'acquired_at' => 'Ngày tiếp nhận', 'vendor' => 'Nhà cung cấp'] as $key => $label) {
+foreach ($isSpecimen ? [] : ['vendor' => 'Nhà cung cấp'] as $key => $label) {
     if (is_scalar($payload[$key] ?? null) && trim((string) $payload[$key]) !== '') $facts[$label] = $payload[$key];
 }
-if (isset($payload['price']) && is_numeric($payload['price'])) {
+if (!$isSpecimen && isset($payload['price']) && is_numeric($payload['price'])) {
     $facts['Giá niêm yết'] = number_format_i18n((float) $payload['price'], floor((float) $payload['price']) == $payload['price'] ? 0 : 2) . ' ' . ($payload['currency'] ?? '');
 }
-$state = $states[$payload['offer_state'] ?? ''] ?? '';
+$state = $isSpecimen ? '' : ($states[$payload['offer_state'] ?? ''] ?? '');
 $description = trim((string) ($args['type'] === 'product' ? (trim((string) ($payload['listing_copy'] ?? '')) ?: ($physical['notes'] ?? '')) : ($payload['notes'] ?? '')));
 $videos = array_values(array_filter($args['relations']['videos'] ?? [], static fn($v): bool => is_array($v) && !empty($v['embed_url']) && !empty($v['title'])));
 ?>
-<header class="catalogue-intro">
+<header class="catalogue-intro<?php if ($isSpecimen) echo ' catalogue-intro--specimen'; ?>">
   <?php get_template_part('template-parts/presentation/specimen-gallery', null, ['primary' => $args['primary'], 'gallery' => $args['gallery'], 'name' => $name]); ?>
   <div class="catalogue-identity">
     <p class="eyebrow"><?php echo esc_html($eyebrow); ?></p>
     <h1><?php echo esc_html($name); ?></h1>
-    <?php if ($configuration !== ''): ?><p class="catalogue-configuration"><?php echo esc_html($configuration); ?></p><?php endif; ?>
-    <?php if ($facts !== [] || $linkedFacts !== []): ?>
+    <?php if ($isSpecimen && $description !== ''): ?><div class="specimen-description"><?php echo wpautop(esc_html($description)); ?></div><?php endif; ?>
+    <?php if ($isSpecimen):
+        $contactUrl = esc_url_raw((string) get_option('nhk_specimen_contact_url', ''), ['https']);
+        if ($contactUrl === '') {
+            $contact = get_page_by_path('lien-he');
+            if ($contact && is_post_publicly_viewable($contact)) {
+                $contactUrl = add_query_arg(['hien_vat' => rawurlencode($name), 'url_hien_vat' => rawurlencode(nhk_v3_public_url($args['identity']['url'] ?? null))], get_permalink($contact));
+            }
+        }
+        if ($contactUrl !== ''): ?>
+      <a class="catalogue-contact" href="<?php echo esc_url($contactUrl); ?>">Hỏi về món này</a>
+      <?php endif; ?>
+    <?php endif; ?>
+    <?php if ($configuration !== '' && (!$isSpecimen || $description === '')): ?><p class="catalogue-configuration"><?php echo esc_html($configuration); ?></p><?php endif; ?>
+    <?php if ($facts !== [] || array_intersect_key($linkedFacts, array_fill_keys(['brands', 'models', 'variants', 'movements', 'music'], true)) || ($isSpecimen && $configuration !== '' && $description !== '')): ?>
+    <?php if ($isSpecimen): ?><details class="specimen-technical"><summary>Thông tin kỹ thuật</summary><?php endif; ?>
     <dl class="catalogue-facts">
+      <?php if ($isSpecimen && $configuration !== '' && $description !== ''): ?><dt>Cấu hình</dt><dd><?php echo esc_html($configuration); ?></dd><?php endif; ?>
       <?php foreach (['brands' => 'Thương hiệu', 'models' => 'Dòng máy', 'variants' => 'Phiên bản', 'dimensions' => 'Kích thước', 'movements' => 'Bộ máy', 'music' => 'Bản nhạc'] as $group => $label):
           $items = $linkedFacts[$group] ?? [];
           if (isset($facts[$label]) && !$items): ?>
@@ -63,12 +79,12 @@ $videos = array_values(array_filter($args['relations']['videos'] ?? [], static f
       <?php endforeach; ?>
       <?php foreach ($facts as $label => $value): ?><dt><?php echo esc_html($label); ?></dt><dd><?php echo esc_html((string) $value); ?></dd><?php endforeach; ?>
     </dl>
+    <?php if ($isSpecimen): ?></details><?php endif; ?>
     <?php endif; ?>
     <?php if ($state !== ''): ?><p><?php echo esc_html($state); ?></p><?php endif; ?>
-    <?php foreach ($args['products'] as $product): if (!isset($states[$product['state'] ?? ''])) continue; ?><p><?php echo esc_html($states[$product['state']]); ?></p><?php endforeach; ?>
-    <?php $contact = get_page_by_path('lien-he'); if ($contact && is_post_publicly_viewable($contact)): ?>
+    <?php if (!$isSpecimen): $contact = get_page_by_path('lien-he'); if ($contact && is_post_publicly_viewable($contact)): ?>
       <a class="catalogue-contact" href="<?php echo esc_url(get_permalink($contact)); ?>">Trao đổi về hiện vật →</a>
-    <?php endif; ?>
+    <?php endif; endif; ?>
   </div>
 </header>
 <?php if ($videos): ?>
@@ -85,7 +101,7 @@ $videos = array_values(array_filter($args['relations']['videos'] ?? [], static f
   <?php endforeach; ?>
 </section>
 <?php endif; ?>
-<?php if ($description !== ''): ?><section class="catalogue-description"><h2><?php echo $args['type'] === 'product' ? 'Thông tin sản phẩm' : 'Giới thiệu hiện vật'; ?></h2><?php echo wpautop(esc_html($description)); ?></section><?php endif; ?>
+<?php if (!$isSpecimen && $description !== ''): ?><section class="catalogue-description"><h2>Thông tin sản phẩm</h2><?php echo wpautop(esc_html($description)); ?></section><?php endif; ?>
 <?php
 $details = [];
 $primaryUrl = nhk_v3_media_presentation($args['primary'] ?? [], false)['url'];

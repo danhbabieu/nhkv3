@@ -63,7 +63,7 @@ get_header();
                 || $url === '' || $url === nhk_v3_public_url($identity['url'] ?? null) || empty($item['title'])) continue;
             $relatedSpecimens[$via][$url] = $item['title'];
         }
-        unset($relationSections['specimens']);
+        unset($relationSections['specimens'], $relationSections['products']);
     }
     $entityDiscovery = nhk_v3_contextual_discovery_items($profileKey !== '' ? $profileKey : $type, array_fill_keys(array_keys(array_filter($relationSections)), true));
     $relatedGroups = is_array($entity['related'] ?? null) ? $entity['related'] : [];
@@ -123,17 +123,10 @@ get_header();
     <?php get_template_part('template-parts/presentation/catalogue-intro', null, [
         'type' => $type, 'label' => $label, 'identity' => $identity, 'payload' => $payload,
         'primary' => $primary, 'gallery' => $gallery, 'relations' => $relationSections,
-        'products' => $entity['products'] ?? [], 'specimen_details' => $dossier['linked_specimen_details'] ?? [],
+        'specimen_details' => $dossier['linked_specimen_details'] ?? [],
     ]); ?>
   <?php else: ?>
   <?php get_template_part('template-parts/presentation/entity-hero', null, ['view' => $view, 'label' => $label, 'fallback' => $fallback, 'name' => (string) ($identity['name'] ?? ''), 'hide_summary' => $isMusicDossier]); ?>
-  <?php if ($type === 'specimen'): ?>
-    <?php $offerLabels = ['listed' => 'Đang chào bán', 'sold' => 'Đã bán', 'expired' => 'Đã hết hạn', 'archived' => 'Đã lưu trữ']; ?>
-    <?php foreach (($entity['products'] ?? []) as $product): ?>
-      <?php $offerLabel = $offerLabels[$product['state'] ?? ''] ?? null; ?>
-      <?php if ($offerLabel !== null): ?><p><?php echo esc_html($offerLabel); ?></p><?php endif; ?>
-    <?php endforeach; ?>
-  <?php endif; ?>
   <?php if (($type === 'brand' || $profileKey === 'clock_type') && !empty($entity['url'])): ?>
     <?php $facet = $type === 'brand' ? 'brand' : 'clock_type'; ?>
     <p><a href="<?php echo esc_url(add_query_arg($facet, $entity['url'], home_url('/hien-vat/'))); ?>">Xem hiện vật liên quan</a></p>

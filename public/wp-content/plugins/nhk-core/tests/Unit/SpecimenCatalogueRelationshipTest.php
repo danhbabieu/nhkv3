@@ -75,7 +75,7 @@ final class SpecimenCatalogueRelationshipTest extends TestCase
         $brand = $authority->create('brand', 'brand-a', 'Brand A');
         $model = $authority->create('model', 'model-a', 'Model A', ['brand_uuid' => $brand->canonicalId]);
         $variant = $authority->create('variant', 'variant-a', 'Variant A', ['model_uuid' => $model->canonicalId]);
-        $specimen = $authority->create('specimen', 'object-a', 'Object A', ['serial_number' => 'SN-A']);
+        $specimen = $authority->create('specimen', 'object-a', 'Object A', ['serial_number' => 'SN-A', 'acquired_at' => '2020-01-01', 'notes' => 'Ảnh và câu chuyện của chiếc đồng hồ']);
         $product = $authority->create('product', 'listing-a', 'Listing A', ['offer_state' => 'listed', 'price' => 100]);
         $graph = $this->graph(array_map(static fn ($entity): string => $entity->canonicalId, [$brand, $model, $variant, $specimen, $product]));
         $graph->create(new NodeReference('model', $model->canonicalId), 'model_of', new NodeReference('brand', $brand->canonicalId));
@@ -88,6 +88,10 @@ final class SpecimenCatalogueRelationshipTest extends TestCase
         $productItem = $query->detail('product', 'listing-a');
 
         self::assertSame('/hien-vat/object-a/', $specimenItem['url']);
+        self::assertArrayNotHasKey('serial_number', $specimenItem['payload']);
+        self::assertArrayNotHasKey('acquired_at', $specimenItem['payload']);
+        self::assertSame('SN-A', $repository->findByCanonicalId($specimen->canonicalId)->payload['serial_number']);
+        self::assertSame('Ảnh và câu chuyện của chiếc đồng hồ', $query->archive('specimen')['items'][0]['summary']);
         self::assertSame('/san-pham/listing-a/', $productItem['url']);
         self::assertSame('Variant A', $specimenItem['identity']['variant']['name']);
         self::assertSame('Brand A', $specimenItem['identity']['brand']['name']);

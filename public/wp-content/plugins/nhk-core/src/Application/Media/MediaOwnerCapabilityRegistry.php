@@ -36,7 +36,9 @@ final class MediaOwnerCapabilityRegistry
     {
         $registry = new self();
         foreach (array_keys($endpoints->all()) as $endpointType) {
-            $registry->register(MediaOwnerCapability::forEndpoint($endpointType, MediaUsageRoleRegistry::enrichmentRoles()));
+            $roles = MediaUsageRoleRegistry::enrichmentRoles();
+            if ($endpointType === 'specimen') $roles[] = MediaUsageRoleRegistry::GALLERY;
+            $registry->register(MediaOwnerCapability::forEndpoint($endpointType, $roles));
         }
         return $registry;
     }

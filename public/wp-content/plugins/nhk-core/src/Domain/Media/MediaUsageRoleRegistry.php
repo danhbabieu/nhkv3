@@ -13,6 +13,7 @@ final class MediaUsageRoleRegistry
     public const REPRESENTATIVE = 'representative';
     public const EVIDENCE = 'evidence';
     public const TECHNICAL_DETAIL = 'technical_detail';
+    public const GALLERY = 'gallery';
 
     /** @return list<string> */
     public static function all(): array
@@ -26,7 +27,7 @@ final class MediaUsageRoleRegistry
             self::TECHNICAL_DETAIL,
             'featured',
             'inline',
-            'gallery',
+            self::GALLERY,
             'thumbnail',
             'source',
         ];

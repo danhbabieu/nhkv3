@@ -34,6 +34,7 @@ final class PublicIdentityContract
         if (!$this->types->has($entity->entityType)) return [];
         $definition = $this->types->get($entity->entityType);
         $payload = array_intersect_key($entity->payload, array_fill_keys($definition->allowedFields, true));
+        if ($entity->entityType === 'specimen') unset($payload['serial_number'], $payload['acquired_at']);
         foreach (array_keys($payload) as $field) if (str_ends_with($field, '_uuid') || $field === 'id' || $field === 'stable_key') unset($payload[$field]);
         return $payload;
     }

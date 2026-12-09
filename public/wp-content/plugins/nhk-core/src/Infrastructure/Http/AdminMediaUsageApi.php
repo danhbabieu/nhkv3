@@ -5,6 +5,7 @@ namespace NHK\Core\Infrastructure\Http;
 
 use NHK\Core\Application\Media\{MediaBatchUploadService, MediaBindingService};
 use NHK\Core\Application\Mcp\McpGovernanceHandler;
+use NHK\Core\Domain\Governance\ProposalState;
 
 /** Admin adapter for the existing MediaUsage owner and Governance pipeline. */
 final class AdminMediaUsageApi
@@ -43,12 +44,24 @@ final class AdminMediaUsageApi
             $target = is_array($input['target'] ?? null) ? $input['target'] : [];
             $targetType = strtolower(trim((string) ($target['type'] ?? '')));
             $targetUuid = null;
+            $targetRevision = null;
             if ($targetType !== 'wp_post') {
                 $resolved = $this->mediaBinding->resolveTargetReference($target);
                 $target = ['type' => $resolved->entityType, 'id' => $resolved->canonicalId];
                 $targetUuid = $resolved->canonicalId;
+                $targetRevision = $resolved->revision;
             }
             $operation = strtolower(trim((string) ($input['operation'] ?? '')));
+            if ($targetRevision !== null && array_key_exists('target_revision', $input) && $input['target_revision'] !== $targetRevision) {
+                return new \WP_Error('nhk_media_target_changed', 'Hiện vật đã thay đổi. Hãy tải lại trang.', ['status' => 409]);
+            }
+            if ($targetRevision !== null && $operation === 'representative_bind') {
+                $input['target_revision'] = $targetRevision;
+                $input['media_revision'] = $media->revision;
+            }
+            if ($targetRevision !== null && $targetType === 'specimen' && in_array($operation, ['add', 'replace'], true)) {
+                $input['dependency_revisions'] = [$targetUuid => $targetRevision];
+            }
             $proposal = $this->governance->createFromArguments([
                 'operation' => $operation,
                 'entity_type' => 'media',
@@ -59,6 +72,9 @@ final class AdminMediaUsageApi
                 'target' => $target,
                 'payload' => array_replace($input, ['media' => ['id' => $media->canonicalId], 'target' => $target]),
             ]);
+            if ($targetType === 'specimen' && !in_array($proposal->state, [ProposalState::DRAFT, ProposalState::APPLIED], true)) {
+                return ['proposal_id' => $proposal->id, 'proposal_state' => $proposal->state->value];
+            }
             return $this->governance->ingestFromArguments([
                 'operation' => $proposal->operation, 'entity_type' => $proposal->entityType, 'subject_id' => $proposal->subjectId,
                 'target_uuid' => $proposal->targetUuid, 'expected_revision' => $proposal->expectedRevision, 'payload' => $proposal->payload,

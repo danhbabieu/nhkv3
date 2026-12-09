@@ -12,6 +12,8 @@ use NHK\Core\Domain\Governance\ProposalState;
 use NHK\Core\Infrastructure\Capture\WpdbCaptureRepository;
 use NHK\Core\Infrastructure\Demo\StagingReleasePolicy;
 use NHK\Core\Infrastructure\Governance\{WpdbApplyAttemptRepository, WpdbProposalRepository};
+use NHK\Core\Infrastructure\Media\WpdbMediaUsageRepository;
+use NHK\Core\Domain\Media\MediaUsage;
 use NHK\Core\Infrastructure\Authority\WpdbAuthorityRepository;
 use NHK\Core\Shared\Migration\MigrationStatus;
 use NHK\Core\Shared\StagingRuntimeIdentityPolicy;
@@ -21,7 +23,7 @@ final class SpecimenAdminPage
 {
     private const SLUG = 'nhk-v3-specimens';
     private const CAPABILITY = 'nhk_ingest_articles';
-    private const AUTHORITY_ACTIONS = ['plan-create', 'plan-edit', 'submit-plan'];
+    private const AUTHORITY_ACTIONS = ['plan-create', 'plan-edit', 'submit-plan', 'save-contact'];
 
     private static ?string $authorityFailure = null;
     private static bool $reloadCurrentSpecimen = false;
@@ -39,6 +41,10 @@ final class SpecimenAdminPage
         if (!current_user_can(self::CAPABILITY)) wp_die('Bạn không có quyền quản lý hồ sơ hiện vật.');
         check_admin_referer(self::SLUG);
         try {
+            if ($action === 'save-contact') {
+                self::saveContact();
+                return;
+            }
             if (!self::writeAvailable() || ($action === 'plan-edit' && !self::stagingReady())) {
                 throw new \RuntimeException('SPECIMEN_WRITE_UNAVAILABLE');
             }
@@ -166,22 +172,26 @@ final class SpecimenAdminPage
             else echo '<p>Môi trường này chưa bật luồng tạo hiện vật.</p>';
         } else {
             self::renderInventory($repository);
+            self::renderContactSettings();
         }
 
-        echo '<details' . ($captureId !== '' ? ' open' : '') . '><summary>Mở hồ sơ tiếp nhận để bổ sung ảnh</summary>';
-        self::openForm('read', $captureId);
-        echo '<p><label for="nhk-capture-id">Mã hồ sơ tiếp nhận</label> ';
-        echo '<input class="regular-text" id="nhk-capture-id" name="capture_id" required value="' . esc_attr($captureId) . '"></p>';
-        submit_button('Mở hồ sơ', 'secondary');
-        echo '</form>';
-        if (self::specimenId($capture) !== '') {
-            $plan = $plan ?: (array) ($capture['supplemental_plan'] ?? []);
-            if ($plan !== []) self::renderPlan($captureId, $capture, $plan);
-            if (self::stagingReady() && !in_array($plan['status'] ?? '', ['READY_FOR_OWNER_APPROVAL', 'OWNER_CONFIRMED', 'APPLYING', 'PARTIAL'], true)) {
-                self::renderImages($captureId, $capture);
+        if (self::stagingReady() || $captureId !== '') {
+            echo '<details' . ($captureId !== '' ? ' open' : '') . '><summary>Ảnh từ hồ sơ tiếp nhận</summary>';
+            self::openForm('read', $captureId);
+            echo '<p><label for="nhk-capture-id">Mã hồ sơ tiếp nhận</label> ';
+            echo '<input class="regular-text" id="nhk-capture-id" name="capture_id" required value="' . esc_attr($captureId) . '"></p>';
+            submit_button('Mở hồ sơ', 'secondary');
+            echo '</form>';
+            if (self::specimenId($capture) !== '') {
+                $plan = $plan ?: (array) ($capture['supplemental_plan'] ?? []);
+                if ($plan !== []) self::renderPlan($captureId, $capture, $plan);
+                if (self::stagingReady() && !in_array($plan['status'] ?? '', ['READY_FOR_OWNER_APPROVAL', 'OWNER_CONFIRMED', 'APPLYING', 'PARTIAL'], true)) {
+                    self::renderImages($captureId, $capture);
+                }
             }
+            echo '</details>';
         }
-        echo '</details></div>';
+        echo '</div>';
     }
 
     private static function renderInventory(WpdbAuthorityRepository $repository): void
@@ -205,9 +215,9 @@ final class SpecimenAdminPage
             return;
         }
         if (self::writeAvailable()) echo '<p><a class="button button-primary" href="' . esc_url(self::pageUrl(['view' => 'create'])) . '">Tạo hiện vật</a></p>';
-        else echo '<p>Luồng tạo và sửa chưa được bật trong môi trường này.</p>';
+        else echo '<p>Tài khoản này chưa có quyền tạo hiện vật ở đây.</p>';
         echo '<form method="get"><input type="hidden" name="page" value="' . esc_attr(self::SLUG) . '">';
-        echo '<label for="nhk-specimen-search">Tìm theo tên hoặc số sê-ri</label> ';
+        echo '<label for="nhk-specimen-search">Tìm hiện vật theo tên</label> ';
         echo '<input type="search" id="nhk-specimen-search" name="specimen_search" value="' . esc_attr($query) . '"> ';
         submit_button('Tìm hiện vật', 'secondary', 'submit', false);
         echo '</form>';
@@ -215,10 +225,20 @@ final class SpecimenAdminPage
             echo '<p>Không có hiện vật phù hợp.</p>';
             return;
         }
-        echo '<table class="widefat striped"><thead><tr><th scope="col">Hiện vật</th><th scope="col">Số sê-ri</th></tr></thead><tbody>';
+        try {
+            $ids = array_map(static fn (AuthorityEntity $item): string => $item->canonicalId, $page['items']);
+            $images = apply_filters('nhk_v3_specimen_admin_thumbnails', [], $ids);
+        } catch (\RuntimeException) {
+            $images = [];
+            echo '<p role="status">Chưa tải được ảnh đại diện.</p>';
+        }
+        echo '<table class="widefat striped nhk-specimen-list"><thead><tr><th scope="col">Ảnh</th><th scope="col">Hiện vật</th></tr></thead><tbody>';
         foreach ($page['items'] as $entity) {
-            echo '<tr><th scope="row"><a href="' . esc_url(self::pageUrl(['specimen_id' => $entity->canonicalId])) . '">' . esc_html($entity->canonicalName) . '</a></th>';
-            echo '<td>' . esc_html((string) ($entity->payload['serial_number'] ?? '')) . '</td></tr>';
+            $image = $images[$entity->canonicalId]['representative'] ?? [];
+            $photo = $image['thumbnail_url'] ?? $image['url'] ?? '';
+            echo '<tr><td class="nhk-specimen-list-photo">';
+            if ($photo !== '') echo '<img src="' . esc_url($photo) . '" alt="" width="64" height="52" loading="lazy">';
+            echo '</td><th scope="row"><a href="' . esc_url(self::pageUrl(['specimen_id' => $entity->canonicalId])) . '">' . esc_html($entity->canonicalName) . '</a></th></tr>';
         }
         echo '</tbody></table>';
         if ($after !== '') echo '<p><a href="' . esc_url(self::pageUrl(['specimen_search' => $query])) . '">Về đầu danh sách</a></p>';
@@ -229,7 +249,6 @@ final class SpecimenAdminPage
     {
         echo '<p><a href="' . esc_url(self::pageUrl()) . '">Về danh sách hiện vật</a></p>';
         echo '<h2>' . esc_html($entity->canonicalName) . '</h2>';
-        if (!empty($entity->payload['serial_number'])) echo '<p>Số sê-ri ' . esc_html((string) $entity->payload['serial_number']) . '</p>';
         $request = new \WP_REST_Request('GET', '/nhk/v1/entity/specimen/' . $entity->stableKey);
         $response = rest_do_request($request);
         $data = $response->get_data();
@@ -240,11 +259,107 @@ final class SpecimenAdminPage
         else {
             $notes = (string) ($entity->payload['notes'] ?? '');
             if ($notes !== '') echo '<p>' . esc_html($notes) . '</p>';
-            foreach (SpecimenAdminWorkflow::OBSERVATIONS as $label) {
-                $value = $entity->payload['technical_observations'][$label] ?? null;
-                if (is_string($value) && $value !== '') echo '<p>' . esc_html($label . ' · ' . $value) . '</p>';
+            $technical = ['Số sê-ri' => $entity->payload['serial_number'] ?? '', ...array_intersect_key((array) ($entity->payload['technical_observations'] ?? []), array_flip(SpecimenAdminWorkflow::OBSERVATIONS))];
+            $technical = array_filter($technical, static fn (mixed $value): bool => is_string($value) && $value !== '');
+            if ($technical !== []) {
+                echo '<details><summary>Thông tin kỹ thuật</summary><dl>';
+                foreach ($technical as $label => $value) echo '<dt>' . esc_html($label) . '</dt><dd>' . esc_html($value) . '</dd>';
+                echo '</dl></details>';
             }
         }
+        self::renderAttachments($entity, is_array($data) && !$response->is_error() ? $data : []);
+    }
+
+    private static function renderContactSettings(): void
+    {
+        if (!current_user_can('manage_options')) return;
+        echo '<details><summary>Kênh liên hệ</summary>';
+        if (self::input($_GET, 'contact') === 'saved') echo '<p role="status">Đã lưu kênh liên hệ.</p>';
+        self::openForm('save-contact', '');
+        echo '<p><label for="nhk-specimen-contact">Đường dẫn nút “Hỏi về món này”</label><br>' .
+            '<input class="large-text" type="url" id="nhk-specimen-contact" name="contact_url" maxlength="2048" ' .
+            'value="' . esc_attr((string) get_option('nhk_specimen_contact_url', '')) . '"></p>';
+        submit_button('Lưu kênh liên hệ', 'secondary');
+        echo '</form></details>';
+    }
+
+    private static function saveContact(): void
+    {
+        if (!current_user_can('manage_options')) throw new \RuntimeException('SPECIMEN_APPROVAL_DENIED');
+        $raw = self::input($_POST, 'contact_url');
+        $url = esc_url_raw($raw, ['https']);
+        if ($raw !== '' && (!str_starts_with($url, 'https://') || wp_parse_url($url, PHP_URL_HOST) === null
+            || wp_parse_url($url, PHP_URL_USER) !== null || strlen($url) > 2048)) {
+            throw new \InvalidArgumentException('SPECIMEN_CONTACT_INVALID');
+        }
+        update_option('nhk_specimen_contact_url', $url, false);
+        if ((string) get_option('nhk_specimen_contact_url', '') !== $url) {
+            throw new \RuntimeException('SPECIMEN_CONTACT_NOT_SAVED');
+        }
+        if (wp_safe_redirect(self::pageUrl(['contact' => 'saved']))) exit;
+    }
+
+    private static function renderAttachments(AuthorityEntity $entity, array $detail): void
+    {
+        $canPropose = current_user_can('nhk_internal_content_operations') && current_user_can('nhk_create_proposals') && current_user_can('nhk_view_governance');
+        global $wpdb;
+        $covers = array_values(array_filter((new WpdbMediaUsageRepository($wpdb))->listByEndpoint('specimen', $entity->canonicalId),
+            static fn (MediaUsage $usage): bool => $usage->role === 'representative' && $usage->activeSlot !== 'retired'));
+        $coverReady = $wpdb->last_error === '' && count($covers) <= 1;
+        $cover = $coverReady ? ($covers[0] ?? null) : null;
+        echo '<section class="nhk-specimen-editor" data-nhk-specimen-editor data-specimen-id="' . esc_attr($entity->canonicalId) .
+            '" data-specimen-name="' . esc_attr($entity->canonicalName) . '" data-specimen-revision="' . esc_attr((string) $entity->revision) .
+            '" data-cover-usage="' . esc_attr($cover?->usageId ?? '') . '" data-cover-revision="' . esc_attr((string) ($cover?->revision ?? 0)) .
+            '" data-cover-media="' . esc_attr($cover?->mediaId ?? '') . '" data-cover-placement="' . esc_attr($cover?->placementKey ?? '') . '" data-queue-url="' .
+            esc_url(add_query_arg('page', 'nhk-v3-governance', admin_url('admin.php'))) . '">';
+        echo '<h3>Ảnh và video</h3>';
+        $media = (array) ($detail['media'] ?? []);
+        $pictures = array_merge([$media['representative'] ?? null], (array) ($media['gallery'] ?? []));
+        $seen = [];
+        foreach ($pictures as $image) {
+            $photo = $image['thumbnail_url'] ?? $image['url'] ?? '';
+            if ($photo === '' || isset($seen[$photo])) continue;
+            $seen[$photo] = true;
+            echo '<img class="nhk-specimen-editor-photo" src="' . esc_url($photo) . '" alt="' . esc_attr($image['alt'] ?? '') . '" width="96" height="76" loading="lazy">';
+        }
+        if ($canPropose && current_user_can('upload_files')) {
+            echo '<form data-specimen-upload><label for="nhk-specimen-files">Tải ảnh lên</label> ' .
+                '<input type="file" id="nhk-specimen-files" name="files[]" accept="image/jpeg,image/png,image/gif,image/webp" multiple required> ' .
+                '<button class="button">Tải ảnh</button></form>';
+            self::renderAttachmentPicker('media', 'Tìm ảnh trong thư viện', 'Chọn ảnh', $coverReady);
+            if (!$coverReady) echo '<p role="status">Cần đối chiếu ảnh đại diện hiện tại trước khi thay.</p>';
+        }
+        if ($canPropose) self::renderAttachmentPicker('video', 'Tìm video theo tên hoặc mã YouTube', 'Chọn video');
+        echo '<p data-specimen-result role="status"></p><ul data-specimen-receipts></ul>';
+
+        $links = [];
+        foreach (['brand', 'model', 'variant'] as $kind) {
+            $item = $detail['identity'][$kind] ?? [];
+            if (!empty($item['name']) && !empty($item['url'])) $links[$item['url']] = $item['name'];
+        }
+        if ($links !== []) {
+            echo '<h3>Đồng hồ liên quan</h3><ul>';
+            foreach ($links as $url => $name) echo '<li><a href="' . esc_url(home_url($url)) . '">' . esc_html($name) . '</a></li>';
+            echo '</ul>';
+        }
+        echo '</section>';
+    }
+
+    private static function renderAttachmentPicker(string $type, string $label, string $selection, bool $coverReady = false): void
+    {
+        $prefix = 'nhk-specimen-' . $type;
+        echo '<form data-specimen-search="' . esc_attr($type) . '"><label for="' . esc_attr($prefix . '-query') . '">' .
+            esc_html($label) . '</label> <input type="search" name="query" id="' . esc_attr($prefix . '-query') .
+            '" minlength="2" maxlength="120" required> <button class="button">Tìm</button></form>';
+        echo '<form data-specimen-bind="' . esc_attr($type) . '" hidden><label for="' . esc_attr($prefix . '-selection') . '">' .
+            esc_html($selection) . '</label> <select name="entity" id="' . esc_attr($prefix . '-selection') . '" required></select> ';
+        if ($type === 'media') {
+            echo '<label for="nhk-specimen-photo-role">Dùng làm</label> <select id="nhk-specimen-photo-role" name="role">' .
+                '<option value="gallery">Ảnh trong bộ</option>';
+            if ($coverReady) echo '<option value="representative">Ảnh đại diện</option>';
+            echo '</select> ';
+        }
+        echo '<button class="button">' . ($type === 'media' ? 'Gửi gắn ảnh' : 'Gửi gắn video') . '</button></form>';
     }
 
     private static function renderFields(?AuthorityEntity $entity = null): void
@@ -253,7 +368,6 @@ final class SpecimenAdminPage
         self::openForm($entity === null ? 'plan-create' : 'plan-edit', '');
         if ($entity === null) {
             self::textField('name', 'Tên hiện vật', self::input($_POST, 'name'), true);
-            self::textField('serial_number', 'Số sê-ri', self::input($_POST, 'serial_number'));
         } else {
             echo '<input type="hidden" name="specimen_id" value="' . esc_attr($entity->canonicalId) . '">' .
                 '<input type="hidden" name="specimen_revision" value="' . esc_attr((string) $entity->revision) . '">';
@@ -261,7 +375,11 @@ final class SpecimenAdminPage
         $submitted = self::$reloadCurrentSpecimen ? [] : $_POST;
         $notes = is_string($submitted['notes'] ?? null) ? self::input($submitted, 'notes') : (string) ($entity?->payload['notes'] ?? '');
         echo '<p><label for="nhk-specimen-notes">Giới thiệu hiện vật</label></p>';
-        echo '<textarea id="nhk-specimen-notes" name="notes" maxlength="10000" class="large-text" rows="4">' . esc_textarea($notes) . '</textarea>';
+        echo '<textarea id="nhk-specimen-notes" name="notes" maxlength="10000" class="large-text" rows="6">' . esc_textarea($notes) . '</textarea>';
+        if ($entity === null) echo '<p>Ảnh và video có thể bổ sung sau khi tạo hiện vật.</p>';
+        $technicalOpen = array_filter(array_intersect_key($submitted, array_flip(['serial_number', ...array_keys(SpecimenAdminWorkflow::OBSERVATIONS)])), static fn (mixed $value): bool => is_string($value) && $value !== '') !== [];
+        echo '<details' . ($technicalOpen ? ' open' : '') . '><summary>Thông tin kỹ thuật (tùy chọn)</summary>';
+        if ($entity === null) self::textField('serial_number', 'Số sê-ri', self::input($submitted, 'serial_number'));
         $observations = $entity?->payload['technical_observations'] ?? [];
         if (is_array($observations)) {
             foreach (SpecimenAdminWorkflow::OBSERVATIONS as $key => $label) {
@@ -272,7 +390,8 @@ final class SpecimenAdminPage
         } else {
             echo '<p>Dữ liệu kỹ thuật cũ cần được đối chiếu trước khi sửa.</p>';
         }
-        submit_button($entity === null ? 'Kiểm tra trùng và xem kế hoạch' : 'Xem lại thay đổi');
+        echo '</details>';
+        submit_button($entity === null ? 'Xem lại trước khi tạo' : 'Xem lại thay đổi');
         echo '</form>';
     }
 
@@ -445,6 +564,8 @@ final class SpecimenAdminPage
             'SPECIMEN_FIELDS_INVALID' => 'Kiểm tra các trường thông tin và độ dài nội dung.',
             'SPECIMEN_NO_CHANGES' => 'Thông tin hiện vật chưa có thay đổi.',
             'SPECIMEN_OBSERVATIONS_NEED_REVIEW' => 'Dữ liệu kỹ thuật cũ cần được đối chiếu trước khi sửa.',
+            'SPECIMEN_CONTACT_NOT_SAVED' => 'Chưa xác minh được kênh liên hệ đã lưu.',
+            'SPECIMEN_CONTACT_INVALID' => 'Nhập đường dẫn liên hệ bắt đầu bằng https://.',
             'SPECIMEN_CREATE_BUSY' => 'Một hồ sơ khác đang được lưu. Hãy thử lại sau.',
             'SPECIMEN_SERIAL_NEEDS_REVIEW' => 'Có hồ sơ dùng số sê-ri này. Hãy tìm theo số sê-ri và đối chiếu hiện vật trước khi tiếp tục.',
             default => preg_match('/^[A-Z][A-Z0-9_]{2,100}$/D', $error->getMessage()) === 1

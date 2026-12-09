@@ -261,7 +261,7 @@ final class FrontendPresentationContractTest extends TestCase
         self::assertStringContainsString("if ((\$catalogue['status'] ?? '') !== 'available')", $collection);
         self::assertStringContainsString('Kho hiện vật tạm thời chưa thể tải.', $collection);
         self::assertStringContainsString('elseif ($items === [])', $collection);
-        self::assertStringContainsString('Chưa có hiện vật đủ điều kiện hiển thị.', $collection);
+        self::assertStringContainsString('Chưa có hiện vật để trưng bày.', $collection);
     }
 
     public function test_homepage_hero_layout_has_a_bounded_media_column_without_fixed_viewport_height(): void

@@ -311,6 +311,168 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mediaUsageWorkspace);
     else mediaUsageWorkspace();
 
+    function specimenComposer() {
+        var editor = document.querySelector('[data-nhk-specimen-editor]');
+        if (!editor) return;
+        var config = window.nhkV3Admin || {};
+        if (!config.root || !config.nonce) return;
+        var status = editor.querySelector('[data-specimen-result]');
+        var receipts = editor.querySelector('[data-specimen-receipts]');
+        var specimenId = editor.dataset.specimenId;
+        var actions = new Map();
+
+        async function request(path, body) {
+            var headers = {'X-WP-Nonce': config.nonce};
+            var options = {headers: headers};
+            if (body) {
+                options.method = 'POST';
+                if (body instanceof FormData) options.body = body;
+                else {
+                    headers['Content-Type'] = 'application/json';
+                    options.body = JSON.stringify(body);
+                }
+            }
+            var response = await fetch(config.root + 'nhk/v1/admin/' + path, options);
+            var result = await response.json();
+            if (!response.ok) throw new Error(result.message || 'Máy chủ không xử lý được thao tác này.');
+            return result;
+        }
+
+        function run(form, busy, task) {
+            form.addEventListener('submit', async function (event) {
+                event.preventDefault();
+                if (editor.hasAttribute('aria-busy')) return;
+                editor.setAttribute('aria-busy', 'true');
+                status.textContent = busy;
+                try {
+                    await task(form);
+                } catch (error) {
+                    status.textContent = error.message || 'Không xác minh được kết quả.';
+                } finally {
+                    editor.removeAttribute('aria-busy');
+                }
+            });
+        }
+
+        function fillPicker(type, rows) {
+            var picker = editor.querySelector('[data-specimen-bind="' + type + '"]');
+            var options = picker.elements.entity;
+            options.replaceChildren(new Option('Chọn từ kết quả', ''));
+            for (var row of rows) {
+                if (!row.id || !row.title) continue;
+                options.add(new Option(row.title, row.id));
+            }
+            options.value = options.length === 2 ? options.options[1].value : '';
+            picker.hidden = options.length < 2;
+        }
+
+        function showReceipt(result, kind) {
+            var state = result.proposal_state || result.state;
+            var id = result.proposal_id;
+            if (!id) throw new Error('Chưa nhận được mã đề xuất.');
+            if (state === 'applied') status.textContent = kind + ' đã được gắn. Tải lại trang để xem.';
+            else if (state === 'submitted' || state === 'approved') status.textContent = kind + ' đã gửi duyệt.';
+            else if (state === 'draft') status.textContent = 'Đã tạo đề xuất gắn ' + kind.toLowerCase() + '. Mở để gửi duyệt.';
+            else status.textContent = 'Đã nhận đề xuất nhưng chưa xác minh được việc áp dụng.';
+            var url = new URL(editor.dataset.queueUrl);
+            url.searchParams.set('search', id);
+            var item = document.createElement('li');
+            var link = document.createElement('a');
+            link.href = url.href;
+            link.textContent = 'Xem đề xuất ' + kind.toLowerCase() + ' trong hàng đợi';
+            item.append(link);
+            receipts.prepend(item);
+        }
+
+        editor.querySelectorAll('[data-specimen-search]').forEach(function (form) {
+            run(form, 'Đang tìm…', async function () {
+                var type = form.dataset.specimenSearch;
+                fillPicker(type, []);
+                var parameters = new URLSearchParams({domain: type, q: form.elements.query.value.trim()});
+                var result = await request('workbench/search?' + parameters);
+                var rows = type === 'media'
+                    ? (result.groups?.media || []).filter(function (row) { return row.public_state === 'public' && !row.placeholder; })
+                    : (result.groups?.videos || []).filter(function (row) { return row.active; });
+                fillPicker(type, rows);
+                status.textContent = rows.length ? 'Chọn một kết quả để gắn vào hiện vật.' : 'Không tìm thấy kết quả phù hợp.';
+            });
+        });
+
+        var upload = editor.querySelector('[data-specimen-upload]');
+        if (upload) {
+            var batchKey = '';
+            upload.elements['files[]'].addEventListener('change', function () { batchKey = ''; });
+            run(upload, 'Đang tải ảnh…', async function (form) {
+                var files = Array.from(form.elements['files[]'].files);
+                if (files.length < 1 || files.length > 20) throw new Error('Chọn từ 1 đến 20 ảnh.');
+                if (!batchKey) batchKey = 'specimen-upload-' + crypto.randomUUID();
+                var body = new FormData();
+                body.append('idempotency_key', batchKey);
+                files.forEach(function (file, index) {
+                    body.append('files[]', file);
+                    body.append('items[' + index + '][title]', editor.dataset.specimenName + ' – ' + file.name);
+                });
+                var result = await request('media/upload', body);
+                var rows = (result.items || []).filter(function (item) {
+                    return item.media_id && item.attachment_readback_status === 'verified';
+                }).map(function (item) {
+                    return {id: item.media_id, title: item.original_filename || item.filename};
+                });
+                fillPicker('media', rows);
+                if (!rows.length) {
+                    throw new Error(result.errors?.[0]?.code || 'Ảnh chưa được xác minh sau khi tải.');
+                }
+                status.textContent = 'Đã tải ' + rows.length + ' ảnh.' + (result.failed ? ' Có ' + result.failed + ' tệp lỗi.' : '') +
+                    ' Chọn ảnh và cách hiển thị để gắn vào hiện vật.';
+                if (!result.failed) form.reset();
+            });
+        }
+
+        editor.querySelectorAll('[data-specimen-bind]').forEach(function (form) {
+            run(form, 'Đang gửi…', async function () {
+                var id = form.elements.entity.value;
+                if (!id) throw new Error('Hãy chọn một kết quả.');
+                if (form.dataset.specimenBind === 'video') {
+                    showReceipt(await request('video-relation', {video_id: id, target_id: specimenId, target_type: 'specimen'}), 'Video');
+                    return;
+                }
+                var role = form.elements.role.value;
+                var cover = role === 'representative';
+                if (cover && editor.dataset.coverMedia === id) {
+                    status.textContent = 'Ảnh này đang là ảnh đại diện.';
+                    return;
+                }
+                var replacement = cover && editor.dataset.coverUsage !== '';
+                var key = id + ':' + role;
+                if (!actions.has(key)) actions.set(key, 'specimen-media-' + crypto.randomUUID());
+                var body = {
+                    idempotency_key: actions.get(key),
+                    operation: replacement ? 'replace' : 'add',
+                    media: {id: id},
+                    target: {type: 'specimen', id: specimenId},
+                    role: role,
+                    target_revision: Number(editor.dataset.specimenRevision),
+                    placement_key: cover ? (editor.dataset.coverPlacement || role) : 'specimen-photo:' + id,
+                    selection_source: 'USER_EXPLICIT',
+                    selection_policy: 'PINNED'
+                };
+                if (replacement) {
+                    body.usage_id = editor.dataset.coverUsage;
+                    body.expected_usage_revision = Number(editor.dataset.coverRevision);
+                }
+                var result = await request('media/usage', body);
+                showReceipt(result, 'Ảnh');
+                if (cover && result.proposal_state === 'applied') {
+                    form.elements.role.querySelector('option[value="representative"]').disabled = true;
+                    status.textContent = 'Ảnh đại diện đã đổi. Tải lại trang trước khi đổi tiếp.';
+                }
+            });
+        });
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', specimenComposer);
+    else specimenComposer();
+
     function homeHeroWorkspace() {
         var root = document.querySelector('[data-nhk-hero-config]');
         if (!root) return;

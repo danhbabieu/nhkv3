@@ -5,6 +5,7 @@ namespace NHK\Tests\Unit;
 
 use NHK\Core\Application\Media\MediaOwnerCapability;
 use NHK\Core\Application\Media\MediaOwnerCapabilityRegistry;
+use NHK\Core\Domain\Graph\{EndpointTypeRegistry, FakeEndpointResolver};
 use NHK\Core\Domain\Media\MediaUsageRoleRegistry;
 use PHPUnit\Framework\TestCase;
 
@@ -28,6 +29,16 @@ final class MediaOwnerCapabilityRegistryTest extends TestCase
         self::assertTrue($capability->requiresProjection);
         self::assertTrue($capability->requiresPublicSurface);
         self::assertTrue($capability->requiresFrontendReadback);
+    }
+
+    public function test_specimen_gallery_uses_the_existing_role_without_expanding_other_owners(): void
+    {
+        $endpoints = new EndpointTypeRegistry();
+        $endpoints->register('specimen', new FakeEndpointResolver('specimen', []));
+        $endpoints->register('product', new FakeEndpointResolver('product', []));
+        $registry = MediaOwnerCapabilityRegistry::fromEndpointRegistry($endpoints);
+        self::assertTrue($registry->forEndpoint('specimen')->supportsRole(MediaUsageRoleRegistry::GALLERY));
+        self::assertFalse($registry->forEndpoint('product')->supportsRole(MediaUsageRoleRegistry::GALLERY));
     }
 
     public function test_unknown_or_unsupported_endpoint_is_not_inferred(): void

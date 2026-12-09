@@ -233,6 +233,11 @@ final class Plugin {
             $publicEvidence = new WpdbEvidenceRepository($wpdb);
             $publicKnowledge = new EntityKnowledgeProjection($publicClaims, $publicEvidence, $publicSources, $publicStatus, $publicSourceDisplayPolicy);
             $publicEntityMedia = new EntityMediaProjection($publicMedia, $publicAssets, $publicUsages, new SemanticSuitabilityPolicy(), new \NHK\Core\Infrastructure\Media\WpdbArticleMediaBlueprintRepository($wpdb));
+            if (is_admin()) {
+                add_filter('nhk_v3_specimen_admin_thumbnails', static function (array $images, array $ids) use ($publicEntityMedia): array {
+                    return $publicEntityMedia->representativesForSpecimens($ids);
+                }, 10, 2);
+            }
             $publicCatalogue = new SpecimenCatalogueQuery($publicAuthority, $publicTypes, $publicGraph, $publicRoutes, knowledge: static fn (string $type, string $id): array => $publicKnowledge->forSubject($id), media: static fn (string $type, string $id): array => $publicEntityMedia->forEntity($type, $id), specimenMediaBatch: $publicEntityMedia->representativesForSpecimens(...));
             $readSpecimenCatalogue = static function (array $result, int $page, int $limit, array $request) use ($publicCatalogue, $publicStatus, $publicRoutes): array {
                 if (!$publicStatus->authorityStorageReady()) return $result;

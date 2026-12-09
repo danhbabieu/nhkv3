@@ -13,7 +13,7 @@ foreach ($args['labels'] as $group => $label) {
 if (!$groups) return;
 ?>
 <section class="catalogue-relations">
-  <h2>Tri thức liên quan</h2>
+  <h2>Khám phá thêm</h2>
   <?php foreach (['Liên quan trực tiếp', 'Tham khảo'] as $scope): if (empty($groups[$scope])) continue; ?>
     <h3><?php echo esc_html($scope); ?></h3>
     <ul><?php foreach ($groups[$scope] as $url => [$label, $title]): ?>

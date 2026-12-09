@@ -9,6 +9,7 @@ $catalogue = $archive
     : apply_filters('nhk_v3_specimen_catalogue', ['status' => 'unavailable'], $page, $limit, $_GET);
 $selection = $catalogue['selection'] ?? ['clock_type' => [], 'brand' => [], 'order' => 'default'];
 $items = $catalogue['items'] ?? [];
+$hasFilter = !empty($selection['clock_type']) || !empty($selection['brand']) || trim((string) ($selection['nhk_entity_q'] ?? '')) !== '';
 $groups = $catalogue['facets']['clock_type'] ?? [];
 $archiveUrl = home_url('/hien-vat/');
 $action = $archive ? $archiveUrl : home_url('/');
@@ -26,7 +27,7 @@ $action = $archive ? $archiveUrl : home_url('/');
       <?php endforeach; ?>
     </nav>
   <?php endif; ?>
-  <?php if (($catalogue['facets'] ?? []) !== []): ?>
+  <?php if ($archive && ($catalogue['status'] ?? '') === 'available'): ?>
     <form method="get" action="<?php echo esc_url($action . '#hien-vat-suu-tam'); ?>">
       <?php foreach (['clock_type' => 'Loại đồng hồ', 'brand' => 'Thương hiệu'] as $facet => $label): ?>
         <?php if (!empty($catalogue['facets'][$facet])): ?>
@@ -45,14 +46,14 @@ $action = $archive ? $archiveUrl : home_url('/');
           <option value="updated" <?php selected($selection['order'], 'updated'); ?>>Mới cập nhật</option>
         </select>
       </label>
-      <button type="submit">Áp dụng</button>
+      <button type="submit">Lọc hiện vật</button>
       <a href="<?php echo esc_url($action . '#hien-vat-suu-tam'); ?>">Xóa bộ lọc</a>
     </form>
   <?php endif; ?>
   <?php if (($catalogue['status'] ?? '') !== 'available'): ?>
     <p>Kho hiện vật tạm thời chưa thể tải.</p>
   <?php elseif ($items === []): ?>
-    <p>Chưa có hiện vật đủ điều kiện hiển thị.</p>
+    <p><?php echo $hasFilter ? 'Không tìm thấy hiện vật phù hợp.' : 'Chưa có hiện vật để trưng bày.'; ?></p>
   <?php else: ?>
     <div class="specimen-collection-grid">
       <?php foreach ($items as $item): ?>
@@ -60,16 +61,17 @@ $action = $archive ? $archiveUrl : home_url('/');
         $image = $item['media']['representative'] ?? [];
         $imageUrl = $image['thumbnail_url'] ?? $image['url'] ?? '';
         $name = (string) $item['name'];
-        $brand = $item['identity']['brand']['name'] ?? '';
+        $summary = wp_trim_words((string) ($item['summary'] ?? ''), 25);
+        $url = nhk_v3_public_url($item['url'] ?? null);
         ?>
-        <article>
-          <a href="<?php echo esc_url(nhk_v3_public_url($item['url'])); ?>">
+        <article class="specimen-collection-card">
+          <a href="<?php echo esc_url($url); ?>">
             <?php if ($imageUrl !== ''): ?>
-              <img src="<?php echo esc_url($imageUrl); ?>" alt="<?php echo esc_attr((string) ($image['alt'] ?? '')); ?>" loading="lazy" decoding="async">
+              <img src="<?php echo esc_url($imageUrl); ?>" alt="" loading="lazy" decoding="async">
             <?php endif; ?>
             <?php if ($archive): ?><h2><?php echo esc_html($name); ?></h2><?php else: ?><h3><?php echo esc_html($name); ?></h3><?php endif; ?>
           </a>
-          <?php if ($brand !== ''): ?><p><?php echo esc_html(nhk_v3_public_brand_text($brand)); ?></p><?php endif; ?>
+          <?php if ($summary !== ''): ?><p><?php echo esc_html($summary); ?></p><?php endif; ?>
         </article>
       <?php endforeach; ?>
     </div>

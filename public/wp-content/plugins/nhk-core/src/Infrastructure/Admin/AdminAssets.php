@@ -18,18 +18,19 @@ final class AdminAssets
     {
         if (!self::isNhkScreen($hookSuffix) || self::$pluginFile === '') return;
 
+        $path = dirname(self::$pluginFile) . '/assets/admin/';
         $version = defined('NHK_CORE_VERSION') ? (string) NHK_CORE_VERSION : '0.1.0';
         wp_enqueue_style(
             'nhk-v3-admin-workbench',
             plugins_url('assets/admin/admin-workbench.css', self::$pluginFile),
             [],
-            $version
+            is_file($path . 'admin-workbench.css') ? (string) filemtime($path . 'admin-workbench.css') : $version
         );
         wp_enqueue_script(
             'nhk-v3-admin-workbench',
             plugins_url('assets/admin/admin-workbench.js', self::$pluginFile),
             [],
-            $version,
+            is_file($path . 'admin-workbench.js') ? (string) filemtime($path . 'admin-workbench.js') : $version,
             true
         );
         wp_localize_script('nhk-v3-admin-workbench', 'nhkV3Admin', [
