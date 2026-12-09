@@ -133,6 +133,34 @@ final class DictionaryMutationContractTest extends TestCase
         self::assertSame(1, $invalidations);
     }
 
+    public function test_entry_update_does_not_turn_omitted_fields_into_null_writes(): void
+    {
+        $entries = new class {
+            public array $updates = [];
+            public function updateCuration(array $input): array
+            {
+                $this->updates[] = $input;
+                return $input;
+            }
+        };
+        $service = new DictionaryMutationService($this->conceptRepository(), entryRepository: $entries);
+        $edit = [
+            'entry_id' => 'entry-1',
+            'expected_entry_revision' => 3,
+            'idempotency_key' => 'admin-edit-1',
+            'sense_patch' => ['sense_id' => 'sense-1', 'expected_revision' => 2, 'definition' => 'Nghĩa đã sửa'],
+        ];
+
+        self::assertSame($edit['sense_patch'], $service->updateEntry($edit)['entry']['sense_patch']);
+        self::assertArrayNotHasKey('preferred_form', $entries->updates[0]);
+        self::assertArrayNotHasKey('locale', $entries->updates[0]);
+        self::assertArrayNotHasKey('entry_context', $entries->updates[0]);
+
+        $service->updateEntry(['entry_id' => 'entry-1', 'expected_entry_revision' => 4, 'idempotency_key' => 'admin-edit-2', 'locale' => null]);
+        self::assertArrayHasKey('locale', $entries->updates[1]);
+        self::assertNull($entries->updates[1]['locale']);
+    }
+
     public function test_entry_lifecycle_requires_entry_repository_and_returns_read_back(): void
     {
         $repo = new class implements DictionaryConceptRepository {

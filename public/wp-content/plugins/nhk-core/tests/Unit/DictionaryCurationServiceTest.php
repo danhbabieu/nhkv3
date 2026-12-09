@@ -138,6 +138,23 @@ final class DictionaryCurationServiceTest extends TestCase
         self::assertNull($approved->destinationUrl);
     }
 
+    public function test_standalone_approval_accepts_empty_persisted_destination_fields(): void
+    {
+        $candidate = new DictionaryCandidate('candidate-standalone', 'cóc hãm', hash('sha256', '{}'),
+            ['Cóc hãm'], DictionaryCandidateState::NEEDS_REVIEW, [], [], 1, 'a', 'b', 1);
+        $concept = new DictionaryConcept('standalone-sense', 'Cóc hãm', 'Một chi tiết cơ khí.',
+            DictionaryConcept::DRAFT, '', '', '', ['public_slug' => 'coc-ham'], 1);
+        [$candidates, $concepts] = $this->repositories($candidate, $concept);
+        $service = new DictionaryCurationService($candidates, $concepts,
+            destinationValidator: static fn (): bool => false);
+
+        $approved = $service->approveConcept($concept->conceptId, 1, '', '');
+        self::assertSame(DictionaryConcept::APPROVED, $approved->status);
+        self::assertNull($approved->destinationType);
+        self::assertNull($approved->destinationId);
+        self::assertSame('coc-ham', $approved->context['public_slug']);
+    }
+
     private function repositories(DictionaryCandidate $candidate, ?DictionaryConcept $existingConcept = null): array
     {
         $candidateRepo = new class($candidate) implements DictionaryCandidateRepository {

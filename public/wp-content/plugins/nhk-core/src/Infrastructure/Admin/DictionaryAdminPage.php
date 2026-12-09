@@ -23,19 +23,22 @@ final class DictionaryAdminPage
         add_action('admin_post_nhk_dictionary_approve', [self::class, 'approve']);
         add_action('admin_post_nhk_dictionary_edit', [self::class, 'edit']);
         add_action('admin_post_nhk_dictionary_lifecycle', [self::class, 'lifecycle']);
+        add_action('admin_post_nhk_dictionary_entry_workbench', static fn () => DictionaryEntryAdmin::submit(self::$runtime));
     }
 
     public static function render(): void
     {
         self::authorize();
         $runtime = self::$runtime;
-        echo '<div class="wrap"><h1>Từ điển — hộp thư duyệt</h1>';
+        echo '<div class="wrap"><h1>Từ điển</h1>';
         if (!$runtime || !$runtime->available()) { echo '<div class="notice notice-warning"><p>Dictionary storage chưa sẵn sàng. Không hiển thị kết quả rỗng giả.</p></div></div>'; return; }
+        DictionaryEntryAdmin::render($runtime);
+        echo '<details><summary>Hàng đợi đề xuất và mục từ tương thích</summary>';
         echo '<p>Candidate tự động chỉ là gợi ý; không tự tạo Knowledge, Evidence hay Graph relation.</p>';
         self::renderDrafts($runtime);
         self::renderManagedConcepts($runtime);
         self::renderCandidates($runtime);
-        echo '</div>';
+        echo '</details></div>';
     }
 
     private static function renderDrafts(DictionaryRuntime $runtime): void
