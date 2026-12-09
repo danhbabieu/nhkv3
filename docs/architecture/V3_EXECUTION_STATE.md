@@ -29,6 +29,15 @@ release base instead contains a bounded historical maintenance amendment.
 This checkpoint grants no Production write authority. Live acceptance requires
 a verified build and an explicitly authorized staging scope before apply.
 
+
+A follow-up creation test joins the Admin application workflow to MCP
+transport, Capture planning, Governance Controlled Apply and Authority
+read-back using in-memory repositories. It creates exactly one active
+Specimen, projects its `/hien-vat/` URL, verifies no Article or Product is
+created, and confirms that an exact replay preserves the Capture and
+Specimen. This evidence does not verify the deployed WordPress form,
+staging scope signing or a live URL.
+
 ## Checkpoint — 2026-12-08 — Dictionary alphabet and numbered pagination
 
 The public Dictionary archive has a Vietnamese letter index and numbered

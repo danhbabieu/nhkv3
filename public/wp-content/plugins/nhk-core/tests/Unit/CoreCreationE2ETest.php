@@ -3,8 +3,10 @@ declare(strict_types=1);
 
 namespace NHK\Tests\Unit;
 
-use NHK\Core\Application\Authority\{AuthorityIntentPlanner, AuthorityService};
+use NHK\Core\Application\Authority\{AuthorityIntentPlanner, AuthorityService, SpecimenAdminWorkflow};
 use NHK\Core\Application\Capture\{AuthorityCaptureService, EditorialCaptureCoordinator};
+use NHK\Core\Application\Catalogue\SpecimenCatalogueQuery;
+use NHK\Core\Application\Entity\PublicRouteResolver;
 use NHK\Core\Application\Governance\{AuthorityProposalExecutor, CanonicalApplyReadBackVerifier, ControlledApplyService, GovernedAuthorityPlanExecutor, GovernanceService};
 use NHK\Core\Application\Semantic\{ArticleComposer, CanonicalAuthoritySubjectResolver, ClaimRetrievalEngine, SubjectResolutionService, TextInputInterpreter};
 use NHK\Core\Application\Mcp\{McpGovernanceHandler, McpReadHandler, McpTransport};
@@ -20,6 +22,61 @@ use PHPUnit\Framework\TestCase;
 
 final class CoreCreationE2ETest extends TestCase
 {
+    public function test_admin_approval_creates_one_specimen_and_replays_the_same_public_record(): void
+    {
+        $runtime = $this->runtime();
+        $workflow = new SpecimenAdminWorkflow(
+            $runtime['authorityRepo'],
+            $runtime['captures'],
+            static function (array $packet) use ($runtime): array {
+                $response = $runtime['transport']->dispatch([
+                    'jsonrpc' => '2.0',
+                    'id' => 1,
+                    'method' => 'tools/call',
+                    'params' => ['name' => 'nhk.capture.ingest', 'arguments' => $packet],
+                ]);
+                self::assertSame(200, $response['status']);
+                $result = $response['body']['result'];
+                self::assertArrayHasKey('structuredContent', $result, json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+                return $result['structuredContent'];
+            },
+            static fn (): bool => true,
+        );
+        $name = 'Đồng hồ để bàn kiểm thử';
+        $fields = ['serial_number' => 'TEST-SPECIMEN-01', 'notes' => 'Hiện vật mẫu trong bộ kiểm thử.', 'movement' => 'Cơ'];
+        $checkpoint = $this->checkpoint($runtime);
+        $id = $workflow->plan(10, $name, $fields, $checkpoint);
+        $review = $workflow->review($id, 10);
+        self::assertSame([], $runtime['authority']->list('specimen'));
+        self::assertSame('CREATE', $review['candidate']['action']);
+        $workflow->submit($id, 10, $review['revision'], $review['fingerprint'], $checkpoint);
+
+        $record = $runtime['captures']->findById($id);
+        self::assertSame('APPLIED', $record->status);
+        self::assertNull($record->articleId);
+        $readBack = $record->context['authority_result']['result']['apply_results'][0]['canonical_readback'];
+        self::assertSame('specimen', $readBack['entity_type']);
+        self::assertTrue($readBack['active']);
+        $specimen = $runtime['authorityRepo']->findByCanonicalId($readBack['canonical_id']);
+        self::assertSame($name, $specimen->canonicalName);
+        self::assertSame($fields['serial_number'], $specimen->payload['serial_number']);
+        self::assertSame(['Bộ máy' => 'Cơ'], $specimen->payload['technical_observations']);
+
+        $catalogue = new SpecimenCatalogueQuery(
+            $runtime['authorityRepo'], $runtime['types'], $runtime['graph'],
+            new PublicRouteResolver($runtime['authorityRepo'], $runtime['types']),
+        );
+        $public = $catalogue->detail('specimen', $specimen->stableKey);
+        self::assertSame($name, $public['name']);
+        self::assertStringStartsWith('/hien-vat/', $public['url']);
+
+        self::assertSame($id, $workflow->plan(10, $name, $fields, $checkpoint));
+        $workflow->submit($id, 10, $review['revision'], $review['fingerprint'], $checkpoint);
+        self::assertCount(1, $runtime['authority']->list('specimen'));
+        self::assertSame([], $runtime['authority']->list('product'));
+        self::assertSame($record->revision, $runtime['captures']->findById($id)->revision);
+    }
+
     public function test_mcp_brand_plan_apply_readback_and_replay_reuse_the_same_canonical_identity(): void
     {
         $runtime = $this->runtime();
@@ -265,7 +322,7 @@ final class CoreCreationE2ETest extends TestCase
         $authorityCapture = new AuthorityCaptureService($captures, $authorityPlannerCallback, null, $authorityApplyCallback);
         $documentation = new \NHK\Core\Application\Mcp\McpDocumentationRegistry();
         $transport = new McpTransport($this->readHandler(), $mcpGovernance, static fn (string $capability): bool => true, documentation: $documentation, authorityCapture: $authorityCapture);
-        return ['types' => $types, 'authorityRepo' => $authorityRepo, 'authority' => $authority, 'captures' => $captures, 'planner' => $planner, 'authorityCapture' => $authorityCapture, 'authorityPlannerCallback' => $authorityPlannerCallback, 'authorityApplyCallback' => $authorityApplyCallback, 'mcpGovernance' => $mcpGovernance, 'documentation' => $documentation, 'transport' => $transport];
+        return ['types' => $types, 'authorityRepo' => $authorityRepo, 'authority' => $authority, 'graph' => $graph, 'captures' => $captures, 'planner' => $planner, 'authorityCapture' => $authorityCapture, 'authorityPlannerCallback' => $authorityPlannerCallback, 'authorityApplyCallback' => $authorityApplyCallback, 'mcpGovernance' => $mcpGovernance, 'documentation' => $documentation, 'transport' => $transport];
     }
 
     /** @param array<string,mixed> $runtime @return array<string,mixed> */
