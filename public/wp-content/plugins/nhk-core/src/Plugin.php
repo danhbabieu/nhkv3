@@ -2460,6 +2460,7 @@ final class Plugin {
             do_action('nhk_mcp_register_tools', McpToolCatalog::tools(), $mcpRead, $mcpGovernance);
         });
         add_action('admin_menu', [AdminPage::class, 'register']);
+        \NHK\Core\Infrastructure\Admin\AdminAssets::register($pluginFile);
         add_action('admin_enqueue_scripts', static function (string $hookSuffix) use ($pluginFile): void {
             $page = isset($_GET['page']) ? sanitize_key((string) $_GET['page']) : '';
             if (!AdminShell::isNhkScreen($hookSuffix, $page)) return;
@@ -2473,11 +2474,6 @@ final class Plugin {
                 'nonce' => wp_create_nonce('wp_rest'),
             ]);
             wp_enqueue_script('nhk-v3-admin-shell');
-            if (str_starts_with($page, 'nhk-v3')) {
-                wp_register_script('nhk-v3-admin-workbench', plugins_url('assets/admin/admin-workbench.js', $pluginFile), [], $version, true);
-                wp_localize_script('nhk-v3-admin-workbench', 'nhkV3Admin', ['root' => esc_url_raw(rest_url('nhk/v1/')), 'nonce' => wp_create_nonce('wp_rest')]);
-                wp_enqueue_script('nhk-v3-admin-workbench');
-            }
         });
     }
     private static function canonicalInventory(EntityTypeRegistry $types, object $authority, object $media, object $videos, object $claims, object $sources, object $evidence): CanonicalInventoryService
