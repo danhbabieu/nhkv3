@@ -7,7 +7,8 @@ use NHK\Core\Application\Authority\{AuthorityIntentPlanner, AuthorityService, Sp
 use NHK\Core\Application\Capture\{AuthorityCaptureService, EditorialCaptureCoordinator};
 use NHK\Core\Application\Catalogue\SpecimenCatalogueQuery;
 use NHK\Core\Application\Entity\PublicRouteResolver;
-use NHK\Core\Application\Governance\{AuthorityProposalExecutor, CanonicalApplyReadBackVerifier, ControlledApplyService, GovernedAuthorityPlanExecutor, GovernanceService};
+use NHK\Core\Application\Governance\{AuthorityProposalExecutor, CanonicalApplyReadBackVerifier, ControlledApplyService, GovernedAuthorityPlanExecutor, GovernanceService, OperationScopedStagingGuard, ProductionSpecimenCreation};
+use NHK\Core\Application\Runtime\SemanticWritePolicyResolver;
 use NHK\Core\Application\Semantic\{ArticleComposer, CanonicalAuthoritySubjectResolver, ClaimRetrievalEngine, SubjectResolutionService, TextInputInterpreter};
 use NHK\Core\Application\Mcp\{McpGovernanceHandler, McpReadHandler, McpTransport};
 use NHK\Core\Contracts\Authority\AuthorityRepository;
@@ -18,27 +19,47 @@ use NHK\Core\Domain\Graph\{EndpointTypeRegistry, GraphEdge};
 use NHK\Core\Infrastructure\Graph\{AuthorityEndpointResolver, InMemoryAuditSink};
 use NHK\Core\Shared\Uuid\UuidCodec;
 use NHK\Tests\Support\{InMemoryAuthorityRepository, InMemoryGraphRepository, InMemoryProposalRepository};
+use PHPUnit\Framework\Attributes\{PreserveGlobalState, RunInSeparateProcess};
 use PHPUnit\Framework\TestCase;
 
 final class CoreCreationE2ETest extends TestCase
 {
     public function test_admin_approval_creates_one_specimen_and_replays_the_same_public_record(): void
     {
-        $runtime = $this->runtime();
+        $this->checkAdminCreation(false);
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_production_admission_applies_only_the_current_wordpress_admin_confirmation(): void
+    {
+        require dirname(__DIR__) . '/Support/ProductionSpecimenAdminStubs.php';
+        $GLOBALS['nhk_test_admin_id'] = 11;
+        self::assertFalse(ProductionSpecimenCreation::available());
+        $GLOBALS['nhk_test_admin_id'] = 10;
+        $this->checkAdminCreation(true);
+    }
+
+    private function checkAdminCreation(bool $production): void
+    {
+        $runtime = $this->runtime($production);
         $workflow = new SpecimenAdminWorkflow(
             $runtime['authorityRepo'],
             $runtime['captures'],
-            static function (array $packet) use ($runtime): array {
-                $response = $runtime['transport']->dispatch([
-                    'jsonrpc' => '2.0',
-                    'id' => 1,
-                    'method' => 'tools/call',
-                    'params' => ['name' => 'nhk.capture.ingest', 'arguments' => $packet],
-                ]);
-                self::assertSame(200, $response['status']);
-                $result = $response['body']['result'];
-                self::assertArrayHasKey('structuredContent', $result, json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
-                return $result['structuredContent'];
+            static function (array $packet) use ($runtime, $production): array {
+                $dispatch = static function (array $input) use ($runtime): array {
+                    $response = $runtime['transport']->dispatch([
+                        'jsonrpc' => '2.0',
+                        'id' => 1,
+                        'method' => 'tools/call',
+                        'params' => ['name' => 'nhk.capture.ingest', 'arguments' => $input],
+                    ]);
+                    self::assertSame(200, $response['status']);
+                    $result = $response['body']['result'];
+                    self::assertArrayHasKey('structuredContent', $result, json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+                    return $result['structuredContent'];
+                };
+                return $production ? ProductionSpecimenCreation::dispatch($packet, $dispatch) : $dispatch($packet);
             },
             static fn (): bool => true,
         );
@@ -47,8 +68,37 @@ final class CoreCreationE2ETest extends TestCase
         $checkpoint = $this->checkpoint($runtime);
         $id = $workflow->plan(10, $name, $fields, $checkpoint);
         $review = $workflow->review($id, 10);
+        if ($production) {
+            $reply = $runtime['transport']->dispatch([
+                'jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call', 'params' => [
+                    'name' => 'nhk.capture.ingest', 'arguments' => [
+                        'purpose' => 'AUTHORITY', 'idempotency_key' => 'external-specimen', 'capture_id' => $id,
+                        'documentation_checkpoint' => $checkpoint,
+                        'authority_intent' => [
+                            'mode' => 'APPLY_APPROVED_PLAN', 'expected_capture_revision' => $review['revision'],
+                            'approved_plan_fingerprint' => $review['fingerprint'],
+                            'approved_candidate_ids' => [$review['candidate']['candidate_id']],
+                        ],
+                    ],
+                ],
+            ]);
+            self::assertTrue($reply['body']['result']['isError']);
+            self::assertFalse(ProductionSpecimenCreation::hasBoundPlan());
+        }
         self::assertSame([], $runtime['authority']->list('specimen'));
         self::assertSame('CREATE', $review['candidate']['action']);
+        if ($production) {
+            $GLOBALS['nhk_test_caps']['nhk_apply_proposals'] = false;
+            try {
+                $workflow->submit($id, 10, $review['revision'], $review['fingerprint'], $checkpoint);
+                self::fail('A revoked capability must block creation.');
+            } catch (\RuntimeException $error) {
+                self::assertSame('PRODUCTION_SPECIMEN_ADMIN_REQUIRED', $error->getMessage());
+            } finally {
+                $GLOBALS['nhk_test_caps']['nhk_apply_proposals'] = true;
+            }
+            self::assertSame([], $runtime['authority']->list('specimen'));
+        }
         $workflow->submit($id, 10, $review['revision'], $review['fingerprint'], $checkpoint);
 
         $record = $runtime['captures']->findById($id);
@@ -294,7 +344,7 @@ final class CoreCreationE2ETest extends TestCase
     }
 
     /** @return array<string,mixed> */
-    private function runtime(): array
+    private function runtime(bool $production = false): array
     {
         $types = new EntityTypeRegistry();
         CanonicalEntityTypeCatalog::registerInto($types);
@@ -312,16 +362,25 @@ final class CoreCreationE2ETest extends TestCase
             if ($record instanceof GraphEdge) return ['entity_type' => 'relation', 'canonical_id' => $record->edge_uuid, 'active' => $record->isActive(), 'revision' => $record->revision, 'snapshot' => get_object_vars($record)];
             return null;
         });
-        $controlled = new ControlledApplyService($proposalRepo, new CoreE2EApplyAttemptRepository(), new CoreE2ETransactionManager(), new AuthorityProposalExecutor($authority, $graph), null, null, null, null, $readBack);
+        $controlled = new ControlledApplyService($proposalRepo, new CoreE2EApplyAttemptRepository(), new CoreE2ETransactionManager(), new AuthorityProposalExecutor($authority, $graph), null, null, null, null, $readBack,
+            $production ? new OperationScopedStagingGuard(static fn (): string => 'production', static fn (): bool => true) : null,
+        );
         $mcpGovernance = new McpGovernanceHandler($governance, null, $controlled, null, $endpoints);
         $planner = new AuthorityIntentPlanner($authorityRepo, $types);
         $authorityPlannerCallback = static fn (array $input, CaptureRecord $capture): array => $planner->plan($input, ['capture_id' => $capture->captureId, 'capture_revision' => (int) ($capture->context['planning_revision'] ?? $capture->revision)]);
         $planExecutor = new GovernedAuthorityPlanExecutor($mcpGovernance);
-        $authorityApplyCallback = static fn (CaptureRecord $capture, array $plan, array $ids): array => $planExecutor->execute($plan, (string) $plan['plan_fingerprint'], (string) $plan['plan_fingerprint'], $ids, ConversationalAuthorityPolicy::AUTO_APPROVE_AFTER_OWNER_CONFIRMATION, 'owner');
+        $authorityApplyCallback = static fn (CaptureRecord $capture, array $plan, array $ids): array => $planExecutor->execute($plan, (string) $plan['plan_fingerprint'], (string) $plan['plan_fingerprint'], $ids, ConversationalAuthorityPolicy::AUTO_APPROVE_AFTER_OWNER_CONFIRMATION, $production ? '10' : 'owner',
+            $production ? ['capture_id' => $capture->captureId, 'policy_mode' => 'READ_ONLY', 'approval_mode' => 'OWNER_CONFIRMATION'] : [],
+        );
         $captures = new CoreE2ECaptureRepository();
-        $authorityCapture = new AuthorityCaptureService($captures, $authorityPlannerCallback, null, $authorityApplyCallback);
+        $authorityCapture = new AuthorityCaptureService($captures, $authorityPlannerCallback, null, $authorityApplyCallback,
+            scopeIssuer: $production ? static function (CaptureRecord $capture, array $plan, array $ids): ?array {
+                ProductionSpecimenCreation::bindPlan($capture, $plan, $ids);
+                return null;
+            } : null,
+        );
         $documentation = new \NHK\Core\Application\Mcp\McpDocumentationRegistry();
-        $transport = new McpTransport($this->readHandler(), $mcpGovernance, static fn (string $capability): bool => true, documentation: $documentation, authorityCapture: $authorityCapture);
+        $transport = new McpTransport($this->readHandler(), $mcpGovernance, static fn (string $capability): bool => true, documentation: $documentation, authorityCapture: $authorityCapture, semanticWritePolicy: $production ? new SemanticWritePolicyResolver() : null);
         return ['types' => $types, 'authorityRepo' => $authorityRepo, 'authority' => $authority, 'graph' => $graph, 'captures' => $captures, 'planner' => $planner, 'authorityCapture' => $authorityCapture, 'authorityPlannerCallback' => $authorityPlannerCallback, 'authorityApplyCallback' => $authorityApplyCallback, 'mcpGovernance' => $mcpGovernance, 'documentation' => $documentation, 'transport' => $transport];
     }
 

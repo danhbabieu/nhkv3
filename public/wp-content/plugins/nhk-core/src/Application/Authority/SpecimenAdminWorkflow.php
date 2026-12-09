@@ -21,6 +21,7 @@ final class SpecimenAdminWorkflow
         private CaptureRepository $captures,
         private \Closure $captureIngest,
         private \Closure $writeAllowed,
+        private ?\Closure $recoverApplied = null,
     ) {}
 
     public function plan(int $actor, string $name, array $fields, array $checkpoint, ?string $id = null, ?int $revision = null): string
@@ -72,15 +73,21 @@ final class SpecimenAdminWorkflow
         $plan = (array) ($record->context['authority_plan'] ?? []);
         $candidate = $this->candidate($plan, $request, $record->context['metadata']['admin_specimen_revision'] ?? null);
         $approval = (array) ($record->context['authority_result']['result'] ?? []);
+        $fingerprint = (string) ($plan['plan_fingerprint'] ?? '');
+        $proposalIds = array_values(array_filter((array) ($approval['proposal_ids'] ?? []), static fn (mixed $id): bool => is_string($id) && UuidCodec::isValid($id)));
+        if ($proposalIds === [] && $candidate !== null && $this->recoverApplied !== null) {
+            $applied = ($this->recoverApplied)($record->captureId, $fingerprint, $candidate, $actor);
+            if (is_string($applied) && UuidCodec::isValid($applied)) $proposalIds = [$applied];
+        }
 
         return [
             'id' => $record->captureId,
             'revision' => $record->revision,
-            'fingerprint' => (string) ($plan['plan_fingerprint'] ?? ''),
+            'fingerprint' => $fingerprint,
             'candidate' => $candidate,
             'reused' => (array) ($plan['reuse'] ?? []),
             'status' => $record->status,
-            'proposal_ids' => array_values(array_filter((array) ($approval['proposal_ids'] ?? []), static fn (mixed $id): bool => is_string($id) && UuidCodec::isValid($id))),
+            'proposal_ids' => $proposalIds,
             'target_id' => $request['canonical_uuid'] ?? null,
         ];
     }

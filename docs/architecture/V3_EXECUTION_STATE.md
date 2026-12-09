@@ -1,5 +1,37 @@
 # NHK V3 Execution State
 
+## Cutover readiness — Production Admin Specimen creation
+
+The owner confirmed Constitution §25.1 as the authority for creating one
+Specimen per request. The release branch includes that amendment. The earlier
+Odo 24 maintenance record covers its existing acceptance separately.
+
+The release candidate defaults to closed. Activation requires the exact
+production environment and both canonical site URLs, an explicit server-side
+`NHK_PRODUCTION_ADMIN_SPECIMEN_CREATION` setting and the approved WordPress
+user IDs in `NHK_PRODUCTION_ADMIN_SPECIMEN_OPERATOR_IDS`. The current operator
+must retain the existing create, submit, approve and apply capabilities. The
+WordPress Admin confirmation binds the Capture ID, revision and fingerprint.
+Controlled Apply checks the same request-bound candidate and actor again.
+The production web entry point does not enable PROJECT_BUILD or accept staging
+scope. Direct connector submissions cannot start this admission. There is no
+schema change.
+
+Tests cover a one-Specimen create and replay, existing duplicate and stale-plan
+guards, exclusion of an unlisted operator, a revoked apply capability, and
+rejection over the public transport outside Admin. The production-configuration
+test uses WordPress stubs and in-memory repositories. At review, both live
+health endpoints reported schema 26/26 and healthy Authority and Governance
+storage. Live runtime acceptance, candidate verification on the server,
+operator configuration and activation are still pending.
+
+Release gate: verify the exact candidate against an authorized acceptance
+runtime and confirm the resulting Authority record and HTTP detail URL.
+Then deploy the exact accepted artifact with creation disabled, verify
+production documentation and health, and activate only for the approved
+WordPress operator. Close the feature by disabling or removing the flag if an
+activation check fails. Any created canonical record remains governed.
+
 ## Checkpoint — 2026-12-09 — Specimen creation and maintenance in Admin
 
 NHK V3 Admin opens the Specimen inventory by name or serial number. The

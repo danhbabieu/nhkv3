@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace NHK\Core\Infrastructure\Admin;
 
 use NHK\Core\Application\Authority\SpecimenAdminWorkflow;
+use NHK\Core\Application\Governance\ProductionSpecimenCreation;
 use NHK\Core\Application\Mcp\McpDocumentationRegistry;
 use NHK\Core\Application\Runtime\SemanticWritePolicyResolver;
 use NHK\Core\Domain\Authority\AuthorityEntity;
@@ -38,7 +39,9 @@ final class SpecimenAdminPage
         if (!current_user_can(self::CAPABILITY)) wp_die('Bạn không có quyền quản lý hồ sơ hiện vật.');
         check_admin_referer(self::SLUG);
         try {
-            if (!self::writeAvailable()) throw new \RuntimeException('SPECIMEN_WRITE_UNAVAILABLE');
+            if (!self::writeAvailable() || ($action === 'plan-edit' && !self::stagingReady())) {
+                throw new \RuntimeException('SPECIMEN_WRITE_UNAVAILABLE');
+            }
             $workflow = self::workflow(new WpdbAuthorityRepository());
             $actor = (int) get_current_user_id();
             if ($action === 'submit-plan') {
@@ -46,7 +49,14 @@ final class SpecimenAdminPage
                     throw new \RuntimeException('SPECIMEN_APPROVAL_DENIED');
                 }
                 $id = self::input($_POST, 'review_id');
-                $workflow->submit($id, $actor, (int) self::input($_POST, 'revision'), self::input($_POST, 'fingerprint'), self::checkpoint());
+                $revision = (int) self::input($_POST, 'revision');
+                $fingerprint = self::input($_POST, 'fingerprint');
+                if (!wp_verify_nonce(self::input($_POST, 'nhk_specimen_plan_nonce'), self::planNonce($id, $revision, $fingerprint))) {
+                    throw new \RuntimeException('SPECIMEN_PLAN_STALE');
+                }
+                $submit = static fn () => $workflow->submit($id, $actor, $revision, $fingerprint, self::checkpoint());
+                if (ProductionSpecimenCreation::available()) self::submitProduction($submit);
+                else $submit();
             } else {
                 $editing = $action === 'plan-edit';
                 $id = $workflow->plan(
@@ -67,8 +77,12 @@ final class SpecimenAdminPage
         global $wpdb;
         return new SpecimenAdminWorkflow(
             $repository, new WpdbCaptureRepository($wpdb),
-            static fn (array $packet): array => self::call('capture-ingest', $packet),
+            static function (array $packet): array {
+                $dispatch = static fn (array $input): array => self::call('capture-ingest', $input);
+                return ProductionSpecimenCreation::available() ? ProductionSpecimenCreation::dispatch($packet, $dispatch) : $dispatch($packet);
+            },
             self::writeAvailable(...),
+            self::recoverAppliedCreation(...),
         );
     }
 
@@ -222,7 +236,7 @@ final class SpecimenAdminPage
         $url = $response->is_error() || !is_array($data) ? '' : (string) ($data['url'] ?? '');
         if (str_starts_with($url, '/hien-vat/')) echo '<p><a href="' . esc_url(home_url($url)) . '">Xem hiện vật trên web</a></p>';
         else echo '<p>Chưa xác minh được đường dẫn công khai của hiện vật.</p>';
-        if (self::writeAvailable()) self::renderFields($entity);
+        if (self::stagingReady() && self::writeAvailable()) self::renderFields($entity);
         else {
             $notes = (string) ($entity->payload['notes'] ?? '');
             if ($notes !== '') echo '<p>' . esc_html($notes) . '</p>';
@@ -320,7 +334,8 @@ final class SpecimenAdminPage
         foreach (['review_id' => $review['id'], 'revision' => $review['revision'], 'fingerprint' => $review['fingerprint']] as $key => $value) {
             echo '<input type="hidden" name="' . esc_attr($key) . '" value="' . esc_attr((string) $value) . '">';
         }
-        submit_button('Xác nhận kế hoạch này và gửi duyệt');
+        wp_nonce_field(self::planNonce($review['id'], $review['revision'], $review['fingerprint']), 'nhk_specimen_plan_nonce', false);
+        submit_button(ProductionSpecimenCreation::available() ? 'Xác nhận tạo hiện vật' : 'Xác nhận kế hoạch này và gửi duyệt');
         echo '</form>';
     }
 
@@ -330,6 +345,19 @@ final class SpecimenAdminPage
         echo '<dt><strong>' . esc_html($label) . '</strong></dt>';
         if ($before !== '') echo '<dd>Trước · ' . nl2br(esc_html($before)) . '</dd>';
         echo '<dd>' . ($after === '' ? 'Đã bỏ nội dung' : 'Sau · ' . nl2br(esc_html($after))) . '</dd>';
+    }
+
+    private static function recoverAppliedCreation(string $captureId, string $fingerprint, array $candidate, int $actor): ?string
+    {
+        if ((new SemanticWritePolicyResolver())->environment() !== 'production' || ($candidate['action'] ?? '') !== 'CREATE') return null;
+        $proposal = (new WpdbProposalRepository())->findByIdempotencyKey('authority-plan:' . $fingerprint . ':' . $candidate['candidate_id']);
+        $audit = $proposal?->payload['project_build_audit'] ?? [];
+        if ($proposal?->state !== ProposalState::APPLIED || $proposal->entityType !== 'specimen'
+            || $proposal->operation !== 'create' || $proposal->actor !== (string) $actor
+            || ($audit['capture_id'] ?? '') !== $captureId || ($audit['plan_fingerprint'] ?? '') !== $fingerprint
+            || isset($proposal->payload['staging_acceptance'])) return null;
+
+        return (new WpdbApplyAttemptRepository())->findSuccessful($proposal->id)?->resultEntityUuid !== null ? $proposal->id : null;
     }
 
     private static function renderGovernanceResult(string $proposalId, WpdbAuthorityRepository $repository): void
@@ -379,9 +407,30 @@ final class SpecimenAdminPage
 
     private static function writeAvailable(): bool
     {
+        if (ProductionSpecimenCreation::available()) return true;
         return self::stagingReady() && current_user_can('nhk_create_proposals')
             && current_user_can('nhk_internal_content_operations')
             && (new SemanticWritePolicyResolver())->decision(true, current_user_can(...))['allowed'];
+    }
+
+    private static function planNonce(string $id, int $revision, string $fingerprint): string
+    {
+        return self::SLUG . ':' . $id . ':' . $revision . ':' . $fingerprint;
+    }
+
+    private static function submitProduction(callable $submit): void
+    {
+        global $wpdb;
+        // Serialize the duplicate recheck through Apply across production Admin requests.
+        $lock = hash('sha256', DB_NAME . ':' . $wpdb->prefix . ':nhk-specimen-create');
+        if ((string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 5)', $lock)) !== '1') {
+            throw new \RuntimeException('SPECIMEN_CREATE_BUSY');
+        }
+        try {
+            $submit();
+        } finally {
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
+        }
     }
 
     private static function message(\Throwable $error): string
@@ -396,6 +445,7 @@ final class SpecimenAdminPage
             'SPECIMEN_FIELDS_INVALID' => 'Kiểm tra các trường thông tin và độ dài nội dung.',
             'SPECIMEN_NO_CHANGES' => 'Thông tin hiện vật chưa có thay đổi.',
             'SPECIMEN_OBSERVATIONS_NEED_REVIEW' => 'Dữ liệu kỹ thuật cũ cần được đối chiếu trước khi sửa.',
+            'SPECIMEN_CREATE_BUSY' => 'Một hồ sơ khác đang được lưu. Hãy thử lại sau.',
             'SPECIMEN_SERIAL_NEEDS_REVIEW' => 'Có hồ sơ dùng số sê-ri này. Hãy tìm theo số sê-ri và đối chiếu hiện vật trước khi tiếp tục.',
             default => preg_match('/^[A-Z][A-Z0-9_]{2,100}$/D', $error->getMessage()) === 1
                 ? 'Chưa hoàn thành thao tác (' . $error->getMessage() . ').'

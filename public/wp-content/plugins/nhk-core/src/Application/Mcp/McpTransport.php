@@ -641,7 +641,9 @@ final class McpTransport
             CaptureAuthorityContinuationPolicy::AUTHORITY_REPLAY,
         ], true);
         if ($authorityPacket) {
-            $this->assertAuthoritySemanticWriteAllowed();
+            if (!\NHK\Core\Application\Governance\ProductionSpecimenCreation::permitsPacket($arguments)) {
+                $this->assertAuthoritySemanticWriteAllowed();
+            }
             if ($this->authorityCapture === null) throw new \RuntimeException('AUTHORITY_CAPTURE_UNAVAILABLE');
             if (isset($arguments['capture_id']) && ($arguments['authority_intent']['mode'] ?? '') === 'PLAN'
                 && ($relationshipOnly || !empty($arguments['authority_intent']['requests']))) {

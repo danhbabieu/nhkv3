@@ -35,6 +35,9 @@ final class ProductionGovernanceAdmission implements StagingGuard
         $dependencies = $proposal->payload['dependency_ids'] ?? [];
         if (is_array($dependencies) && count($dependencies) > $this->maxDependencyCount) throw new \RuntimeException('PRODUCTION_DEPENDENCY_BOUND_EXCEEDED');
         if (trim($proposal->idempotencyKey) === '') throw new \RuntimeException('PRODUCTION_IDEMPOTENCY_REQUIRED');
+        if ($proposal->entityType === 'specimen' && in_array($proposal->operation, ['create', 'ingest'], true)) {
+            ProductionSpecimenCreation::assertProposal($proposal);
+        }
     }
 
     /** @return list<string> */

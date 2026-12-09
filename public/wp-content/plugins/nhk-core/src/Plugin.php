@@ -25,7 +25,7 @@ use NHK\Core\Infrastructure\Migration\SpecimenProductRelationMigration026;
 use NHK\Core\Infrastructure\Migration\ClaimProjectionMigration016;
 use NHK\Core\Infrastructure\Migration\{EditorialCaptureAddendumMigration018, EditorialCaptureMigration017, GovernanceSubjectBindingMigration020, MediaBindingOperationMigration022, MediaUsageMetadataMigration021, PresentationNavigationMigration023, VisualSupportRequirementMigration019};
 use NHK\Core\Infrastructure\Migration\MigrationDatabaseGuard;
-use NHK\Core\Application\Governance\GovernanceCapabilities;
+use NHK\Core\Application\Governance\{GovernanceCapabilities, ProductionSpecimenCreation};
 use NHK\Core\Application\Governance\{AuthorityStagingAdmission, CaptureChildRelationStagingAdmission, CaptureDependencyStagingAdmission, MediaBindingStagingAdmission, MediaMetadataStagingAdmission, VideoStagingAdmission};
 use NHK\Core\Application\Runtime\SemanticWritePolicyResolver;
 use NHK\Core\Application\Mcp\{ArticleMediaLegacyAuditHandler, McpAbilityRegistration, McpArticleIngestHandler, McpDictionaryHandler, McpGovernanceHandler, McpReadHandler, McpSemanticContextResolver, McpToolCatalog, McpTransport, McpDocumentationRegistry};
@@ -1331,6 +1331,10 @@ final class Plugin {
                     $generic = \NHK\Core\Domain\Governance\AutomationMode::REVIEW_REQUIRED;
                     foreach (['brand', 'model', 'variant', 'movement', 'music', 'component', 'classification', 'specimen', 'product'] as $type) if (in_array($automationResolver->resolve($type), [\NHK\Core\Domain\Governance\AutomationMode::AUTO_APPROVE, \NHK\Core\Domain\Governance\AutomationMode::AUTO_PUBLISH], true)) $generic = \NHK\Core\Domain\Governance\AutomationMode::AUTO_APPROVE;
                     $effective = \NHK\Core\Application\Governance\ConversationalAuthorityPolicyResolver::effective($generic, $authorityPolicyStorage->read());
+                    if ($stagingAcceptance === null && ProductionSpecimenCreation::hasBoundPlan()) {
+                        // The production issuer admits only the current Admin confirmation.
+                        $effective = \NHK\Core\Domain\Governance\ConversationalAuthorityPolicy::AUTO_APPROVE_AFTER_OWNER_CONFIRMATION;
+                    }
                     $predicateRegistry = new \NHK\Core\Domain\Graph\PredicateRegistry();
                     $contract = array_merge($checkpoint, is_array($input['documentation_checkpoint'] ?? null) ? $input['documentation_checkpoint'] : [], [
                         'stable_key_policy_version' => \NHK\Core\Application\Authority\CanonicalAuthorityStableKeyPolicy::VERSION,
@@ -1420,7 +1424,11 @@ final class Plugin {
                     return ['status' => 'RECONCILED', 'capture_id' => $continued->captureId, 'article_id' => $continued->articleId, 'capture_status' => $continued->status, 'capture_stage' => $continued->stage, 'diagnostics' => $continued->diagnostics, 'capture_record' => $continued];
                 },
                 null,
-                static function (\NHK\Core\Domain\Capture\CaptureRecord $capture, array $plan, array $ids) use ($stagingScopeVerifier): array {
+                static function (\NHK\Core\Domain\Capture\CaptureRecord $capture, array $plan, array $ids) use ($stagingScopeVerifier, $semanticWritePolicy): ?array {
+                    if (in_array($semanticWritePolicy->environment(), ['production', 'prod'], true)) {
+                        ProductionSpecimenCreation::bindPlan($capture, $plan, $ids);
+                        return null;
+                    }
                     return $stagingScopeVerifier->issueForAuthorityPlan($capture, $plan, $ids);
                 },
                 retireStaleSupplement: static function ($capture, array $previous) use ($mcpGovernance, $governance, $stagingScopeVerifier): bool {

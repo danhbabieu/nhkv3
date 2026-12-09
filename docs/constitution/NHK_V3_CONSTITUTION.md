@@ -25,8 +25,9 @@ The owner must review the exact plan fingerprint before the first live apply.
 **BOUNDARY:** Production uses its own Governance admission. Staging packets
 remain invalid on production. The amendment authorizes neither generic
 WordPress or database writers, unverified facts, duplicate assets, unregistered
-operations, nor changing deployment identity. Existing admission checks remain
-fail-closed until the production path is implemented and verified.
+operations, nor changing deployment identity. New Specimen creation follows §25.1.
+Existing admission checks remain fail-closed until the respective production
+path is implemented and verified.
 
 ## Amendment record — 2026-11-29 — Isolated PHPUnit TEST Runtime
 
@@ -2258,6 +2259,33 @@ Các trường hợp biên sau đây có kết quả kiến trúc cố định:
 | Compliance/legal-policy dependency unavailable | Surface unavailable/review-required state; không coi là compliance pass |
 
 ## 25. Change control
+
+### 25.1 Tạo hiện vật qua WordPress Admin — 2026-12-06
+
+**WHY:** Chủ sở hữu duyệt việc thêm hiện vật từ Admin theo mô hình lưu trữ
+đang dùng cho Odo 24.
+
+**WHAT LAW CHANGES:** Production được phép tiếp nhận yêu cầu tạo đúng một
+Specimen từ WordPress Admin thông qua Capture, khi đường vận hành này đã qua
+nghiệm thu và được bật riêng. Quyền dành cho người vận hành được cấp phép.
+Capture phải kiểm tra trùng trước khi tạo và đưa kế hoạch chính xác vào
+Governance để duyệt, kiểm điều kiện, áp dụng và đọc lại. Quy tắc chặn
+`PROJECT_BUILD` trên production vẫn có hiệu lực.
+
+**AFFECTED SUBSYSTEMS:** Admin Workbench, Capture, Authority, Governance,
+Media và trang chi tiết hiện vật. Ảnh hoặc video được tiếp nhận qua các owner
+và quyền hiện hành của chúng.
+
+**COMPATIBILITY AND DATA:** Specimen vẫn lưu trong Authority của WordPress,
+hiển thị bằng mẫu `/hien-vat/` chung. Không tạo Page, Post, Product hoặc bản
+ghi thay thế ngầm. Không đổi schema, dữ liệu hiện hữu hoặc URL hiện hữu.
+
+**GOVERNANCE, TEST AND DEPLOYMENT:** Kiểm thử từ Admin qua Capture đến khi
+đọc lại được Specimen và URL; chứng minh quyền thiếu, hồ sơ trùng, kế hoạch
+cũ và yêu cầu ngoài phạm vi đều bị chặn. Gửi lại cùng yêu cầu phải dùng lại
+kết quả. Bản sửa luật không tự bật quyền ghi trên máy chủ.
+
+**DECISION OWNER / EFFECTIVE DATE:** Chủ sở hữu NHK V3, 2026-12-06.
 
 ### 25.2 Biên tập Dictionary trên Production — 2026-12-06
 
