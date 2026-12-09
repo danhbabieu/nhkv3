@@ -1,5 +1,19 @@
 # NHK V3 Execution State
 
+## Phát hành tăng dần — 2026-12-09 — HTTP cho hồ sơ danh mục không tìm thấy
+
+Đã push và phát hành `999ef2bf` từ `004cac5d`. Production nhakho.vn
+đọc lại manifest `db4f3755a0188af1ae7c8f2a22bffbdb17d19d7eaab1329c04c6e67e20918d4f`
+và schema 26/26. Admin search và MCP bootstrap trả HTTP 200. Hai trang
+danh mục `/hien-vat/`, `/san-pham/` giữ HTTP 200 và canonical URL.
+URL chi tiết không có hồ sơ chuyển từ HTTP 200 mềm sang HTTP 404.
+
+Ở WordPress TEST cô lập, hai trang danh mục trả 200 và URL thiếu trả 404.
+119 bài kiểm tra routing và frontend qua. Preflight đạt 11/11. Mã và DB
+Production được sao lưu và xác minh trước khi hoán đổi plugin nguyên tử.
+Bản rollback là `004cac5d`. Không có migration hoặc thay đổi quyền ghi.
+
+
 ## Phát hành tăng dần — 2026-12-09 — Admin Workbench
 
 Đã push hai commit `a038d6a6` (chính sách) và `004cac5d` (REST root của
