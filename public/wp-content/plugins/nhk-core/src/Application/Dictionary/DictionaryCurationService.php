@@ -71,8 +71,10 @@ final class DictionaryCurationService
     {
         $current = $this->concepts->findById($conceptId);
         if ($current === null || $current->revision !== $expectedRevision) throw new \RuntimeException('DICTIONARY_CONCEPT_REVISION_CONFLICT');
-        $destinationType = $destinationType !== null ? trim($destinationType) : null;
-        $destinationId = $destinationId !== null ? trim($destinationId) : null;
+        $destinationType = trim((string) $destinationType);
+        $destinationType = $destinationType === '' ? null : $destinationType;
+        $destinationId = trim((string) $destinationId);
+        $destinationId = $destinationId === '' ? null : $destinationId;
         if (($destinationType === null) !== ($destinationId === null)) throw new \InvalidArgumentException('DICTIONARY_DESTINATION_INCOMPLETE');
         if ($destinationType !== null && is_callable($this->destinationValidator) && !($this->destinationValidator)($destinationType, $destinationId)) throw new \RuntimeException('DICTIONARY_DESTINATION_UNAVAILABLE');
         $merged = array_merge($current->context, $context);

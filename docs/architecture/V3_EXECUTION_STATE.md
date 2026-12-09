@@ -1,5 +1,16 @@
 # NHK V3 Execution State
 
+## Checkpoint — 2026-12-09 — Standalone Dictionary admin approval
+
+The local WordPress admin created and approved a standalone draft through
+its nonce-protected form handlers. Empty persisted destination values are
+normalized before owner validation, while a populated incomplete pair is
+still rejected. Canonical read-back verified the Entry and Sense were
+approved. The isolated HTTP harness supplied the registered rewrite rule
+and returned 200 for the public term detail. The curation suite passed
+nine tests and 21 assertions. No deployed site was changed.
+
+
 ## Checkpoint — 2026-12-08 — Dictionary Entry workbench
 
 WordPress Admin exposes a paginated Entry list and an exact Form lookup,
