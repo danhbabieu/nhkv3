@@ -142,9 +142,13 @@ invariant, resolving severe identity ambiguity, merging identities, proceeding
 through unresolved CONSTITUTION_CONFLICT, or continuing without required
 external credentials/infrastructure.
 
-Never perform final production cutover autonomously; produce a Cutover Readiness
-Report first. Pushes and merges remain subject to platform policy and quality
-gates. Do not claim an external publish occurred unless verified.
+Independent Production releases on nhakho.vn follow TEST → COMMIT → PUSH →
+BACKUP → DEPLOY → VERIFY under the 2026-12-09 incremental-delivery
+amendment. Record compatibility, verified backup, rollback and runtime
+read-back for each release. Routine releases are preapproved. Material
+security changes, irreversible migrations and changes that could lose
+data require separate approval. Runtime write activation is distinct
+from deploying code. Pushes and merges remain subject to platform policy.
 
 V2 and demo.1945.vn may be read-only behavioral, structural, route and sample
 references. They are not schema authority, normative architecture or
@@ -158,8 +162,9 @@ The repository may proceed through approved phases automatically only while the
 work remains inside the Constitution. Continue through coherent vertical slices
 with evidence, tests, lint, diff checks, secret review, execution-state updates
 and logical commits. Human gates remain binding, including final production
-cutover, destructive real-data operations, identity-risking merges, missing
-credentials and unresolved constitutional conflicts.
+changes outside the incremental release authority, destructive real-data
+operations, identity-risking merges, missing credentials and unresolved
+constitutional conflicts.
 
 The public experience is an editorial NHK discovery surface: Posts remain
 editorial truth while Authority, Knowledge, Graph, Media and Video are queried

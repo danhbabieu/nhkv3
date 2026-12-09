@@ -6,6 +6,29 @@
 public projection, WordPress editorial boundary, MCP/Admin, frontend, health và
 deployment. Văn bản này không cấp quyền thay đổi dữ liệu.
 
+
+## Amendment — 2026-12-09 — Phát hành tăng dần theo nhóm đã nghiệm thu
+
+**Quyết định của chủ sở hữu.** Mỗi nhóm thay đổi độc lập đủ điều kiện
+được phép commit, push và triển khai lên Production nhakho.vn theo thứ tự
+TEST → COMMIT → PUSH → BACKUP → DEPLOY → VERIFY. Phê duyệt này bao phủ
+phát hành thông thường. Những hạng mục còn mở trong chương trình cải tổ
+không khóa nhóm đã có đủ bằng chứng nghiệm thu.
+
+**Điều kiện.** Nhóm phát hành có source revision xác định, manifest và
+artifact khớp, compatibility với schema và dữ liệu đang phục vụ, test đủ
+phạm vi, baseline và bản sao lưu đã kiểm tra, phương án rollback. Sau
+triển khai phải đọc lại revision, manifest, Admin, MCP, frontend, canonical
+URL và nghiệp vụ liên quan. Gặp hồi quy thì khôi phục bản tương thích đã
+xác minh và lưu bằng chứng trước lần phát hành kế tiếp.
+
+**Giới hạn.** Quyền triển khai tách khỏi quyền ghi nội dung, kích hoạt
+operation và quyền migration. `PROJECT_BUILD` tiếp tục bị cấm ở Production.
+Thay đổi bảo mật trọng yếu, phá hủy hoặc có nguy cơ mất dữ liệu và migration
+không thể đảo ngược cần phê duyệt riêng. Mọi quyền ghi vẫn chịu chính sách
+theo nghiệp vụ và mức rủi ro. Quyết định này thay thế yêu cầu phê duyệt
+riêng đối với từng đợt phát hành thông thường trong các mục ban hành trước.
+
 ## Amendment record — Governed specimen maintenance on nhakho.vn
 
 **OWNER DECISION:** The owner authorizes authenticated wp-admin operators on

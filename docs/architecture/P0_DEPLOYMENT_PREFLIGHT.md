@@ -4,6 +4,26 @@
 > conflicts with `docs/constitution/NHK_V3_CONSTITUTION.md`, the Constitution
 > controls.
 
+
+## Phát hành tăng dần trên Production
+
+1. Xác minh vhost, source revision và manifest đang phục vụ. Nếu Git checkout
+   khác bản đang chạy, lấy baseline từ artifact đã xác minh. Giữ các chỉnh
+   sửa cục bộ, tệp dữ liệu, upload và cấu hình của máy chủ.
+2. Kiểm thử nhóm thay đổi trên baseline đó. Commit, push nhánh phát hành,
+   dựng snapshot từ checkout sạch và kiểm tra diff, dependency và schema.
+3. Sao lưu bản plugin đang phục vụ cùng dữ liệu cần để phục hồi. Kiểm tra
+   checksum và khả năng đọc. Chuẩn bị bản rollback trước khi đổi artifact.
+4. Triển khai artifact phù hợp. Bản vá tương thích schema dùng dữ liệu hiện
+   tại. Phê duyệt phát hành thường không cấp quyền cho migration không
+   thể đảo ngược hoặc mở thêm quyền ghi.
+5. Xác minh revision, manifest, schema, Admin và MCP bằng runtime đang chạy.
+   Kiểm tra frontend, canonical URL và nghiệp vụ đã đổi. Khi xác minh không
+   đạt, khôi phục bản ổn định có tương thích dữ liệu và kiểm tra lại.
+6. Ghi commit, trạng thái Production, backup, rollback và các phần còn mở
+   trong execution state và audit matrix.
+
+
 Run from the repository root:
 
 ```bash
