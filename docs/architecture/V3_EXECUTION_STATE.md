@@ -1,5 +1,28 @@
 # NHK V3 Execution State
 
+## Cutover acceptance — Production Admin Specimen creation
+
+The isolated WordPress/MySQL fixture used the actual Admin HTTP form, nonce,
+WordPress ability dispatch, Capture, the Governance workflow, canonical
+Authority and the public frontend. MySQL had a private Unix socket and no
+network listener. The WordPress HTTP test ran on loopback with the exact
+production origin simulated. No live data or credentials were copied.
+
+The first run exposed an automation override attached to the planner instead
+of the apply executor. The corrected candidate passed default-off and
+anonymous access, invalid nonce and changed revision, applied one Specimen,
+rendered its anonymous detail at HTTP 200, replayed the exact confirmation
+without creating a second record, blocked a duplicate serial and created no
+Product. Unit and Contract passed 3,922 tests and 26,155 assertions with
+baseline warnings and deprecations.
+
+The production checkout is verified at `656b34bc` with one WordPress
+administrator. Production deployment must preserve the host's independently
+updated WordPress core, target only the reviewed NHK plugin files and matching
+documentation snapshot, back up those paths and verify them before activating
+the flag for that one administrator. The shared staging site serves an
+independent Dictionary candidate and was not overwritten.
+
 ## Cutover readiness — Production Admin Specimen creation
 
 The owner confirmed Constitution §25.1 as the authority for creating one

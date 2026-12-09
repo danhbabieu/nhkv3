@@ -1331,10 +1331,6 @@ final class Plugin {
                     $generic = \NHK\Core\Domain\Governance\AutomationMode::REVIEW_REQUIRED;
                     foreach (['brand', 'model', 'variant', 'movement', 'music', 'component', 'classification', 'specimen', 'product'] as $type) if (in_array($automationResolver->resolve($type), [\NHK\Core\Domain\Governance\AutomationMode::AUTO_APPROVE, \NHK\Core\Domain\Governance\AutomationMode::AUTO_PUBLISH], true)) $generic = \NHK\Core\Domain\Governance\AutomationMode::AUTO_APPROVE;
                     $effective = \NHK\Core\Application\Governance\ConversationalAuthorityPolicyResolver::effective($generic, $authorityPolicyStorage->read());
-                    if ($stagingAcceptance === null && ProductionSpecimenCreation::hasBoundPlan()) {
-                        // The production issuer admits only the current Admin confirmation.
-                        $effective = \NHK\Core\Domain\Governance\ConversationalAuthorityPolicy::AUTO_APPROVE_AFTER_OWNER_CONFIRMATION;
-                    }
                     $predicateRegistry = new \NHK\Core\Domain\Graph\PredicateRegistry();
                     $contract = array_merge($checkpoint, is_array($input['documentation_checkpoint'] ?? null) ? $input['documentation_checkpoint'] : [], [
                         'stable_key_policy_version' => \NHK\Core\Application\Authority\CanonicalAuthorityStableKeyPolicy::VERSION,
@@ -1401,6 +1397,10 @@ final class Plugin {
                         if (in_array($automationResolver->resolve($type), [\NHK\Core\Domain\Governance\AutomationMode::AUTO_APPROVE, \NHK\Core\Domain\Governance\AutomationMode::AUTO_PUBLISH], true)) $generic = \NHK\Core\Domain\Governance\AutomationMode::AUTO_APPROVE;
                     }
                     $effective = \NHK\Core\Application\Governance\ConversationalAuthorityPolicyResolver::effective($generic, $authorityPolicyStorage->read());
+                    if ($stagingAcceptance === null && ProductionSpecimenCreation::hasBoundPlan()) {
+                        // The production issuer admits only the current Admin confirmation.
+                        $effective = \NHK\Core\Domain\Governance\ConversationalAuthorityPolicy::AUTO_APPROVE_AFTER_OWNER_CONFIRMATION;
+                    }
                     return (new \NHK\Core\Application\Governance\GovernedAuthorityPlanExecutor($mcpGovernance))->execute($plan, (string) ($plan['plan_fingerprint'] ?? ''), (string) ($plan['plan_fingerprint'] ?? ''), $ids, $effective, function_exists('get_current_user_id') ? (string) get_current_user_id() : '0', ['capture_id' => $capture->captureId, 'policy_mode' => $semanticWritePolicy->resolve()->value, 'approval_mode' => $effective->value], $stagingAcceptance);
                 },
                 static function (\NHK\Core\Domain\Capture\CaptureRecord $record, array $result) use (&$capture): array {
